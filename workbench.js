@@ -1,0 +1,82 @@
+'use strict';
+(() => {
+  const byId = id => document.getElementById(id);
+  const body = document.body;
+  const panels = Array.from(document.querySelectorAll('.panel'));
+  let opener;
+  function show(name) {
+    for (const p of panels) p.hidden = p.id !== name;
+    if (name) byId(name).querySelector('[data-close]').focus({preventScroll:true});
+    else if (opener?.isConnected) opener.focus({preventScroll:true});
+    if (['settings','tasks'].includes(body.dataset.tab)) {
+      history.replaceState(null,'',location.pathname);
+      body.dataset.tab = '';
+    }
+  }
+  document.addEventListener('click', e => {
+    const a = e.target.closest('a[data-panel],a[data-close]');
+    if (!a || e.ctrlKey || e.metaKey || e.shiftKey || e.altKey) return;
+    e.preventDefault();
+    if (a.dataset.panel) opener = a;
+    show(a.dataset.panel);
+  });
+  document.addEventListener('keydown', e => {
+    if (e.key === 'Escape' && panels.some(p => !p.hidden)) show();
+  });
+
+  // Replace only live regions. Keep editable fields and the user's reading position.
+  function patch(doc,id) {
+    const old = byId(id), next = doc.getElementById(id);
+    if (!old || !next || old.innerHTML === next.innerHTML) return;
+    if (old.contains(document.activeElement) && document.activeElement.matches('input,textarea,select')) return;
+    const opened = [...old.querySelectorAll('details')].map(el => el.open);
+    const top = old.querySelector('pre')?.scrollTop;
+    const active = old.contains(document.activeElement) ? document.activeElement : null;
+    const focusables = 'button,a,summary';
+    const index = [...old.querySelectorAll(focusables)].indexOf(active);
+    old.replaceChildren(...next.childNodes);
+    old.querySelectorAll('details').forEach((el,i) => el.open = !!opened[i]);
+    if (top && old.querySelector('pre')) old.querySelector('pre').scrollTop = top;
+    const target = old.querySelectorAll(focusables)[index];
+    if (target && active && target.textContent === active.textContent) target.focus({preventScroll:true});
+  }
+  async function tick() {
+    try {
+      if (document.hidden) return;
+      const res = await fetch(location.href,{cache:'no-store'});
+      if (!res.ok) throw Error();
+      const doc = new DOMParser().parseFromString(await res.text(),'text/html');
+      if (!doc.getElementById('screen')) throw Error();
+      const before = body.dataset, after = doc.body.dataset;
+      const change = before.busy !== after.busy || before.vm !== after.vm;
+      const expired = before.tab === 'share' && byId('screen').dataset.sharing !== doc.getElementById('screen').dataset.sharing;
+      if (change || expired || before.tab === 'maintenance') {
+        if (expired || before.tab === 'folders') {
+          // Revoke stale controls on shutdown. Keep an unsent folder path, never a password.
+          const field = byId('folder');
+          const draft = field?.value;
+          const pos = field === document.activeElement && field ? [field.selectionStart,field.selectionEnd] : null;
+          if (pos || byId('screen').contains(document.activeElement)) document.activeElement.blur();
+          patch(doc,'screen');
+          byId('screen').dataset.sharing = doc.getElementById('screen').dataset.sharing;
+          if (byId('folder') && draft != null) {
+            byId('folder').value = draft;
+            if (pos) { byId('folder').focus({preventScroll:true}); byId('folder').setSelectionRange(...pos); }
+          }
+        } else patch(doc,'screen');
+      }
+      else if (before.busy === 'true') patch(doc,'summary');
+      if (change) patch(doc,'config');
+      for (const key of ['signal','progress','logs','history','routes']) patch(doc,key);
+      byId('exit').disabled = after.busy === 'true';
+      Object.assign(before,after);
+      byId('offline').hidden = true;
+    } catch {
+      byId('offline').hidden = false;
+    } finally {
+      if (body.dataset.poll) setTimeout(tick,2000);
+    }
+  }
+  if (body.dataset.poll) setTimeout(tick,2000);
+  window.addEventListener('pageshow',e => { if (e.persisted) location.reload(); });
+})();

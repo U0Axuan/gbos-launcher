@@ -23,3 +23,6 @@
 
 ## 2026-12-14 · 0.9.0
 基于 158da19。folder.go 使用 os.Root 和独立回环监听器提供 WebDAV，main.go、managed.go 管理启停，page.html 提供共享目录入口。构建最低 Go 1.26。folder_test.go 覆盖认证、路径、权限、原件保护与撤销。Linux 上模拟托管 PID，rclone 通过本机回环代理使用客体 Host，读中文文件，上传 35 MiB 并比对，改名与删除成功。Chromium 运行 UI 测试，Go 竞态、24 项 Python 测试及 Windows x64 交叉构建通过。尚未在 Windows 或真实 Googlebook 上挂载，后续见 TASKS.md。
+
+## 2026-12-14 · 0.10.0
+基于 d1200e2。page.html、workbench.js、task.go 实现三入口、局部更新和活动记录。managed.go 分开保存硬件与网络设置，保留旧提交格式。workbench_test.go 校验导航、脚本访问、阻塞状态和分区设置。通过 Go 竞态检查、Linux / Windows vet、Windows amd64 GUI 和测试二进制交叉构建、24 项 Python 测试。Chromium 测试使用模拟任务数据，验证三种状态下 10 个路由窄屏、30 秒编辑焦点与选区、模拟下载转运行再转关机且保留活动面板。rclone 回环测试完成中文文件读取、35 MiB 上传比对、改名和删除。尚未实测 Windows WebView2、WHPX、Googlebook 客体及大陆网络。下一阶段见 TASKS.md。

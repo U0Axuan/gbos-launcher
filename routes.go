@@ -56,6 +56,7 @@ func (s *server) testRoutes() {
 	}
 	s.busy = true
 	s.testing = true
+	s.status = "正在检测下载线路。"
 	s.samples = nil
 	go func() {
 		results := make(chan sample, len(urls))
@@ -74,5 +75,7 @@ func (s *server) testRoutes() {
 		s.routes = prefer(rows)
 		s.busy = false
 		s.testing = false
+		s.status = "线路检测结束，请查看下方结果。"
+		s.record(s.status)
 	}()
 }

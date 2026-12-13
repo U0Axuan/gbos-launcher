@@ -20,11 +20,14 @@ import (
 	"time"
 )
 
+//go:embed workbench.js
+var workbench []byte
+
 //go:embed page.html
 var assets embed.FS
 var page = template.Must(template.ParseFS(assets, "page.html"))
 
-const title = "GBOS Launcher 0.9.0"
+const title = "GBOS Launcher 0.10.0"
 
 var upstreamFiles = []string{"install.ps1", "Start-Googlebook.bat", "launcher/launch_googlebook.py"}
 
@@ -45,6 +48,7 @@ func prepared(dir string) bool {
 }
 
 type server struct {
+	events                                              []event
 	mount                                               *folderShare
 	folderDraft, folderNote                             string
 	link                                                *exchange
@@ -65,6 +69,9 @@ type server struct {
 	command                                             func(string, string) (*exec.Cmd, error)
 }
 type view struct {
+	State                                   string
+	Blocked, Sharing                        bool
+	Events                                  []event
 	Mount                                   *folderShare
 	FolderDraft, FolderNote                 string
 	Exchange                                exchangeView
@@ -118,7 +125,12 @@ func (s *server) serve(w http.ResponseWriter, r *http.Request) {
 	w.Header().Set("Cache-Control", "no-store")
 	w.Header().Set("Referrer-Policy", "same-origin")
 	w.Header().Set("X-Content-Type-Options", "nosniff")
-	w.Header().Set("Content-Security-Policy", "default-src 'none'; style-src 'unsafe-inline'; form-action 'self'; frame-ancestors 'none'; base-uri 'none'")
+	w.Header().Set("Content-Security-Policy", "default-src 'none'; script-src 'self'; connect-src 'self'; style-src 'unsafe-inline'; form-action 'self'; frame-ancestors 'none'; base-uri 'none'")
+	if r.Method == http.MethodGet && r.URL.Query().Get("ui") == "workbench" {
+		w.Header().Set("Content-Type", "text/javascript; charset=utf-8")
+		w.Write(workbench)
+		return
+	}
 	if r.Method == http.MethodPost {
 		if o := r.Header.Get("Origin"); o != "" && o != "http://"+s.host {
 			http.Error(w, "Forbidden", 403)
@@ -147,7 +159,13 @@ func (s *server) serve(w http.ResponseWriter, r *http.Request) {
 			case "folder-open":
 				s.folderDraft = r.PostForm.Get("folder")
 				s.folderNote = s.mountFolder(s.folderDraft, r.PostForm.Get("write") == "yes")
+				if s.folderNote == "" {
+					s.record("已开启电脑目录共享")
+				}
 			case "folder-close":
+				if s.mount != nil {
+					s.record("已停止电脑目录共享")
+				}
 				s.unmount()
 				s.folderNote = "已停止共享，原地址与密码已失效。"
 			}
@@ -245,7 +263,13 @@ func (s *server) serve(w http.ResponseWriter, r *http.Request) {
 			dest += "?tab=vault"
 		case "virgl", "migrate", "shutdown", "restart", "pause", "resume", "cancel", "install", "launch", "update", "prepare", "start":
 			dest += "?tab=tasks"
-		case "check-release", "upgrade", "speed":
+		case "speed":
+			dest += "?tab=downloads"
+		case "save":
+			if r.PostForm.Get("scope") == "downloads" {
+				dest += "?tab=downloads"
+			}
+		case "check-release", "upgrade":
 			dest += "?tab=maintenance"
 		case "location", "browse", "default-location":
 			dest += "?tab=storage"
@@ -369,7 +393,7 @@ func runMain() error {
 	}
 	done := make(chan struct{})
 	var closeOnce sync.Once
-	sv := &server{token: token, host: ln.Addr().String(), logDir: logDir, hostInfo: hostCheck(), status: "选择一键安装并启动，已有磁盘会自动复用。", command: platformCommand, exit: func() { closeOnce.Do(func() { close(done) }) }}
+	sv := &server{token: token, host: ln.Addr().String(), logDir: logDir, hostInfo: hostCheck(), status: "", command: platformCommand, exit: func() { closeOnce.Do(func() { close(done) }) }}
 	sv.loadConfig()
 	local := os.Getenv("LOCALAPPDATA")
 	if local == "" {

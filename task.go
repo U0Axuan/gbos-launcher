@@ -6,6 +6,7 @@ import (
 	"os"
 	"path/filepath"
 	"strings"
+	"time"
 )
 
 type transfer struct {
@@ -70,7 +71,7 @@ func (s *server) control(act string) {
 }
 func (s *server) decorate(v *view, tab string) {
 	switch tab {
-	case "settings", "tasks", "tools", "storage", "maintenance", "vault", "share", "folders":
+	case "settings", "tasks", "tools", "storage", "maintenance", "vault", "share", "folders", "downloads":
 		v.Tab = tab
 	}
 	v.Checking = s.checking
@@ -88,6 +89,9 @@ func (s *server) decorate(v *view, tab string) {
 		v.Trashed, v.BinSummary = points(s.home, true)
 	}
 	v.Task = s.progress()
+	v.Events = append([]event(nil), s.events...)
+	v.Sharing = s.link != nil && time.Now().Before(s.link.expires) && s.link.pid == v.Task.PID && v.Task.VM
+	v.Blocked = strings.Contains(s.hostInfo, "WHPX 未启用")
 	v.Mount = s.mount
 	v.FolderDraft, v.FolderNote = s.folderDraft, s.folderNote
 	if v.Tab == "share" {
@@ -113,5 +117,51 @@ func (s *server) decorate(v *view, tab string) {
 	}
 	if file, err := os.Stat(filepath.Join(s.home, "downloads", "ruby-recovery.part")); err == nil {
 		v.Cache = fmt.Sprintf("%.1f MiB", float64(file.Size())/1048576)
+	}
+	v.State = v.stateLabel()
+}
+
+type event struct{ Time, Text string }
+
+func (s *server) record(label string) {
+	s.events = append([]event{{time.Now().Format("15:04:05"), label}}, s.events...)
+	if len(s.events) > 12 {
+		s.events = s.events[:12]
+	}
+}
+func actionName(action string) string {
+	names := map[string]string{"install": "安装虚拟机", "launch": "安装或启动", "virgl": "实验图形启动", "update": "更新上游脚本", "migrate": "迁移磁盘", "snapshot": "创建快照", "verify": "校验快照", "restore": "恢复快照", "backup": "独立备份", "import-backup": "恢复备份", "recycle": "快照移入回收站", "undelete": "移回快照", "purge": "删除快照"}
+	if n := names[action]; n != "" {
+		return n
+	}
+	return "虚拟机任务"
+}
+func (v view) stateLabel() string {
+	switch {
+	case v.Task.VM:
+		if v.Task.Stage != "" {
+			return v.Task.Stage
+		}
+		return "虚拟机进程运行中"
+	case v.Task.Paused:
+		return "已暂停下载"
+	case v.Task.Active:
+		return "正在下载"
+	case v.Task.Migration:
+		return "正在迁移"
+	case v.Busy:
+		return "任务进行中"
+	case v.Blocked:
+		return "请先启用 WHPX"
+	case v.Unclean:
+		return "磁盘待检查"
+	case v.Installed:
+		return "已关机"
+	case v.Cache != "":
+		return "安装未完成 · 可继续"
+	case v.Version != "":
+		return "待准备磁盘"
+	default:
+		return "首次安装"
 	}
 }
