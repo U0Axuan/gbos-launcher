@@ -14,4 +14,8 @@ func openUI(url string) error { log.Print(url); return nil }
 func platformCommand(action, dir string) (*exec.Cmd, error) {
 	return nil, fmt.Errorf("仅在 Windows 上运行上游脚本")
 }
-func hide(*exec.Cmd) {}
+func hide(*exec.Cmd)                                            {}
+func desktop(raw string, s *server, done <-chan struct{}) error { return openUI(raw) }
+func windowMain(raw string)                                     {}
+func freeSpace(dir string) (uint64, error)                      { return 0, fmt.Errorf("仅 Windows 可用") }
+func pickFolder() (string, error)                               { return "", fmt.Errorf("仅 Windows 可用") }

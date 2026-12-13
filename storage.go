@@ -1,0 +1,136 @@
+package main
+
+import (
+	"encoding/json"
+	"fmt"
+	"os"
+	"path/filepath"
+	"strings"
+)
+
+const gib = 1 << 30
+
+func (s *server) locationFile() string { return filepath.Join(filepath.Dir(s.logDir), "location.json") }
+func (s *server) restoreLocation() {
+	s.original = s.home
+	b, e := os.ReadFile(s.locationFile())
+	var p string
+	if e == nil && json.Unmarshal(b, &p) == nil && localPath(p) {
+		s.home = p
+	}
+}
+func localPath(p string) bool {
+	return filepath.IsAbs(p) && !strings.HasPrefix(p, `\\`) && filepath.Dir(p) != p && filepath.Clean(p) == p
+}
+func (s *server) changeLocation(input string) {
+	base := strings.Trim(strings.TrimSpace(input), `"`)
+	p := s.original
+	if base != "" {
+		if !filepath.IsAbs(base) || strings.HasPrefix(base, `\\`) {
+			s.status = "请填写本机绝对路径，例如 D:\\VirtualMachines。"
+			return
+		}
+		p = filepath.Join(base, "GBOS Launcher", "VM")
+	}
+	if !localPath(p) {
+		s.status = "目录无效。"
+		return
+	}
+	if !strings.EqualFold(p, s.home) {
+		if entries, e := os.ReadDir(p); e == nil && len(entries) > 0 {
+			if !(len(entries) == 1 && entries[0].Name() == ".busy") && !filesExist(p, ".version", "install.ps1", "launcher/launch_googlebook.py") {
+				s.status = "目标目录已有其他文件，请选择空目录。"
+				return
+			}
+		} else if e != nil && !os.IsNotExist(e) {
+			s.status = e.Error()
+			return
+		}
+		if e := os.MkdirAll(p, 0700); e != nil {
+			s.status = e.Error()
+			return
+		}
+		f, e := os.CreateTemp(p, ".write-test-")
+		if e != nil {
+			s.status = "目录不可写，请更换位置。"
+			return
+		}
+		f.Close()
+		os.Remove(f.Name())
+		b, _ := json.Marshal(p)
+		file := s.locationFile()
+		if os.WriteFile(file+".tmp", b, 0600) != nil || os.Rename(file+".tmp", file) != nil {
+			s.status = "无法保存目录。"
+			return
+		}
+		s.home = p
+		s.logfile = ""
+	}
+	s.status = "已选用 " + p + "。旧位置的数据保持原样。"
+}
+func diskAvailable(p string) (uint64, error) {
+	if !localPath(p) {
+		return 0, fmt.Errorf("无效路径")
+	}
+	for {
+		if _, e := os.Stat(p); e == nil || !os.IsNotExist(e) || filepath.Dir(p) == p {
+			break
+		}
+		p = filepath.Dir(p)
+	}
+	return freeSpace(p)
+}
+func diskWarning(available uint64, fresh bool) string {
+	if fresh && available < 40*gib {
+		return fmt.Sprintf("当前磁盘仅剩 %.1f GiB，首次安装建议至少 40 GiB。请切换位置或确认继续。", float64(available)/gib)
+	}
+	return ""
+}
+func freshInstall(p string) bool {
+	if prepared(p) {
+		return false
+	}
+	for _, n := range []string{"downloads/ruby-recovery.zip", "downloads/ruby-recovery.part", "downloads/ruby-recovery.raw", "prepared/base.qcow2"} {
+		if f, e := os.Stat(filepath.Join(p, n)); e == nil && f.Size() > 0 {
+			return false
+		}
+	}
+	return true
+}
+func (s *server) storage(v *view) {
+	v.Space = "无法读取"
+	if n, e := diskAvailable(s.home); e == nil {
+		v.Space = fmt.Sprintf("%.1f GiB", float64(n)/gib)
+		v.Warning = diskWarning(n, freshInstall(s.home))
+	}
+	v.Qemu = "启动前自动检查"
+	for _, d := range []string{filepath.Join(s.home, "qemu"), filepath.Join(os.Getenv("ProgramFiles"), "qemu")} {
+		if filesExist(d, "qemu-img.exe", "qemu-system-x86_64.exe") {
+			v.Qemu = "已找到 QEMU"
+			break
+		}
+	}
+}
+func (s *server) diagnose() {
+	v := view{}
+	s.storage(&v)
+	version, _ := os.ReadFile(filepath.Join(s.home, ".version"))
+	if len(version) > 10 {
+		version = version[:10]
+	}
+	summary := map[string]any{"launcher": title, "host": s.hostInfo, "runtime": string(version), "qemu": v.Qemu, "free": v.Space, "cores": s.cfg.CPU, "memory_GiB": s.cfg.RAM, "screen": s.cfg.Screen, "china": s.cfg.China, "custom_mirror": s.cfg.Mirror != "", "base_disk": prepared(s.home), "kernel": filesExist(s.home, "prepared/kernel"), "initrd": filesExist(s.home, "prepared/initrd.gz"), "userdata": filesExist(s.home, "prepared/userdata.qcow2")}
+	data, _ := json.MarshalIndent(summary, "", "  ")
+	f, e := os.CreateTemp(s.logDir, "GBOS-diagnostic-*.json")
+	if e == nil {
+		_, e = f.Write(data)
+		if closeErr := f.Close(); e == nil {
+			e = closeErr
+		}
+	}
+	if e != nil {
+		s.status = "生成失败 " + e.Error()
+		return
+	}
+	s.report = f.Name()
+	s.status = "诊断报告已生成。"
+}

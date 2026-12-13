@@ -38,6 +38,7 @@ jobs:
           $hash = (Get-FileHash dist/GBOS-Launcher.exe -Algorithm SHA256).Hash.ToLowerInvariant()
           "$hash  GBOS-Launcher.exe" | Set-Content -Encoding ascii dist/SHA256SUMS.txt
           Copy-Item README.md dist/
+          Copy-Item THIRD_PARTY.txt dist/
       - uses: actions/upload-artifact@ea165f8d65b6e75b540449e92b4886f43607fa02
         with:
           name: GBOS-Launcher-windows-x64

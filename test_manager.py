@@ -45,7 +45,8 @@ class ManagerTest(unittest.TestCase):
 
     @patch('subprocess.run')
     @patch('manager.install_code')
-    def test_launch(self, install, run):
+    @patch('manager.ensure_qemu')
+    def test_launch(self, qemu, install, run):
         disk = self.root / 'prepared'
         disk.mkdir()
         for name in m.DISKS:
@@ -113,3 +114,23 @@ class ManagerTest(unittest.TestCase):
             control.unlink()
             m.download(self.path,sources,checksum)
             self.assertEqual(self.path.read_bytes(),data)
+
+    @patch('manager.install_code')
+    @patch('manager.recovery')
+    @patch('manager.find_qemu',return_value=None)
+    @patch('shutil.which',return_value=None)
+    def test_dependency_before_recovery(self, which, find, recovery, install):
+        with self.assertRaisesRegex(RuntimeError,'winget'):
+            m.run(self.root, 'install', {'China':True})
+        recovery.assert_not_called()
+
+    @patch('subprocess.run')
+    @patch.dict('os.environ')
+    def test_local_qemu(self, run):
+        folder = self.root / 'qemu'
+        folder.mkdir()
+        for name in ['qemu-img.exe','qemu-system-x86_64.exe']:
+            (folder/name).touch()
+        m.ensure_qemu(self.root)
+        self.assertEqual(run.call_count,2)
+        self.assertEqual(run.call_args.args[0][1],'--version')

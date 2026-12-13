@@ -71,6 +71,14 @@ func (s *server) manage(r *http.Request) {
 		s.status = "请在 Windows 功能中启用 Windows Hypervisor Platform 并重启。"
 		return
 	}
+	if action != "update" {
+		if n, e := diskAvailable(s.home); e == nil {
+			if msg := diskWarning(n, freshInstall(s.home)); msg != "" && f("space") != "yes" {
+				s.status = msg
+				return
+			}
+		}
+	}
 	file, err := os.CreateTemp(s.logDir, action+"-*.txt")
 	if err != nil {
 		s.status = err.Error()

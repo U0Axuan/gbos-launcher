@@ -235,11 +235,44 @@ def recovery(path, cfg):
     download(path, sources, DIGEST)
 
 
+def find_qemu(root):
+    found = shutil.which('qemu-system-x86_64.exe')
+    dirs = [root / 'qemu', root.parent / 'gbos-win-vm/qemu',
+            Path(os.environ.get('ProgramFiles', r'C:\Program Files')) / 'qemu']
+    if found:
+        dirs.append(Path(found).parent)
+    for folder in dirs:
+        if all((folder / name).is_file() for name in ('qemu-system-x86_64.exe', 'qemu-img.exe')):
+            return folder
+    return None
+
+
+def ensure_qemu(root):
+    report('检查 QEMU 和磁盘工具')
+    folder = find_qemu(root)
+    if folder is None:
+        winget = shutil.which('winget.exe')
+        if not winget:
+            raise RuntimeError('缺少 QEMU 和 winget。请安装 Windows 应用安装程序或手动安装 QEMU 后重试。')
+        report('正在通过 winget 安装 QEMU，请留意 Windows 确认窗口')
+        print('安装 SoftwareFreedomConservancy.QEMU')
+        code = subprocess.run([winget, 'install', '--exact', '--id', 'SoftwareFreedomConservancy.QEMU',
+                               '--source', 'winget', '--accept-source-agreements',
+                               '--accept-package-agreements']).returncode
+        folder = find_qemu(root)
+        if folder is None:
+            raise RuntimeError(f'QEMU 安装后仍缺少必需文件（winget 返回码 {code}）。请检查安装目录或重启启动器。')
+    os.environ['PATH'] = str(folder) + os.pathsep + os.environ.get('PATH', '')
+    for name in ('qemu-system-x86_64.exe', 'qemu-img.exe'):
+        subprocess.run([folder / name, '--version'], check=True, timeout=15)
+
+
 def run(root, action, cfg):
     report('正在检查运行组件')
     install_code(root, action == 'update', cfg['China'])
     if action == 'update':
         return
+    ensure_qemu(root)
     def ready():
         return all((root / 'prepared' / name).is_file() for name in DISKS)
     if not ready():
@@ -251,7 +284,7 @@ def run(root, action, cfg):
         print('安装 QEMU 并准备虚拟磁盘…')
         report('正在安装 QEMU 并准备虚拟磁盘')
         shell = Path(os.environ['SystemRoot']) / 'System32/WindowsPowerShell/v1.0/powershell.exe'
-        subprocess.run([shell,'-NoProfile','-NonInteractive','-File',root/'install.ps1'], cwd=root, check=True)
+        subprocess.run([shell,'-NoProfile','-NonInteractive','-File',root/'install.ps1','-SkipQemuInstall'], cwd=root, check=True)
         if not ready():
             raise RuntimeError('磁盘准备不完整，请检查安装日志')
     if action == 'launch':

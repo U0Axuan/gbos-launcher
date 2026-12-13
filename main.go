@@ -24,7 +24,7 @@ import (
 var assets embed.FS
 var page = template.Must(template.ParseFS(assets, "page.html"))
 
-const title = "GBOS Launcher 0.3.0"
+const title = "GBOS Launcher 0.4.0"
 
 var upstreamFiles = []string{"install.ps1", "Start-Googlebook.bat", "launcher/launch_googlebook.py"}
 
@@ -45,6 +45,9 @@ func prepared(dir string) bool {
 }
 
 type server struct {
+	report                                              string
+	pending                                             string
+	original                                            string
 	home                                                string
 	cfg                                                 settings
 	mu                                                  sync.Mutex
@@ -54,6 +57,8 @@ type server struct {
 	command                                             func(string, string) (*exec.Cmd, error)
 }
 type view struct {
+	Report, Pending                         string
+	Space, Warning, Qemu                    string
 	Tab, Cache                              string
 	Task                                    transfer
 	Config                                  settings
@@ -104,6 +109,35 @@ func (s *server) serve(w http.ResponseWriter, r *http.Request) {
 			switch r.PostForm.Get("act") {
 			case "save", "update", "install", "launch":
 				s.manage(r)
+			case "diagnose":
+				s.diagnose()
+			case "browse":
+				s.busy = true
+				s.status = "请在 Windows 对话框中选择文件夹。"
+				go func() {
+					p, e := pickFolder()
+					s.mu.Lock()
+					defer s.mu.Unlock()
+					s.busy = false
+					if e != nil {
+						s.status = "无法打开选择器，请粘贴完整路径。"
+					} else if p != "" {
+						s.pending = p
+						s.status = "确认路径后点击应用位置。"
+					} else {
+						s.status = "已取消选择。"
+					}
+				}()
+			case "default-location":
+				s.changeLocation("")
+				s.pending = ""
+			case "location":
+				if r.PostForm.Get("confirm") == "yes" && r.PostForm.Get("base") != "" {
+					s.changeLocation(r.PostForm.Get("base"))
+					s.pending = ""
+				} else {
+					s.status = "请确认目标目录。"
+				}
 			case "choose":
 				p := strings.Trim(strings.TrimSpace(r.PostForm.Get("folder")), "\"")
 				if filesExist(p, upstreamFiles...) {
@@ -147,7 +181,9 @@ func (s *server) serve(w http.ResponseWriter, r *http.Request) {
 		switch act {
 		case "pause", "resume", "cancel", "install", "launch", "update", "prepare", "start":
 			dest += "?tab=tasks"
-		case "choose", "check":
+		case "location", "browse", "default-location":
+			dest += "?tab=storage"
+		case "choose", "check", "diagnose":
 			dest += "?tab=tools"
 		}
 		http.Redirect(w, r, dest, http.StatusSeeOther)
@@ -162,7 +198,7 @@ func (s *server) serve(w http.ResponseWriter, r *http.Request) {
 	if len(version) > 10 {
 		version = version[:10]
 	}
-	v := view{Config: s.cfg, Home: s.home, Version: string(version), Installed: prepared(s.home) && filesExist(s.home, "prepared/kernel", "prepared/initrd.gz", "prepared/cmdline.txt", "launcher/launch_googlebook.py"), Path: "/" + s.token, Folder: s.dir, Info: s.hostInfo, Status: s.status, LogDir: s.logDir, Log: tail(s.logfile), Valid: filesExist(s.dir, upstreamFiles...), Ready: prepared(s.dir), Busy: s.busy}
+	v := view{Pending: s.pending, Report: s.report, Config: s.cfg, Home: s.home, Version: string(version), Installed: prepared(s.home) && filesExist(s.home, "prepared/kernel", "prepared/initrd.gz", "prepared/cmdline.txt", "launcher/launch_googlebook.py"), Path: "/" + s.token, Folder: s.dir, Info: s.hostInfo, Status: s.status, LogDir: s.logDir, Log: tail(s.logfile), Valid: filesExist(s.dir, upstreamFiles...), Ready: prepared(s.dir), Busy: s.busy}
 	s.decorate(&v, r.URL.Query().Get("tab"))
 	s.mu.Unlock()
 	var buf bytes.Buffer
@@ -230,6 +266,10 @@ func newToken() (string, error) {
 	return hex.EncodeToString(b), e
 }
 func main() {
+	if len(os.Args) == 3 && os.Args[1] == "--window" {
+		windowMain(os.Args[2])
+		return
+	}
 	log.SetFlags(0)
 	if len(os.Args) == 2 && os.Args[1] == "--self-test" {
 		if _, err := newToken(); err != nil {
@@ -270,6 +310,7 @@ func runMain() error {
 		local = root
 	}
 	sv.home = filepath.Join(local, "GBOS Launcher", "VM")
+	sv.restoreLocation()
 	if path, err := os.Executable(); err == nil {
 		p := filepath.Join(filepath.Dir(path), "gbos-win-whpx")
 		if filesExist(p, upstreamFiles...) {
@@ -280,7 +321,7 @@ func runMain() error {
 	httpd := &http.Server{Handler: http.HandlerFunc(sv.serve), ReadHeaderTimeout: 5 * time.Second, ReadTimeout: 15 * time.Second, WriteTimeout: 30 * time.Second, IdleTimeout: 30 * time.Second}
 	errs := make(chan error, 1)
 	go func() { errs <- httpd.Serve(ln) }()
-	if err := openUI("http://" + sv.host + "/" + sv.token); err != nil {
+	if err := desktop("http://"+sv.host+"/"+sv.token, sv, done); err != nil {
 		return err
 	}
 	select {
