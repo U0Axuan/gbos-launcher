@@ -1,0 +1,261 @@
+package main
+
+import (
+	"bytes"
+	"crypto/rand"
+	"crypto/subtle"
+	"embed"
+	"encoding/hex"
+	"fmt"
+	"html/template"
+	"io"
+	"log"
+	"net"
+	"net/http"
+	"os"
+	"os/exec"
+	"path/filepath"
+	"strings"
+	"sync"
+	"time"
+)
+
+//go:embed page.html
+var assets embed.FS
+var page = template.Must(template.ParseFS(assets, "page.html"))
+
+const title = "GBOS Launcher 0.1.0"
+
+var upstreamFiles = []string{"install.ps1", "Start-Googlebook.bat", "launcher/launch_googlebook.py"}
+
+func filesExist(dir string, files ...string) bool {
+	if dir == "" || !filepath.IsAbs(dir) {
+		return false
+	}
+	for _, f := range files {
+		info, err := os.Stat(filepath.Join(dir, filepath.FromSlash(f)))
+		if err != nil || !info.Mode().IsRegular() {
+			return false
+		}
+	}
+	return true
+}
+func prepared(dir string) bool {
+	return filesExist(dir, "prepared/base.qcow2", "prepared/vm.json")
+}
+
+type server struct {
+	mu                                                  sync.Mutex
+	token, host, dir, logDir, hostInfo, status, logfile string
+	busy                                                bool
+	exit                                                func()
+	command                                             func(string, string) (*exec.Cmd, error)
+}
+type view struct {
+	Path, Folder, Info, Status, Log, LogDir string
+	Valid, Ready, Busy                      bool
+}
+
+func tail(path string) string {
+	f, err := os.Open(path)
+	if err != nil {
+		return ""
+	}
+	defer f.Close()
+	if p, err := f.Stat(); err == nil && p.Size() > 48000 {
+		_, _ = f.Seek(-48000, io.SeekEnd)
+	}
+	b, _ := io.ReadAll(io.LimitReader(f, 48000))
+	// Windows PowerShell and upstream tools may use different encodings.
+	return strings.ToValidUTF8(string(b), "�")
+}
+func (s *server) serve(w http.ResponseWriter, r *http.Request) {
+	if r.Host != s.host || subtle.ConstantTimeCompare([]byte(r.URL.Path), []byte("/"+s.token)) != 1 {
+		http.NotFound(w, r)
+		return
+	}
+	w.Header().Set("Cache-Control", "no-store")
+	w.Header().Set("Referrer-Policy", "no-referrer")
+	w.Header().Set("X-Content-Type-Options", "nosniff")
+	w.Header().Set("Content-Security-Policy", "default-src 'none'; style-src 'unsafe-inline'; form-action 'self'; frame-ancestors 'none'; base-uri 'none'")
+	if r.Method == http.MethodPost {
+		if o := r.Header.Get("Origin"); o != "" && o != "http://"+s.host {
+			http.Error(w, "Forbidden", 403)
+			return
+		}
+		r.Body = http.MaxBytesReader(w, r.Body, 12000)
+		if err := r.ParseForm(); err != nil {
+			http.Error(w, "Bad form", 400)
+			return
+		}
+		s.mu.Lock()
+		if !s.busy {
+			switch r.PostForm.Get("act") {
+			case "choose":
+				p := strings.Trim(strings.TrimSpace(r.PostForm.Get("folder")), "\"")
+				if filesExist(p, upstreamFiles...) {
+					s.dir = filepath.Clean(p)
+					s.status = "项目目录已确认。"
+				} else {
+					s.dir = ""
+					s.status = "没找到完整项目。请选择含 install.ps1 和 launcher 文件夹的 gbos-win-whpx 根目录。"
+				}
+			case "check":
+				s.hostInfo = hostCheck()
+				s.status = "环境检查已刷新。"
+			case "prepare":
+				if r.PostForm.Get("review") != "yes" {
+					s.status = "请先确认你已检查所选目录中的上游脚本。"
+				} else {
+					s.run("prepare")
+				}
+			case "start":
+				if r.PostForm.Get("review") != "yes" {
+					s.status = "请先确认你信任所选目录中的上游启动脚本。"
+				} else {
+					s.run("start")
+				}
+			case "exit":
+				if s.exit != nil {
+					defer func() { go func() { time.Sleep(350 * time.Millisecond); s.exit() }() }()
+				}
+				s.mu.Unlock()
+				w.Header().Set("Content-Type", "text/plain; charset=utf-8")
+				fmt.Fprint(w, "启动器已关闭，可以关闭这个标签页。")
+				return
+			default:
+				s.mu.Unlock()
+				http.Error(w, "Bad action", 400)
+				return
+			}
+		}
+		s.mu.Unlock()
+		http.Redirect(w, r, "/"+s.token, http.StatusSeeOther)
+		return
+	}
+	if r.Method != http.MethodGet {
+		http.Error(w, "Method not allowed", 405)
+		return
+	}
+	s.mu.Lock()
+	v := view{Path: "/" + s.token, Folder: s.dir, Info: s.hostInfo, Status: s.status, LogDir: s.logDir, Log: tail(s.logfile), Valid: filesExist(s.dir, upstreamFiles...), Ready: prepared(s.dir), Busy: s.busy}
+	s.mu.Unlock()
+	var buf bytes.Buffer
+	if err := page.Execute(&buf, v); err != nil {
+		http.Error(w, "Render error", 500)
+		return
+	}
+	w.Header().Set("Content-Type", "text/html; charset=utf-8")
+	_, _ = w.Write(buf.Bytes())
+}
+func (s *server) run(kind string) {
+	dir := s.dir
+	if !filesExist(dir, upstreamFiles...) {
+		s.status = "先选择完整的项目目录。"
+		return
+	}
+	if kind == "start" && !prepared(dir) {
+		s.status = "没有检测到虚拟磁盘和配置，请先准备镜像。"
+		return
+	}
+	cmd, err := s.command(kind, dir)
+	if err != nil {
+		s.status = err.Error()
+		return
+	}
+	f, err := os.CreateTemp(s.logDir, kind+"-*.txt")
+	if err != nil {
+		s.status = "不能创建日志：" + err.Error()
+		return
+	}
+	s.logfile = f.Name()
+	cmd.Stdout = f
+	cmd.Stderr = f
+	if err = cmd.Start(); err != nil {
+		f.Close()
+		s.status = "无法启动：" + err.Error()
+		return
+	}
+	s.busy = true
+	s.status = map[string]string{"prepare": "正在准备镜像，页面会自动刷新。首次下载较大。", "start": "启动命令已运行。请到桌面查看 QEMU 窗口。"}[kind]
+	go func() {
+		err := cmd.Wait()
+		_ = f.Close()
+		s.mu.Lock()
+		defer s.mu.Unlock()
+		s.busy = false
+		if err != nil {
+			s.status = "上游进程失败：" + err.Error() + "。请看下方日志。"
+			return
+		}
+		if kind == "prepare" {
+			if prepared(dir) {
+				s.status = "虚拟磁盘已准备完成，可以启动。"
+			} else {
+				s.status = "上游脚本退出，但没有找到完整虚拟磁盘。请检查日志。"
+			}
+		} else {
+			s.status = "启动进程已结束。如没看到桌面，请检查日志。"
+		}
+	}()
+}
+func newToken() (string, error) {
+	b := make([]byte, 24)
+	_, e := rand.Read(b)
+	return hex.EncodeToString(b), e
+}
+func main() {
+	log.SetFlags(0)
+	if len(os.Args) == 2 && os.Args[1] == "--self-test" {
+		if _, err := newToken(); err != nil {
+			os.Exit(1)
+		}
+		_ = hostCheck()
+		return
+	}
+	if err := runMain(); err != nil {
+		reportFatal(err)
+		os.Exit(1)
+	}
+}
+func runMain() error {
+	root, err := os.UserConfigDir()
+	if err != nil {
+		return err
+	}
+	logDir := filepath.Join(root, "GBOS Launcher", "Logs")
+	if err = os.MkdirAll(logDir, 0700); err != nil {
+		return err
+	}
+	ln, err := net.Listen("tcp4", "127.0.0.1:0")
+	if err != nil {
+		return err
+	}
+	defer ln.Close()
+	token, err := newToken()
+	if err != nil {
+		return err
+	}
+	done := make(chan struct{})
+	var closeOnce sync.Once
+	sv := &server{token: token, host: ln.Addr().String(), logDir: logDir, hostInfo: hostCheck(), status: "先打开上游项目，将源码 ZIP 解压到本地，再粘贴项目目录。", command: platformCommand, exit: func() { closeOnce.Do(func() { close(done) }) }}
+	if path, err := os.Executable(); err == nil {
+		p := filepath.Join(filepath.Dir(path), "gbos-win-whpx")
+		if filesExist(p, upstreamFiles...) {
+			sv.dir = p
+			sv.status = "已找到同目录下的 gbos-win-whpx。"
+		}
+	}
+	httpd := &http.Server{Handler: http.HandlerFunc(sv.serve), ReadHeaderTimeout: 5 * time.Second, ReadTimeout: 15 * time.Second, WriteTimeout: 30 * time.Second, IdleTimeout: 30 * time.Second}
+	errs := make(chan error, 1)
+	go func() { errs <- httpd.Serve(ln) }()
+	if err := openUI("http://" + sv.host + "/" + sv.token); err != nil {
+		return err
+	}
+	select {
+	case <-done:
+		return httpd.Close()
+	case err := <-errs:
+		return err
+	}
+}

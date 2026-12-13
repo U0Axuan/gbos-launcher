@@ -1,0 +1,69 @@
+package main
+
+import (
+	"fmt"
+	"os"
+	"os/exec"
+	"path/filepath"
+	"strings"
+	"syscall"
+	"unsafe"
+)
+
+func sysbin(n string) string { return filepath.Join(os.Getenv("SystemRoot"), "System32", n) }
+func shell() string          { return filepath.Join(sysbin("WindowsPowerShell"), "v1.0", "powershell.exe") }
+func hide(c *exec.Cmd) {
+	c.SysProcAttr = &syscall.SysProcAttr{HideWindow: true, CreationFlags: 0x08000000}
+}
+func openUI(url string) error {
+	dll := syscall.NewLazyDLL("shell32.dll")
+	f := dll.NewProc("ShellExecuteW")
+	verb, _ := syscall.UTF16PtrFromString("open")
+	target, _ := syscall.UTF16PtrFromString(url)
+	result, _, _ := f.Call(0, uintptr(unsafe.Pointer(verb)), uintptr(unsafe.Pointer(target)), 0, 0, 1)
+	if result <= 32 {
+		return fmt.Errorf("无法打开默认浏览器（代码 %d）", result)
+	}
+	return nil
+}
+func reportFatal(err error) {
+	f := syscall.NewLazyDLL("user32.dll").NewProc("MessageBoxW")
+	caption, _ := syscall.UTF16PtrFromString(title)
+	msg, _ := syscall.UTF16PtrFromString(err.Error())
+	f.Call(0, uintptr(unsafe.Pointer(msg)), uintptr(unsafe.Pointer(caption)), 0x10)
+}
+func hostCheck() string {
+	p := exec.Command(shell(), "-NoProfile", "-NonInteractive", "-Command",
+		"$f=Get-CimInstance Win32_OptionalFeature -Filter \"Name='HypervisorPlatform'\" -ErrorAction SilentlyContinue; $m=Get-CimInstance Win32_ComputerSystem -ErrorAction SilentlyContinue; Write-Output ([Environment]::OSVersion.Version.Build); Write-Output (\"{0:0}\" -f ($m.TotalPhysicalMemory/1GB)); if($f.InstallState -eq 1){'ON'} elseif($f.InstallState -in 2,3){'OFF'} else {'UNKNOWN'}")
+	hide(p)
+	info := strings.Fields(string(mustOutput(p)))
+	system := "系统状态未知"
+	if len(info) >= 3 {
+		whpx := map[string]string{"ON": "已启用", "OFF": "未启用", "UNKNOWN": "未确认"}[info[2]]
+		system = fmt.Sprintf("Windows Build %s · 内存 %s GB · WHPX %s", info[0], info[1], whpx)
+	}
+	py := "未找到 Python 3.10+，请检查 PATH"
+	if path, err := exec.LookPath("python.exe"); err == nil && !strings.Contains(strings.ToLower(path), "\\windowsapps\\") {
+		pycmd := exec.Command(path, "-c", "import sys; print(sys.version.split()[0]); sys.exit(0 if sys.version_info >= (3,10) else 1)")
+		hide(pycmd)
+		if b, e := pycmd.Output(); e == nil {
+			py = "Python " + strings.TrimSpace(string(b))
+		}
+	}
+	return system + " · " + py
+}
+func mustOutput(cmd *exec.Cmd) []byte { b, _ := cmd.Output(); return b }
+func platformCommand(action, dir string) (*exec.Cmd, error) {
+	var cmd *exec.Cmd
+	switch action {
+	case "prepare":
+		cmd = exec.Command(shell(), "-NoProfile", "-NonInteractive", "-File", `.\install.ps1`)
+	case "start":
+		cmd = exec.Command(sysbin("cmd.exe"), "/d", "/c", `.\Start-Googlebook.bat`)
+	default:
+		return nil, fmt.Errorf("未知操作")
+	}
+	cmd.Dir = dir
+	hide(cmd)
+	return cmd, nil
+}

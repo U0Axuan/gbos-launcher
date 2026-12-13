@@ -1,0 +1,9 @@
+/dist/
+/GBOS-Launcher.exe
+/gbos-win-whpx/
+/downloads/
+/prepared/
+*.qcow2
+*.raw
+*.img
+*.log

@@ -1,0 +1,44 @@
+name: Build GBOS Launcher
+on:
+  push:
+  pull_request:
+  workflow_dispatch:
+permissions:
+  contents: read
+jobs:
+  tests:
+    runs-on: ubuntu-latest
+    steps:
+      - uses: actions/checkout@11bd71901bbe5b1630ceea73d27597364c9af683
+      - uses: actions/setup-go@v5
+        with:
+          go-version: stable
+          cache: false
+      - run: go test -race ./...
+  windows:
+    runs-on: windows-latest
+    steps:
+      - uses: actions/checkout@11bd71901bbe5b1630ceea73d27597364c9af683
+      - uses: actions/setup-go@v5
+        with:
+          go-version: stable
+          cache: false
+      - name: Build and smoke test
+        shell: pwsh
+        run: |
+          $env:CGO_ENABLED = '0'
+          $env:GOARCH = 'amd64'
+          go test ./...
+          if ($LASTEXITCODE) { exit $LASTEXITCODE }
+          go build -trimpath -ldflags '-s -w -H=windowsgui' -o dist/GBOS-Launcher.exe .
+          if ($LASTEXITCODE) { exit $LASTEXITCODE }
+          $p = Start-Process -FilePath ./dist/GBOS-Launcher.exe -ArgumentList '--self-test' -Wait -PassThru
+          if ($p.ExitCode) { exit $p.ExitCode }
+          $hash = (Get-FileHash dist/GBOS-Launcher.exe -Algorithm SHA256).Hash.ToLowerInvariant()
+          "$hash  GBOS-Launcher.exe" | Set-Content -Encoding ascii dist/SHA256SUMS.txt
+          Copy-Item README.md dist/
+      - uses: actions/upload-artifact@ea165f8d65b6e75b540449e92b4886f43607fa02
+        with:
+          name: GBOS-Launcher-windows-x64
+          path: dist/
+          if-no-files-found: error
