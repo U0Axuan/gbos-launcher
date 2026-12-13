@@ -67,3 +67,16 @@ func platformCommand(action, dir string) (*exec.Cmd, error) {
 	hide(cmd)
 	return cmd, nil
 }
+
+func localVolume(dir string) bool {
+	volume := filepath.VolumeName(dir)
+	if len(volume) != 2 || volume[1] != ':' {
+		return false
+	}
+	drive, err := syscall.UTF16PtrFromString(volume + "\\")
+	if err != nil {
+		return false
+	}
+	kind, _, _ := syscall.NewLazyDLL("kernel32.dll").NewProc("GetDriveTypeW").Call(uintptr(unsafe.Pointer(drive)))
+	return kind == 2 || kind == 3 || kind == 6
+}

@@ -20,3 +20,6 @@
 
 ## 2026-12-14 · 0.8.0
 基于 9013eb6。exchange.go 和 page.html 提供限时互传，vmops.py 采集资源，vault.py 管理快照回收站。24 项 Python 测试通过，含真实 QCOW2 移回后校验和异常目录保护。Go 测试与竞态检查、Windows x64 交叉构建通过。真实 QEMU TCG Linux 客体通过默认用户网络双向交换文件，启动器运行状态使用测试数据。Chromium 检查 8 页窄屏布局。下一步见 TASKS.md，尚未实测 Windows WHPX 和 Googlebook。
+
+## 2026-12-14 · 0.9.0
+基于 158da19。folder.go 使用 os.Root 和独立回环监听器提供 WebDAV，main.go、managed.go 管理启停，page.html 提供共享目录入口。构建最低 Go 1.26。folder_test.go 覆盖认证、路径、权限、原件保护与撤销。Linux 上模拟托管 PID，rclone 通过本机回环代理使用客体 Host，读中文文件，上传 35 MiB 并比对，改名与删除成功。Chromium 运行 UI 测试，Go 竞态、24 项 Python 测试及 Windows x64 交叉构建通过。尚未在 Windows 或真实 Googlebook 上挂载，后续见 TASKS.md。

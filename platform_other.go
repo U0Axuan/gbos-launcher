@@ -19,3 +19,4 @@ func desktop(raw string, s *server, done <-chan struct{}) error { return openUI(
 func windowMain(raw string)                                     {}
 func freeSpace(dir string) (uint64, error)                      { return 0, fmt.Errorf("仅 Windows 可用") }
 func pickFolder() (string, error)                               { return "", fmt.Errorf("仅 Windows 可用") }
+func localVolume(dir string) bool                               { return true }

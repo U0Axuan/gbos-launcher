@@ -70,7 +70,7 @@ func (s *server) control(act string) {
 }
 func (s *server) decorate(v *view, tab string) {
 	switch tab {
-	case "settings", "tasks", "tools", "storage", "maintenance", "vault", "share":
+	case "settings", "tasks", "tools", "storage", "maintenance", "vault", "share", "folders":
 		v.Tab = tab
 	}
 	v.Checking = s.checking
@@ -88,6 +88,8 @@ func (s *server) decorate(v *view, tab string) {
 		v.Trashed, v.BinSummary = points(s.home, true)
 	}
 	v.Task = s.progress()
+	v.Mount = s.mount
+	v.FolderDraft, v.FolderNote = s.folderDraft, s.folderNote
 	if v.Tab == "share" {
 		v.Exchange = s.exchangeData(false)
 	}

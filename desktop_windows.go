@@ -79,7 +79,7 @@ func freeSpace(dir string) (uint64, error) {
 	return available, nil
 }
 func pickFolder() (string, error) {
-	cmd := exec.Command(shell(), "-NoProfile", "-STA", "-Command", `[Console]::OutputEncoding=[Text.UTF8Encoding]::new($false); Add-Type -AssemblyName System.Windows.Forms; $f=New-Object System.Windows.Forms.FolderBrowserDialog; $f.Description='Select a trusted parent folder for GBOS Launcher'; if($f.ShowDialog() -eq 'OK') { [Console]::Write($f.SelectedPath) }`)
+	cmd := exec.Command(shell(), "-NoProfile", "-STA", "-Command", `[Console]::OutputEncoding=[Text.UTF8Encoding]::new($false); Add-Type -AssemblyName System.Windows.Forms; $f=New-Object System.Windows.Forms.FolderBrowserDialog; $f.Description='选择要使用的文件夹'; if($f.ShowDialog() -eq 'OK') { [Console]::Write($f.SelectedPath) }`)
 	cmd.SysProcAttr = &syscall.SysProcAttr{CreationFlags: 0x08000000}
 	b, e := cmd.Output()
 	return string(b), e

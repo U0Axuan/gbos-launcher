@@ -24,7 +24,7 @@ import (
 var assets embed.FS
 var page = template.Must(template.ParseFS(assets, "page.html"))
 
-const title = "GBOS Launcher 0.8.0"
+const title = "GBOS Launcher 0.9.0"
 
 var upstreamFiles = []string{"install.ps1", "Start-Googlebook.bat", "launcher/launch_googlebook.py"}
 
@@ -45,6 +45,8 @@ func prepared(dir string) bool {
 }
 
 type server struct {
+	mount                                               *folderShare
+	folderDraft, folderNote                             string
 	link                                                *exchange
 	checking, updated, testing                          bool
 	next                                                candidate
@@ -63,6 +65,8 @@ type server struct {
 	command                                             func(string, string) (*exec.Cmd, error)
 }
 type view struct {
+	Mount                                   *folderShare
+	FolderDraft, FolderNote                 string
 	Exchange                                exchangeView
 	Points, Trashed                         []point
 	BinSummary                              string
@@ -127,6 +131,30 @@ func (s *server) serve(w http.ResponseWriter, r *http.Request) {
 		}
 		s.mu.Lock()
 		act := r.PostForm.Get("act")
+		if strings.HasPrefix(act, "folder-") {
+			s.folderNote = ""
+			switch act {
+			case "folder-pick":
+				s.mu.Unlock()
+				_ = http.NewResponseController(w).SetWriteDeadline(time.Time{})
+				chosen, err := pickFolder()
+				s.mu.Lock()
+				if err != nil {
+					s.folderNote = "无法打开目录选择器，请直接输入路径。"
+				} else if chosen != "" && s.mount == nil {
+					s.folderDraft = chosen
+				}
+			case "folder-open":
+				s.folderDraft = r.PostForm.Get("folder")
+				s.folderNote = s.mountFolder(s.folderDraft, r.PostForm.Get("write") == "yes")
+			case "folder-close":
+				s.unmount()
+				s.folderNote = "已停止共享，原地址与密码已失效。"
+			}
+			s.mu.Unlock()
+			http.Redirect(w, r, "/"+s.token+"?tab=folders", 303)
+			return
+		}
 		if s.busy && (act == "shutdown" || act == "restart") && r.PostForm.Get("power") == "yes" {
 			s.power(act, r.PostForm.Get("pid"))
 		}

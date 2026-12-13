@@ -1,6 +1,6 @@
 <!doctype html>
 <html lang="zh-CN"><head><meta charset="utf-8"><meta name="viewport" content="width=device-width, initial-scale=1">
-{{if or (and .Busy (ne .Tab "share")) (and .Checking (eq .Tab "maintenance"))}}<meta http-equiv="refresh" content="2">{{end}}
+{{if or (and .Busy (ne .Tab "share") (ne .Tab "folders")) (and .Checking (eq .Tab "maintenance"))}}<meta http-equiv="refresh" content="2">{{end}}
 <title>GBOS Launcher</title>
 <style>
 *{box-sizing:border-box}body{margin:0;background:#f4f6fb;color:#19233b;font:14px/1.65 "Segoe UI","Microsoft YaHei",sans-serif}a{color:#2856c6;text-decoration:none}button,input,select{font:inherit;color:inherit}button,a.btn,input,select{background:white;border:1px solid #d6dfea;padding:9px 16px;border-radius:10px}button,a.btn{cursor:pointer;font-weight:600;display:inline-flex;align-items:center;gap:8px}button:hover,a.btn:hover{background:#eff4ff}button:disabled,fieldset:disabled button{opacity:.47;cursor:default}button.primary{background:#305ee5;color:white;border-color:#305ee5;box-shadow:0 4px 10px #214cc921;padding:10px 22px}button.primary:hover{background:#2249bc}button.danger{color:#b33641}
@@ -24,10 +24,11 @@ textarea{display:block;width:100%;font:inherit;border:1px solid #c9d5ec;border-r
 <a class="{{if eq .Tab "maintenance"}}on{{end}}" href="{{.Path}}?tab=maintenance"><svg viewBox="0 0 24 24"><path d="M3 10a9 9 0 0 1 16-4l2 3m0-6v6h-6M21 14a9 9 0 0 1-16 4l-2-3m0 6v-6h6"/></svg>更新与测速{{if .Next}} ●{{end}}</a>
 <a class="{{if eq .Tab "vault"}}on{{end}}" href="{{.Path}}?tab=vault"><svg viewBox="0 0 24 24"><path d="M4 10a8.5 8.5 0 1 1 1 7M4 4v6h6M12 8v5l4 2"/></svg>快照与备份</a>
 <a class="{{if eq .Tab "share"}}on{{end}}" href="{{.Path}}?tab=share"><svg viewBox="0 0 24 24"><path d="M3 7h18l-5-5M21 17H3l5 5"/></svg>文件互传</a>
+<a class="{{if eq .Tab "folders"}}on{{end}}" href="{{.Path}}?tab=folders"><svg viewBox="0 0 24 24"><path d="M3 6V4h7l3 3h8v13H3zM3 10h18"/></svg>共享目录</a>
 </nav>
-<form method="post" action="{{.Path}}"><button name="act" value="exit" {{if .Busy}}disabled{{end}}><svg viewBox="0 0 24 24"><path d="M12 2v10M6 5a9 9 0 1 0 12 0"/></svg>退出启动器</button></form><small>v0.8.0　·　Windows x64</small></aside>
+<form method="post" action="{{.Path}}"><button name="act" value="exit" {{if .Busy}}disabled{{end}}><svg viewBox="0 0 24 24"><path d="M12 2v10M6 5a9 9 0 1 0 12 0"/></svg>退出启动器</button></form><small>v0.9.0　·　Windows x64</small></aside>
 <main><div class="wrap">
-<header><h1>{{if eq .Tab "tasks"}}任务中心{{else if eq .Tab "settings"}}运行设置{{else if eq .Tab "tools"}}环境检查{{else if eq .Tab "storage"}}存储位置{{else if eq .Tab "maintenance"}}更新与测速{{else if eq .Tab "vault"}}快照与备份{{else if eq .Tab "share"}}文件互传{{else}}我的虚拟机{{end}}</h1><span class="pill {{if .Busy}}wait{{else}}ok{{end}}">{{if .Task.VM}}QEMU · {{.Task.Stage}}{{else if .Busy}}任务进行中{{else}}本地服务在线{{end}}</span></header>
+<header><h1>{{if eq .Tab "tasks"}}任务中心{{else if eq .Tab "settings"}}运行设置{{else if eq .Tab "tools"}}环境检查{{else if eq .Tab "storage"}}存储位置{{else if eq .Tab "maintenance"}}更新与测速{{else if eq .Tab "vault"}}快照与备份{{else if eq .Tab "folders"}}共享目录{{else if eq .Tab "share"}}文件互传{{else}}我的虚拟机{{end}}</h1><span class="pill {{if .Busy}}wait{{else}}ok{{end}}">{{if .Task.VM}}QEMU · {{.Task.Stage}}{{else if .Busy}}任务进行中{{else}}本地服务在线{{end}}</span></header>
 {{if not .Tab}}
 <section class="hero">
 <svg class="art" viewBox="0 0 360 250" aria-hidden="true">
@@ -35,7 +36,7 @@ textarea{display:block;width:100%;font:inherit;border:1px solid #c9d5ec;border-r
 <ellipse cx="180" cy="217" rx="154" ry="9" fill="#365dbd" opacity=".14"/><rect x="46" y="32" width="268" height="173" rx="13" fill="#192c50"/><g clip-path="url(#screen)"><rect width="320" height="210" fill="url(#bg)"/><circle cx="237" cy="94" r="37" fill="#fdf2cb"/><path fill="#b1edff" d="M35 128Q105 54 163 111T331 83V210H35Z"/><path fill="url(#wave)" d="M30 99Q130 190 211 126T328 110V210H30Z"/><path fill="#183eab" d="M32 162Q124 111 189 160T330 134V210H32Z"/><rect x="138" y="173" width="84" height="16" rx="8" fill="#fff" opacity=".35"/><g fill="white"><circle cx="150" cy="181" r="5"/><circle cx="165" cy="181" r="5" fill="#76ebd2"/><circle cx="180" cy="181" r="5" fill="#ffc790"/><circle cx="195" cy="181" r="5"/><circle cx="210" cy="181" r="5" fill="#9bdcfc"/></g></g><path fill="#8295b7" d="M18 203H342Q341 216 324 216H36Q19 216 18 203"/><path fill="#b8cae3" d="M18 202H342V208H18Z"/><path fill="#8195b9" d="M149 202H211L205 206H155Z"/></svg>
 <div><span class="pill {{if .Installed}}ok{{end}}">{{if .Task.VM}}{{.Task.Stage}} · {{.Task.Uptime}}{{else if .Busy}}正在执行任务{{else if .Installed}}磁盘已就绪{{else if .Cache}}可继续下载{{else if .Version}}待准备磁盘{{else}}尚未安装{{end}}</span>
 <h2>Googlebook OS</h2><p>Ruby 16452207　·　x86_64　·　WHPX</p>
-{{if .Task.VM}}{{template "power" .}}<small>{{.Task.Boot}}　<a href="{{.Path}}?tab=tasks">运行详情 →</a></small>{{else if .Busy}}<a class="btn" href="{{.Path}}?tab=tasks">查看当前任务 →</a>{{else}}
+{{if .Task.VM}}{{template "power" .}}<small>{{.Task.Boot}}　<a href="{{.Path}}?tab=tasks">运行详情 →</a>　<a href="{{.Path}}?tab=folders">共享目录 →</a></small>{{else if .Busy}}<a class="btn" href="{{.Path}}?tab=tasks">查看当前任务 →</a>{{else}}
 <form method="post" action="{{.Path}}">
 {{if .Version}}<input type="hidden" name="trust" value="yes">{{else}}<label class="trust"><input type="checkbox" name="trust" value="yes" required>我信任 <a href="https://github.com/ArtemPozharov/gbos-win-whpx" target="_blank" rel="noreferrer">上游脚本</a>，允许下载便携组件，必要时通过 winget 安装 QEMU。</label>{{end}}
 {{if and .Warning (not .Installed)}}<label class="trust"><input type="checkbox" name="space" value="yes" required>{{.Warning}} <a href="{{.Path}}?tab=storage">更换磁盘</a></label>{{end}}
@@ -61,6 +62,29 @@ textarea{display:block;width:100%;font:inherit;border:1px solid #c9d5ec;border-r
 <section><div class="between"><h2>宿主机</h2><a href="{{.Path}}?tab=tools">检查环境</a></div><p class="line">{{.Info}}</p></section></div>
 <div class="note">{{.Status}}　<a href="{{.Path}}?tab=tasks">查看任务 →</a></div>
 {{if .Log}}<details><summary>最近日志</summary><pre>{{.Log}}</pre></details>{{end}}
+{{else if eq .Tab "folders"}}
+{{if .FolderNote}}<div class="note">{{.FolderNote}}</div>{{end}}
+{{if .Mount}}
+<section class="shelf"><div class="between"><h2>电脑文件夹已共享</h2><span class="pill {{if .Mount.Writable}}wait{{else}}ok{{end}}">{{if .Mount.Writable}}允许读写{{else}}只读{{end}}</span></div>
+<p style="overflow-wrap:anywhere">{{.Mount.Folder}}</p>
+<div class="line between"><small>WebDAV 地址</small><b style="user-select:all">http://{{.Mount.Address}}/</b></div>
+<div class="line between"><small>用户名</small><b>gbos</b></div>
+<div class="line between"><small>本次密码</small><details><summary>显示密码</summary><b style="user-select:all">{{.Mount.Password}}</b></details></div>
+{{if .Mount.Writable}}<p>虚拟机中的覆盖和删除会直接影响电脑原件。请先保存并关闭文件。</p>{{end}}
+<form class="line between" method="post" action="{{.Path}}"><small>虚拟机进程退出后自动停止</small><button class="danger" name="act" value="folder-close">停止共享</button></form></section>
+{{else}}
+<section class="shelf"><div class="between"><h2>挂载电脑上的文件夹</h2><span class="pill">WebDAV</span></div>
+<p>直接访问电脑上的文件，无需复制到虚拟磁盘。一次共享一个目录，默认只读。</p>
+<form method="post" action="{{.Path}}"><div class="between"><label for="folder">本地目录</label><button name="act" value="folder-pick" formnovalidate>选择文件夹…</button></div>
+<input id="folder" name="folder" type="text" style="width:100%;margin:10px 0" placeholder="D:&#92;GBOS-Share" value="{{.FolderDraft}}" required>
+<label><input type="checkbox" name="write" value="yes"> 允许写入、覆盖和删除电脑上的原文件</label>
+<div class="line between">{{if .Task.VM}}<small>仅限本次运行</small><button class="primary" name="act" value="folder-open">开启共享</button>{{else}}<small>需要正在运行的托管虚拟机</small><a class="btn" href="{{.Path}}">前往启动 →</a>{{end}}</div></form></section>
+{{end}}
+<section><h2>在虚拟机中连接</h2>
+<p>1　打开支持 WebDAV 的文件管理器，选择「添加网络位置」。</p>
+<p>2　选择 WebDAV（HTTP），输入共享地址、用户名和本次密码，远程路径填 /。</p>
+<p>3　连接后从侧栏打开目录。只需查看文件时，也可以在虚拟机浏览器中打开地址并登录。</p>
+<div class="line"><small>仅适用于默认 QEMU 用户网络。HTTP 未加密，请使用专用目录，勿共享敏感资料。再次开启时请更新连接信息。</small></div></section>
 {{else if eq .Tab "share"}}
 {{if .Exchange.Endpoint}}<section class="shelf"><div class="between"><h2>在虚拟机浏览器打开</h2><span class="pill ok">{{.Exchange.Until}} 到期</span></div>
 <p class="linktext">{{.Exchange.URL}}</p><div class="between"><small>地址仅供本次使用，请勿转发。关闭会清空双向暂存。</small><form method="post" action="{{.Path}}?exchange=close"><button class="danger">结束互传</button></form></div></section>
@@ -93,7 +117,7 @@ textarea{display:block;width:100%;font:inherit;border:1px solid #c9d5ec;border-r
 <div class="row line"><button name="act" value="backup" formnovalidate {{if not .UserDisk}}disabled{{end}}>导出独立备份</button><details><summary>从备份恢复…</summary><p>选择含 point.json 和 disk.qcow2 的备份子目录。只接受匹配当前基础盘的备份。</p><label><input type="checkbox" name="confirm" value="yes" required>我信任所选备份，确认替换用户盘并保留回退快照。</label><button class="primary" name="act" value="import-backup">确认导入并恢复</button></details></div>
 </fieldset></form></section>
 {{else if eq .Tab "maintenance"}}
-<section><div class="between"><h2>GBOS Launcher　v0.8.0</h2><a target="_blank" rel="noreferrer" href="https://github.com/U0Axuan/gbos-launcher/releases">发布记录 ↗</a></div>
+<section><div class="between"><h2>GBOS Launcher　v0.9.0</h2><a target="_blank" rel="noreferrer" href="https://github.com/U0Axuan/gbos-launcher/releases">发布记录 ↗</a></div>
 <p>{{if .UpdateNote}}{{.UpdateNote}}{{else}}检查 Windows x64 测试版和正式版。{{end}}</p>
 <form method="post" action="{{.Path}}" class="row"><button name="act" value="check-release" {{if or .Busy .Checking .Updated}}disabled{{end}}>检查更新</button>
 {{if .Next}}<input type="hidden" name="tag" value="{{.Next}}"><button class="primary" name="act" value="upgrade" {{if or .Busy .Checking}}disabled{{end}}>下载并安装 {{.Next}}</button>{{end}}</form>
