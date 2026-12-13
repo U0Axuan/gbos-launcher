@@ -1,0 +1,54 @@
+name: Publish GBOS v0.1.0 pre-release
+on:
+  push:
+    branches: [main]
+    paths: [.github/workflows/publish-v0.1.0.yml]
+  workflow_dispatch:
+permissions:
+  actions: read
+  contents: write
+concurrency:
+  group: gbos-publish-v0-1-0
+  cancel-in-progress: false
+jobs:
+  publish:
+    if: github.repository == 'U0Axuan/gbos-launcher' && github.ref == 'refs/heads/main'
+    runs-on: ubuntu-latest
+    timeout-minutes: 8
+    env:
+      GH_TOKEN: ${{ github.token }}
+      GH_REPO: U0Axuan/gbos-launcher
+      TARGET_SHA: b019b3bec4e390ba26d9aeef7c517a51c374b71a
+      RUN_ID: '49099480068'
+      TAG: v0.1.0
+    steps:
+      - name: Verify Windows CI artifact and publish test release
+        shell: bash
+        run: |
+          set -euo pipefail
+          if gh release view "$TAG" >/dev/null 2>&1; then
+            echo "$TAG already exists; nothing was replaced."
+            exit 0
+          fi
+          [[ "$(gh run view "$RUN_ID" --json headSha,conclusion --jq '.headSha + ":" + .conclusion')" == "$TARGET_SHA:success" ]]
+          [[ "$(gh api "repos/$GH_REPO/actions/artifacts/16669463671" --jq '.name + ":" + (.expired|tostring)')" == "GBOS-Launcher-windows-x64:false" ]]
+          work="$(mktemp -d)"
+          gh run download "$RUN_ID" -n GBOS-Launcher-windows-x64 -D "$work/dist"
+          cd "$work/dist"
+          test -s GBOS-Launcher.exe
+          test -s README.md
+          test -s SHA256SUMS.txt
+          sha256sum --check --strict SHA256SUMS.txt
+          zip -q ../GBOS-Launcher-v0.1.0-windows-x64.zip GBOS-Launcher.exe README.md SHA256SUMS.txt
+          cd ..
+          sha256sum GBOS-Launcher-v0.1.0-windows-x64.zip > SHA256SUMS.txt
+          cat > notes.md <<'NOTES'
+          ## 首个公开测试版
+          - Windows x64 便携启动器。双击 EXE 后在本机浏览器打开面板，可检查环境、准备镜像、启动虚拟机和查看日志。
+          - 不包含恢复镜像，不修改分区。按 README 选择已解压的 gbos-win-whpx 项目目录。
+          - GitHub Actions 的自动测试和 Windows 构建、自检已通过；尚未验证实体 Windows 台式机上的完整下载与客体启动。
+          - EXE 未签名；Windows 如阻止运行请不要绕过。请勿在客体测试环境登录主账号或放入私人文件。
+          - Release 附件 SHA256SUMS.txt 校验 ZIP；ZIP 内同名文件校验 EXE。
+          NOTES
+          gh release create "$TAG" GBOS-Launcher-v0.1.0-windows-x64.zip SHA256SUMS.txt \
+            --target "$TARGET_SHA" --title "GBOS Launcher v0.1.0 测试版" --prerelease --latest=false --notes-file notes.md
