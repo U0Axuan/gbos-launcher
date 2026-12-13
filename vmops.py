@@ -121,11 +121,24 @@ def monitor(proc, control, serial, report):
 
 def launch_vm(root, args, tool, task, report):
     folder = root/'prepared'
-    marker = folder/'.unclean'
-    user = folder/'userdata.qcow2'
-    check_disks(folder, tool, marker.exists())
+    virgl = 'virgl' in args
+    marker = folder/('.unclean-virgl' if virgl else '.unclean')
+    user = folder/('userdata-virgl.qcow2' if virgl else 'userdata.qcow2')
+    base = folder/('base-virgl.qcow2' if virgl else 'base.qcow2')
+    if virgl:
+        for disk, parent in ((base,folder/'base.qcow2'), (user,base)):
+            if not disk.exists() and disk == user:
+                continue
+            info = json.loads(disk_op(tool,'info','-f','qcow2','--output=json',disk))
+            backing = info.get('backing-filename')
+            if backing and (folder/backing).resolve()!=parent.resolve():
+                raise ValueError('VirGL 磁盘依赖不匹配')
+            if marker.exists():
+                disk_op(tool,'check','-f','qcow2',disk)
+    else:
+        check_disks(folder, tool, marker.exists())
     if not user.exists():
-        subprocess.run([tool,'create','-f','qcow2','-F','qcow2','-b','base.qcow2',user.name],
+        subprocess.run([tool,'create','-f','qcow2','-F','qcow2','-b',base.name,user.name],
                        cwd=folder,check=True)
     control = Path(task+'.power')
     while True:
@@ -178,7 +191,7 @@ def migration(root, target, tool, report):
             if name in files and path != root/'.busy':
                 if not stat.S_ISREG(meta.st_mode):
                     raise ValueError('存在非普通文件')
-                if path.suffix.lower()=='.qcow2' and path.relative_to(root).as_posix() not in ('prepared/base.qcow2','prepared/userdata.qcow2'):
+                if path.suffix.lower()=='.qcow2' and path.relative_to(root).parts[0]!='snapshots' and path.relative_to(root).as_posix() not in ('prepared/base.qcow2','prepared/userdata.qcow2'):
                     raise ValueError('附加磁盘暂不支持自动迁移')
                 items.append((path,meta.st_size,meta.st_mtime_ns))
     total=sum(x[1] for x in items)

@@ -11,6 +11,7 @@ section{border:1px solid #e0e6f0;background:white;border-radius:19px;padding:23p
 @media(max-width:950px){aside{width:183px;padding:22px 11px}.logo{font-size:14px;gap:6px}main{margin-left:183px;padding:24px}.hero{padding:23px}.hero .art{width:34%}.spec div{padding-left:11px}.spec b{font-size:16px}.trust{max-width:330px}}
 @media(max-width:760px){aside{position:static;width:auto;display:block;padding:15px}.logo{margin:0 0 14px;font-size:17px}aside form{position:absolute;right:10px;top:9px}aside small{display:none}nav{grid-template-columns:repeat(3,1fr);gap:2px}nav a{justify-content:center;padding:10px 0;font-size:12px}nav svg{display:none}main{margin:0;padding:18px 14px}section{padding:18px}.hero .art{display:none}.grid{grid-template-columns:1fr}.spec{grid-template-columns:1fr 1fr}.spec div:nth-child(3){padding:0;border:0}h1{font-size:22px}header{margin-bottom:14px}.hero h2{font-size:30px}.hero{padding:20px}.row{gap:8px}}
 .guide{display:grid;grid-template-columns:repeat(3,1fr);gap:12px;margin-top:17px}.guide a{background:#f2f6ff;padding:16px;border-radius:12px}.guide a:hover{background:#e5eeff}.guide small{display:block;margin-top:6px}@media(max-width:760px){.guide{grid-template-columns:1fr}}
+fieldset.row input[type=text],.row input[type=text]{width:auto;min-width:0;flex:1}.shelf{background:linear-gradient(112deg,#fff,#e2edff);border-color:#ccdcf8}.point{max-width:100%;overflow-wrap:anywhere}summary.btn{border:1px solid #d6dfea;padding:9px 16px;border-radius:10px;color:#2856c6;font-weight:600}nav{max-height:65vh;overflow-y:auto}@media(max-width:760px){nav{grid-template-columns:repeat(4,1fr)}nav a{font-size:11px}.row input[type=text]{min-width:0}}
 </style></head><body>
 <aside><div class="logo"><svg viewBox="0 0 36 36"><rect width="36" height="36" rx="11" fill="#305ee5"/><path d="M7 13 18 7l11 6-11 6z" fill="white"/><path d="m7 18 11 6 11-6M7 23l11 6 11-6" fill="none" stroke="#b4ddff" stroke-width="2.3"/></svg>GBOS Launcher</div>
 <nav>
@@ -20,10 +21,11 @@ section{border:1px solid #e0e6f0;background:white;border-radius:19px;padding:23p
 <a class="{{if eq .Tab "tools"}}on{{end}}" href="{{.Path}}?tab=tools"><svg viewBox="0 0 24 24"><path d="M12 2 3 6v6q1 7 9 10 8-3 9-10V6zM8 12l3 3 5-6"/></svg>环境检查</a>
 <a class="{{if eq .Tab "storage"}}on{{end}}" href="{{.Path}}?tab=storage"><svg viewBox="0 0 24 24"><path d="M2 14 6 4h12l4 10v5q0 2-2 2H4q-2 0-2-2zM2 14h20M6 17h1m3 0h1"/></svg>存储位置</a>
 <a class="{{if eq .Tab "maintenance"}}on{{end}}" href="{{.Path}}?tab=maintenance"><svg viewBox="0 0 24 24"><path d="M3 10a9 9 0 0 1 16-4l2 3m0-6v6h-6M21 14a9 9 0 0 1-16 4l-2-3m0 6v-6h6"/></svg>更新与测速{{if .Next}} ●{{end}}</a>
+<a class="{{if eq .Tab "vault"}}on{{end}}" href="{{.Path}}?tab=vault"><svg viewBox="0 0 24 24"><path d="M4 10a8.5 8.5 0 1 1 1 7M4 4v6h6M12 8v5l4 2"/></svg>快照与备份</a>
 </nav>
-<form method="post" action="{{.Path}}"><button name="act" value="exit" {{if .Busy}}disabled{{end}}><svg viewBox="0 0 24 24"><path d="M12 2v10M6 5a9 9 0 1 0 12 0"/></svg>退出启动器</button></form><small>v0.6.0　·　Windows x64</small></aside>
+<form method="post" action="{{.Path}}"><button name="act" value="exit" {{if .Busy}}disabled{{end}}><svg viewBox="0 0 24 24"><path d="M12 2v10M6 5a9 9 0 1 0 12 0"/></svg>退出启动器</button></form><small>v0.7.0　·　Windows x64</small></aside>
 <main><div class="wrap">
-<header><h1>{{if eq .Tab "tasks"}}任务中心{{else if eq .Tab "settings"}}运行设置{{else if eq .Tab "tools"}}环境检查{{else if eq .Tab "storage"}}存储位置{{else if eq .Tab "maintenance"}}更新与测速{{else}}我的虚拟机{{end}}</h1><span class="pill {{if .Busy}}wait{{else}}ok{{end}}">{{if .Task.VM}}QEMU · {{.Task.Stage}}{{else if .Busy}}任务进行中{{else}}本地服务在线{{end}}</span></header>
+<header><h1>{{if eq .Tab "tasks"}}任务中心{{else if eq .Tab "settings"}}运行设置{{else if eq .Tab "tools"}}环境检查{{else if eq .Tab "storage"}}存储位置{{else if eq .Tab "maintenance"}}更新与测速{{else if eq .Tab "vault"}}快照与备份{{else}}我的虚拟机{{end}}</h1><span class="pill {{if .Busy}}wait{{else}}ok{{end}}">{{if .Task.VM}}QEMU · {{.Task.Stage}}{{else if .Busy}}任务进行中{{else}}本地服务在线{{end}}</span></header>
 {{if not .Tab}}
 <section class="hero">
 <svg class="art" viewBox="0 0 360 250" aria-hidden="true">
@@ -47,14 +49,36 @@ section{border:1px solid #e0e6f0;background:white;border-radius:19px;padding:23p
 </div><p class="line">确认上方授权后即可安装。首次启动可能短暂黑屏，在任务中心查看启动进度。</p></section>
 {{end}}
 {{if and .Unclean (not .Busy)}}<div class="note">检测到上次会话未正常结束。下次启动前将只读检查虚拟磁盘，检查失败时停止启动并保留原文件。</div>{{end}}
+{{if and .Installed (not .Busy)}}<section><div class="between"><h2>磁盘保护</h2><a href="{{.Path}}?tab=vault">快照与备份 →</a></div>
+<details class="line"><summary>实验性图形加速 · VirGL</summary><p>使用独立用户盘，标准虚拟机中的应用和数据不会同步。请先确认已通过上游工具准备 VirGL 镜像。</p>
+{{if .VirGL}}<form method="post" action="{{.Path}}"><input type="hidden" name="trust" value="yes"><label><input type="checkbox" name="confirm" value="yes" required>确认使用独立 VirGL 用户盘，本页快照仅保护标准盘。</label><button name="act" value="virgl">使用 VirGL 启动</button></form>
+{{else}}<p>尚未检测到 prepared/base-virgl.qcow2。需要兼容的 QEMU、WSL 和上游镜像构建工具。</p>{{end}}</details></section>{{end}}
 <section><div class="between"><h2>虚拟硬件</h2><a href="{{.Path}}?tab=settings">修改配置 →</a></div>
 <div class="spec"><div><small>处理器</small><b>{{.Config.CPU}} 核</b></div><div><small>运行内存</small><b>{{.Config.RAM}} GB</b></div><div><small>分辨率</small><b>{{.Config.Screen}}</b></div><div><small>显示模式</small><b>{{if .Config.Full}}全屏{{else}}窗口{{end}}</b></div></div><div class="between line"><span class="muted">存储位置　可用空间 {{.Space}}</span><a href="{{.Path}}?tab=storage">管理位置 →</a></div></section>
 <div class="grid"><section><div class="between"><h2>下载线路</h2><a href="{{.Path}}?tab=maintenance">测速</a></div><p class="line">{{if .Config.China}}中国区加速已开启<br>{{if and .Config.Mirror (not .Routes.DirectRecovery)}}自定义镜像优先{{else}}Google 官方 · 尝试 4 路下载{{end}}{{else}}官方直连<br>单路下载{{end}}</p></section>
 <section><div class="between"><h2>宿主机</h2><a href="{{.Path}}?tab=tools">检查环境</a></div><p class="line">{{.Info}}</p></section></div>
 <div class="note">{{.Status}}　<a href="{{.Path}}?tab=tasks">查看任务 →</a></div>
 {{if .Log}}<details><summary>最近日志</summary><pre>{{.Log}}</pre></details>{{end}}
+{{else if eq .Tab "vault"}}
+{{if .Busy}}<div class="note">{{.Status}}　<a href="{{.Path}}?tab=tasks">查看任务 →</a></div>{{else if .Unclean}}<div class="note">上次运行没有正常结束。请先完成磁盘检查并正常关机。</div>{{else if not .Installed}}<div class="note">请先安装虚拟机。已有独立备份时，先准备相同版本的基础盘。</div>{{else}}<div class="note">{{.Status}}　<a href="{{.Path}}?tab=tasks">查看日志 →</a></div>{{end}}
+<section class="shelf"><div class="between"><h2>创建关机快照</h2><span class="pill">标准用户盘</span></div>
+<p>升级或试装软件前保存当前状态。快照依赖原基础盘，建议另存独立备份。</p>
+<form method="post" action="{{.Path}}"><fieldset class="row" {{if or .Busy .Unclean (not .Installed) (not .UserDisk)}}disabled{{end}}>
+<input name="label" type="text" aria-label="快照名称" maxlength="48" placeholder="快照名称，例如：系统升级前">
+<button class="primary" name="act" value="snapshot">＋ 创建快照</button></fieldset></form></section>
+<section><div class="between"><h2>本地快照</h2><small>{{.PointSummary}}</small></div>
+{{range .Points}}<div class="between line"><div class="point"><b>{{.Name}}</b><br><small>{{.Created}}　·　{{.Volume}}</small></div>
+<form method="post" action="{{$.Path}}"><fieldset class="row" {{if or $.Busy $.Unclean (not $.Installed)}}disabled{{end}}>
+<input type="hidden" name="point" value="{{.ID}}"><button name="act" value="verify" formnovalidate>校验</button>
+<details><summary class="btn">恢复…</summary><label><input type="checkbox" required name="confirm" value="yes">确认恢复此快照，当前用户盘将自动留档</label><button class="primary" name="act" value="restore">确认恢复</button></details></fieldset></form></div>
+{{else}}<p class="line">还没有快照。首次启动并正常关机后即可创建。</p>{{end}}</section>
+<section><div class="between"><h2>独立磁盘备份</h2><small>QCOW2　·　SHA-256</small></div><p>备份包含基础盘与用户数据，不含启动器和 VirGL 用户盘。请选用另一块磁盘上的可信目录。</p>
+<form method="post" action="{{.Path}}"><fieldset {{if or .Busy .Unclean (not .Installed)}}disabled{{end}}>
+<div class="row"><input type="text" aria-label="备份路径" name="base" placeholder="D:&#92;GBOS-Backup" value="{{.Pending}}" required><button name="act" value="vault-browse" formnovalidate>浏览文件夹</button></div>
+<div class="row line"><button name="act" value="backup" formnovalidate {{if not .UserDisk}}disabled{{end}}>导出独立备份</button><details><summary>从备份恢复…</summary><p>选择含 point.json 和 disk.qcow2 的备份子目录。只接受匹配当前基础盘的备份。</p><label><input type="checkbox" name="confirm" value="yes" required>我信任所选备份，确认替换用户盘并保留回退快照。</label><button class="primary" name="act" value="import-backup">确认导入并恢复</button></details></div>
+</fieldset></form></section>
 {{else if eq .Tab "maintenance"}}
-<section><div class="between"><h2>GBOS Launcher　v0.6.0</h2><a target="_blank" rel="noreferrer" href="https://github.com/U0Axuan/gbos-launcher/releases">发布记录 ↗</a></div>
+<section><div class="between"><h2>GBOS Launcher　v0.7.0</h2><a target="_blank" rel="noreferrer" href="https://github.com/U0Axuan/gbos-launcher/releases">发布记录 ↗</a></div>
 <p>{{if .UpdateNote}}{{.UpdateNote}}{{else}}检查 Windows x64 测试版和正式版。{{end}}</p>
 <form method="post" action="{{.Path}}" class="row"><button name="act" value="check-release" {{if or .Busy .Checking .Updated}}disabled{{end}}>检查更新</button>
 {{if .Next}}<input type="hidden" name="tag" value="{{.Next}}"><button class="primary" name="act" value="upgrade" {{if or .Busy .Checking}}disabled{{end}}>下载并安装 {{.Next}}</button>{{end}}</form>

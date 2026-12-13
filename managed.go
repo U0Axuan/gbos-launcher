@@ -20,7 +20,8 @@ var manager string
 var vmops string
 
 func workerScript() string {
-	return strings.Replace(manager, "from vmops import launch_vm, migration", vmops, 1)
+	src := strings.Replace(manager, "from vmops import launch_vm, migration", vmops, 1)
+	return strings.Replace(src, "from vault import vault_action", strings.Replace(vaultSource, "from vmops import check_disks, disk_op", "", 1), 1)
 }
 
 type settings struct {
@@ -57,6 +58,17 @@ func (s *server) manage(r *http.Request) {
 	}
 	base := strings.Trim(strings.TrimSpace(f("base")), "\"")
 	target := ""
+	_, vault := vaultStatus[action]
+	if vault {
+		if !s.vaultRequest(action, base, f("point"), f("confirm")) {
+			return
+		}
+		target = base
+	}
+	if action == "virgl" && (!filesExist(s.home, "prepared/base-virgl.qcow2") || f("confirm") != "yes") {
+		s.status = "请先准备 VirGL 镜像并确认独立用户盘。"
+		return
+	}
 	if action == "migrate" {
 		if f("copy") != "yes" || !filepath.IsAbs(base) || strings.HasPrefix(base, `\\`) || !filesExist(s.home, ".version", "install.ps1", "launcher/launch_googlebook.py", "prepared/vm.json", "prepared/base.qcow2") {
 			s.status = "请确认迁移并选择有效的本机父目录。"
@@ -68,7 +80,7 @@ func (s *server) manage(r *http.Request) {
 			return
 		}
 	}
-	if action != "migrate" && action != "save" && f("trust") != "yes" {
+	if !vault && action != "migrate" && action != "save" && f("trust") != "yes" {
 		s.status = "首次使用请确认信任上游组件。"
 		return
 	}
@@ -91,11 +103,11 @@ func (s *server) manage(r *http.Request) {
 		s.status = err.Error()
 		return
 	}
-	if action != "migrate" && action != "update" && strings.Contains(s.hostInfo, "WHPX 未启用") {
+	if !vault && action != "migrate" && action != "update" && strings.Contains(s.hostInfo, "WHPX 未启用") {
 		s.status = "请在 Windows 功能中启用 Windows Hypervisor Platform 并重启。"
 		return
 	}
-	if action != "migrate" && action != "update" {
+	if !vault && action != "migrate" && action != "update" {
 		if n, e := diskAvailable(s.home); e == nil {
 			if msg := diskWarning(n, freshInstall(s.home)); msg != "" && f("space") != "yes" {
 				s.status = msg
@@ -111,8 +123,8 @@ func (s *server) manage(r *http.Request) {
 	b, _ = json.Marshal(struct {
 		settings
 		routing
-		Target string
-	}{c, s.routes, target})
+		Target, Label, Point string
+	}{c, s.routes, target, f("label"), f("point")})
 	s.logfile = file.Name()
 
 	s.busy = true
@@ -156,6 +168,10 @@ func (s *server) manage(r *http.Request) {
 			}
 			return
 		}
-		s.status = map[string]string{"launch": "虚拟机进程已退出。", "install": "虚拟机已就绪。", "update": "运行组件检查更新完成。"}[action]
+		if vault {
+			s.status = vaultStatus[action]
+			return
+		}
+		s.status = map[string]string{"virgl": "VirGL 虚拟机已退出。", "launch": "虚拟机进程已退出。", "install": "虚拟机已就绪。", "update": "运行组件检查更新完成。"}[action]
 	}()
 }

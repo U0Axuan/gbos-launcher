@@ -14,3 +14,6 @@
 
 ## 0.6.0
 基于 7a67c6a。vmops.py 嵌入启动器，沿用上游 dry-run 参数，禁用托管 ADB 转发。Python 3.11+ 满足上游 hashlib.file_digest 需求。Linux QEMU 10.0.13 + 最小 Linux 测试客体通过浏览器重启和关机测试，两次捕获 ACPI power event。使用真实 QCOW2 在迁移后移走源目录，核对基础盘和用户盘内容成功。上游脚本用测试素材验证 dry-run。Windows 交叉编译和 WHPX 实测须区分，尚未启动 Windows Googlebook。测试报告以 TASKS.md 实机清单为准。
+
+## 0.7.0
+基于 320a084。vault.py 和 vault.go 管理标准用户盘快照及备份。使用 qemu-img、qemu-io 和 Chromium 跑通创建、校验、恢复、导出、导入，核对数据，覆盖替换失败和迁移后读取。22 项 Python 测试通过。上游脚本 dry-run 已确认 virtio-gpu-gl-pci、SDL gl=on 和独立 VirGL 用户盘。测试环境为 Linux，Windows 实机范围见 TASKS.md。

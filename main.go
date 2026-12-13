@@ -24,7 +24,7 @@ import (
 var assets embed.FS
 var page = template.Must(template.ParseFS(assets, "page.html"))
 
-const title = "GBOS Launcher 0.6.0"
+const title = "GBOS Launcher 0.7.0"
 
 var upstreamFiles = []string{"install.ps1", "Start-Googlebook.bat", "launcher/launch_googlebook.py"}
 
@@ -62,6 +62,9 @@ type server struct {
 	command                                             func(string, string) (*exec.Cmd, error)
 }
 type view struct {
+	Points                                  []point
+	PointSummary                            string
+	VirGL, UserDisk                         bool
 	Unclean                                 bool
 	Hypervisor                              string
 	Checking, Updated, Testing              bool
@@ -121,7 +124,7 @@ func (s *server) serve(w http.ResponseWriter, r *http.Request) {
 		}
 		if !s.busy {
 			switch r.PostForm.Get("act") {
-			case "save", "update", "install", "launch", "migrate":
+			case "snapshot", "backup", "verify", "restore", "import-backup", "virgl", "save", "update", "install", "launch", "migrate":
 				s.manage(r)
 			case "check-release":
 				s.checkRelease()
@@ -131,7 +134,7 @@ func (s *server) serve(w http.ResponseWriter, r *http.Request) {
 				s.testRoutes()
 			case "diagnose":
 				s.diagnose()
-			case "browse":
+			case "browse", "vault-browse":
 				s.busy = true
 				s.status = "请在 Windows 对话框中选择文件夹。"
 				go func() {
@@ -199,7 +202,9 @@ func (s *server) serve(w http.ResponseWriter, r *http.Request) {
 		s.mu.Unlock()
 		dest := "/" + s.token
 		switch act {
-		case "migrate", "shutdown", "restart", "pause", "resume", "cancel", "install", "launch", "update", "prepare", "start":
+		case "snapshot", "backup", "verify", "restore", "import-backup", "vault-browse":
+			dest += "?tab=vault"
+		case "virgl", "migrate", "shutdown", "restart", "pause", "resume", "cancel", "install", "launch", "update", "prepare", "start":
 			dest += "?tab=tasks"
 		case "check-release", "upgrade", "speed":
 			dest += "?tab=maintenance"

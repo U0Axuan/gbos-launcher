@@ -66,7 +66,7 @@ func (s *server) control(act string) {
 }
 func (s *server) decorate(v *view, tab string) {
 	switch tab {
-	case "settings", "tasks", "tools", "storage", "maintenance":
+	case "settings", "tasks", "tools", "storage", "maintenance", "vault":
 		v.Tab = tab
 	}
 	v.Checking = s.checking
@@ -77,6 +77,11 @@ func (s *server) decorate(v *view, tab string) {
 	v.Routes = s.routes
 	v.Samples = s.samples
 	s.storage(v)
+	v.VirGL = filesExist(s.home, "prepared/base-virgl.qcow2")
+	v.UserDisk = filesExist(s.home, "prepared/userdata.qcow2")
+	if v.Tab == "vault" {
+		v.Points, v.PointSummary = points(s.home)
+	}
 	v.Task = s.progress()
 	v.Unclean = filesExist(s.home, "prepared/.unclean")
 	v.Hypervisor = "WHPX 未确认，点击检查"

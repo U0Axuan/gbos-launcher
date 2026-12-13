@@ -1,0 +1,81 @@
+package main
+
+import (
+	_ "embed"
+	"encoding/json"
+	"fmt"
+	"os"
+	"path/filepath"
+	"regexp"
+	"strings"
+)
+
+//go:embed vault.py
+var vaultSource string
+
+type point struct {
+	ID, Name, Created, Volume, SHA256, Kind string
+	Size                                    int64
+	Schema                                  int
+}
+
+var pointID = regexp.MustCompile(`^[0-9]{8}-[0-9]{6}-[0-9a-f]{8}$`)
+
+func points(home string) ([]point, string) {
+	dir := filepath.Join(home, "snapshots")
+	entries, err := os.ReadDir(dir)
+	if err != nil && !os.IsNotExist(err) {
+		return nil, "无法读取快照目录。"
+	}
+	var rows []point
+	var total int64
+	for i := len(entries) - 1; i >= 0; i-- {
+		e := entries[i]
+		if !e.IsDir() || !pointID.MatchString(e.Name()) {
+			continue
+		}
+		folder := filepath.Join(dir, e.Name())
+		manifest := filepath.Join(folder, "point.json")
+		m, err := os.Lstat(manifest)
+		if err != nil || !m.Mode().IsRegular() || m.Size() > 8192 {
+			continue
+		}
+		b, err := os.ReadFile(manifest)
+		var p point
+		if err != nil || json.Unmarshal(b, &p) != nil || p.Schema != 1 || p.Kind != "delta" || len(p.SHA256) != 64 {
+			continue
+		}
+		p.ID = e.Name()
+		f, err := os.Lstat(filepath.Join(folder, "disk.qcow2"))
+		if err != nil || !f.Mode().IsRegular() || f.Size() != p.Size {
+			p.Volume = "文件异常"
+		} else {
+			p.Volume = fmt.Sprintf("%.1f MiB", float64(p.Size)/1048576)
+			total += p.Size
+		}
+		rows = append(rows, p)
+	}
+	return rows, fmt.Sprintf("共 %d 个 · %.1f MiB", len(rows), float64(total)/1048576)
+}
+
+var vaultStatus = map[string]string{"snapshot": "快照已创建并校验。", "verify": "恢复点校验通过。", "restore": "用户盘已恢复，可从快照列表撤销。", "backup": "独立备份已完成，具体目录见任务日志。", "import-backup": "已从独立备份恢复。"}
+
+func (s *server) vaultRequest(action, base, key, confirm string) bool {
+	if !prepared(s.home) || filesExist(s.home, "prepared/.unclean") {
+		s.status = "请先完成标准虚拟机安装和磁盘检查，并正常关机。"
+		return false
+	}
+	if (action == "restore" || action == "import-backup") && confirm != "yes" {
+		s.status = "请确认要恢复用户盘。"
+		return false
+	}
+	if (action == "restore" || action == "verify") && !pointID.MatchString(key) {
+		s.status = "恢复点编号无效。"
+		return false
+	}
+	if (action == "backup" || action == "import-backup") && (!filepath.IsAbs(base) || strings.HasPrefix(base, `\\`)) {
+		s.status = "请指定本机绝对路径。"
+		return false
+	}
+	return true
+}

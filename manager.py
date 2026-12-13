@@ -1,6 +1,7 @@
 """Run in isolated Python, embedded in the launcher."""
 import hashlib
 from vmops import launch_vm, migration
+from vault import vault_action
 import http.client
 import json
 import os
@@ -328,6 +329,11 @@ def ensure_qemu(root, china=False, direct=False):
 
 
 def run(root, action, cfg):
+    if action in ('snapshot','verify','backup','restore','import-backup'):
+        qemu = find_qemu(root)
+        if not qemu:
+            raise RuntimeError('请先准备 QEMU')
+        return vault_action(root, action, cfg, qemu/'qemu-img.exe', report)
     if action == 'migrate':
         qemu = find_qemu(root)
         if not qemu:
@@ -353,23 +359,29 @@ def run(root, action, cfg):
         subprocess.run([shell,'-NoProfile','-NonInteractive','-File',root/'install.ps1','-SkipQemuInstall'], cwd=root, check=True)
         if not ready():
             raise RuntimeError('磁盘准备不完整，请检查安装日志')
-    if action == 'launch':
+    if action in ('launch','virgl'):
         print('启动 Googlebook，关闭虚拟机后可更新组件。')
         report('已调用启动程序，请查看 QEMU 窗口')
         args = [sys.executable,'-u','launcher/launch_googlebook.py','--cpus',str(cfg['CPU']),
                 '--memory-mb',str(cfg['RAM']*1024),'--resolution',cfg['Screen']]
+        if action == 'virgl':
+            args.extend(['--gpu','virgl'])
         if cfg['Full']:
             args.append('--fullscreen')
         launch_vm(root, args, find_qemu(root)/'qemu-img.exe', task_file, report)
 
 
 if __name__ == '__main__':
-    import msvcrt
     if sys.version_info < (3,11):
         raise RuntimeError('需要 Python 3.11+')
     task_file = sys.argv[3]
     root = Path.cwd()
     with (root / '.busy').open('a+b') as lock:
         lock.seek(0)
-        msvcrt.locking(lock.fileno(), msvcrt.LK_NBLCK, 1)
+        if os.name == 'nt':
+            import msvcrt
+            msvcrt.locking(lock.fileno(), msvcrt.LK_NBLCK, 1)
+        else:
+            import fcntl
+            fcntl.flock(lock, fcntl.LOCK_EX | fcntl.LOCK_NB)
         run(root, sys.argv[1], json.loads(sys.argv[2]))
