@@ -33,6 +33,9 @@ jobs:
           if ($LASTEXITCODE) { exit $LASTEXITCODE }
           go build -trimpath -ldflags '-s -w -H=windowsgui' -o dist/GBOS-Launcher.exe .
           if ($LASTEXITCODE) { exit $LASTEXITCODE }
+          $env:GBOS_TEST_EXE = (Resolve-Path dist/GBOS-Launcher.exe).Path
+          go test -run TestUpdateCheck -count=1 .
+          if ($LASTEXITCODE) { exit $LASTEXITCODE }
           $p = Start-Process -FilePath ./dist/GBOS-Launcher.exe -ArgumentList '--self-test' -Wait -PassThru
           if ($p.ExitCode) { exit $p.ExitCode }
           $hash = (Get-FileHash dist/GBOS-Launcher.exe -Algorithm SHA256).Hash.ToLowerInvariant()

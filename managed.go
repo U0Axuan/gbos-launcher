@@ -17,9 +17,9 @@ import (
 var manager string
 
 type settings struct {
-	CPU, RAM       int
-	Screen, Mirror string
-	China, Full    bool
+	CPU, RAM               int
+	Screen, Mirror         string
+	China, Full, AutoCheck bool
 }
 
 func (c settings) valid() bool {
@@ -40,7 +40,7 @@ func (s *server) manage(r *http.Request) {
 	action := f("act")
 	cpu, _ := strconv.Atoi(f("cpu"))
 	ram, _ := strconv.Atoi(f("ram"))
-	c := settings{cpu, ram, f("screen"), strings.TrimSpace(f("mirror")), f("china") == "on", f("full") == "on"}
+	c := settings{cpu, ram, f("screen"), strings.TrimSpace(f("mirror")), f("china") == "on", f("full") == "on", f("autocheck") == "on"}
 	if action != "save" {
 		c = s.cfg
 	}
@@ -57,6 +57,10 @@ func (s *server) manage(r *http.Request) {
 	if os.WriteFile(p+".tmp", b, 0600) != nil || os.Rename(p+".tmp", p) != nil {
 		s.status = "配置保存失败"
 		return
+	}
+	if c.Mirror != s.cfg.Mirror || c.China != s.cfg.China {
+		s.routes = routing{}
+		s.samples = nil
 	}
 	s.cfg = c
 	if action == "save" {
@@ -84,6 +88,10 @@ func (s *server) manage(r *http.Request) {
 		s.status = err.Error()
 		return
 	}
+	b, _ = json.Marshal(struct {
+		settings
+		routing
+	}{c, s.routes})
 	s.logfile = file.Name()
 
 	s.busy = true

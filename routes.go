@@ -1,0 +1,78 @@
+package main
+
+import (
+	"fmt"
+	"io"
+	"net/http"
+	"strings"
+	"time"
+)
+
+const upstreamSHA = "28a4878357c62684fe716f3c8a00c7fdc4025ac9"
+
+type sample struct {
+	Label, Result string
+	Rate          float64
+	Index         int
+}
+type routing struct{ DirectGit, DirectRecovery bool }
+
+func measure(i int, label, url string, client *http.Client) sample {
+	result := sample{Label: label, Result: "未连通或响应无效", Index: i}
+	req, e := http.NewRequest("GET", url, nil)
+	if e != nil {
+		return result
+	}
+	req.Header.Set("Range", "bytes=0-524287")
+	start := time.Now()
+	r, e := client.Do(req)
+	if e != nil {
+		return result
+	}
+	defer r.Body.Close()
+	if r.Request.URL.Scheme != "https" || !(r.StatusCode == 200 || r.StatusCode == 206 && strings.HasPrefix(r.Header.Get("Content-Range"), "bytes 0-")) {
+		return result
+	}
+	var head [4]byte
+	if _, e = io.ReadFull(r.Body, head[:]); e != nil || string(head[:]) != "PK\x03\x04" {
+		return result
+	}
+	if _, e = io.CopyN(io.Discard, r.Body, 524288-4); e != nil {
+		return result
+	}
+	elapsed := time.Since(start)
+	result.Rate = .5 / elapsed.Seconds()
+	result.Result = fmt.Sprintf("%.2f MiB/s · %d ms", result.Rate, elapsed.Milliseconds())
+	return result
+}
+func prefer(rows []sample) routing {
+	return routing{len(rows) > 1 && rows[0].Rate > rows[1].Rate, len(rows) > 3 && rows[2].Rate > rows[3].Rate}
+}
+func (s *server) testRoutes() {
+	urls := []string{"https://codeload.github.com/ArtemPozharov/gbos-win-whpx/zip/" + upstreamSHA, "https://gh-proxy.org/https://github.com/ArtemPozharov/gbos-win-whpx/archive/" + upstreamSHA + ".zip", "https://dl.google.com/device/recovery/ruby-user/16452207/recovery.zip"}
+	labels := []string{"GitHub 直连", "GitHub 中国区代理", "Google 官方恢复包", "自定义恢复镜像"}
+	if s.cfg.Mirror != "" {
+		urls = append(urls, s.cfg.Mirror)
+	}
+	s.busy = true
+	s.testing = true
+	s.samples = nil
+	go func() {
+		results := make(chan sample, len(urls))
+		client := &http.Client{Timeout: 12 * time.Second}
+		for i, u := range urls {
+			go func() { results <- measure(i, labels[i], u, client) }()
+		}
+		rows := make([]sample, len(urls))
+		for range urls {
+			v := <-results
+			rows[v.Index] = v
+		}
+		s.mu.Lock()
+		defer s.mu.Unlock()
+		s.samples = rows
+		s.routes = prefer(rows)
+		s.busy = false
+		s.testing = false
+	}()
+}

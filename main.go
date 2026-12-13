@@ -24,7 +24,7 @@ import (
 var assets embed.FS
 var page = template.Must(template.ParseFS(assets, "page.html"))
 
-const title = "GBOS Launcher 0.4.0"
+const title = "GBOS Launcher 0.5.0"
 
 var upstreamFiles = []string{"install.ps1", "Start-Googlebook.bat", "launcher/launch_googlebook.py"}
 
@@ -45,6 +45,11 @@ func prepared(dir string) bool {
 }
 
 type server struct {
+	checking, updated, testing                          bool
+	next                                                candidate
+	updateNote                                          string
+	routes                                              routing
+	samples                                             []sample
 	report                                              string
 	pending                                             string
 	original                                            string
@@ -57,6 +62,10 @@ type server struct {
 	command                                             func(string, string) (*exec.Cmd, error)
 }
 type view struct {
+	Checking, Updated, Testing              bool
+	Next, UpdateNote                        string
+	Routes                                  routing
+	Samples                                 []sample
 	Report, Pending                         string
 	Space, Warning, Qemu                    string
 	Tab, Cache                              string
@@ -109,6 +118,12 @@ func (s *server) serve(w http.ResponseWriter, r *http.Request) {
 			switch r.PostForm.Get("act") {
 			case "save", "update", "install", "launch":
 				s.manage(r)
+			case "check-release":
+				s.checkRelease()
+			case "upgrade":
+				s.applyRelease(r.PostForm.Get("tag"))
+			case "speed":
+				s.testRoutes()
 			case "diagnose":
 				s.diagnose()
 			case "browse":
@@ -181,6 +196,8 @@ func (s *server) serve(w http.ResponseWriter, r *http.Request) {
 		switch act {
 		case "pause", "resume", "cancel", "install", "launch", "update", "prepare", "start":
 			dest += "?tab=tasks"
+		case "check-release", "upgrade", "speed":
+			dest += "?tab=maintenance"
 		case "location", "browse", "default-location":
 			dest += "?tab=storage"
 		case "choose", "check", "diagnose":
@@ -317,6 +334,9 @@ func runMain() error {
 			sv.dir = p
 			sv.status = "已找到同目录下的 gbos-win-whpx。"
 		}
+	}
+	if sv.cfg.AutoCheck {
+		sv.checkRelease()
 	}
 	httpd := &http.Server{Handler: http.HandlerFunc(sv.serve), ReadHeaderTimeout: 5 * time.Second, ReadTimeout: 15 * time.Second, WriteTimeout: 30 * time.Second, IdleTimeout: 30 * time.Second}
 	errs := make(chan error, 1)

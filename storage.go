@@ -106,7 +106,10 @@ func (s *server) storage(v *view) {
 	v.Qemu = "启动前自动检查"
 	for _, d := range []string{filepath.Join(s.home, "qemu"), filepath.Join(os.Getenv("ProgramFiles"), "qemu")} {
 		if filesExist(d, "qemu-img.exe", "qemu-system-x86_64.exe") {
-			v.Qemu = "已找到 QEMU"
+			v.Qemu = "已找到系统 QEMU"
+			if d == filepath.Join(s.home, "qemu") {
+				v.Qemu = "已找到虚拟机目录中的 QEMU"
+			}
 			break
 		}
 	}

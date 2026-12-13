@@ -119,7 +119,7 @@ def download(target, sources, expected):
     raise RuntimeError('下载失败，请检查线路后重试。有效的部分下载已保留。')
 
 
-def install_code(root, update, china):
+def install_code(root, update, china, direct=False):
     marker = root / '.version'
     current = marker.read_text().strip() if marker.exists() else ''
     intact = all((root / name).is_file() for name in CORE)
@@ -141,7 +141,7 @@ def install_code(root, update, china):
         archive = stage / 'runtime.zip'
         sources = [('GitHub', f'https://codeload.github.com/{REPO}/zip/{version}')]
         if china and version == PIN:
-            sources.insert(0, ('中国区 GitHub 加速', f'https://gh-proxy.org/https://github.com/{REPO}/archive/{version}.zip'))
+            sources.insert(int(direct), ('中国区 GitHub 加速', f'https://gh-proxy.org/https://github.com/{REPO}/archive/{version}.zip'))
         download(archive, sources, ARCHIVE if version == PIN else None)
         with zipfile.ZipFile(archive) as z:
             z.extractall(stage)
@@ -224,14 +224,15 @@ def accelerated(target):
 
 
 def recovery(path, cfg):
-    if cfg['China'] and not cfg['Mirror']:
+    direct = bool(cfg.get('DirectRecovery'))
+    if cfg['China'] and (direct or not cfg['Mirror']):
         try:
             return accelerated(path)
         except Exception as err:
             print('切换普通下载', err)
     sources = [('Google', RECOVERY)]
     if cfg['China'] and cfg['Mirror']:
-        sources.insert(0, ('自定义恢复镜像', cfg['Mirror']))
+        sources.insert(int(direct), ('自定义恢复镜像', cfg['Mirror']))
     download(path, sources, DIGEST)
 
 
@@ -247,9 +248,67 @@ def find_qemu(root):
     return None
 
 
-def ensure_qemu(root):
+SEVEN = 'https://github.com/ip7z/7zip/releases/download/26.06/'
+QEMU_URL = 'https://qemu.weilnetz.de/w64/2026/qemu-w64-setup-20260811.exe'
+QEMU_HASH = 'f98a8aeb5f7faea9765b6dee28316c266cd179d80354a2fed8e50176f9a2e59f'
+TOOLS = {
+    '7zr.exe': 'e80db2dad715a6c5adabe292d31ed54e11f4e9b99ca349827b50573b175891bc',
+    '7z2606-x64.exe': '9b697f65ecc2d9b0152f5ee96d72dde522a7827690349d9307935dacf40f42ec',
+}
+
+
+def validate_bundle(folder):
+    required = ('qemu-system-x86_64.exe', 'qemu-img.exe', 'SDL2.dll',
+                'libglib-2.0-0.dll', 'share/bios-256k.bin', 'VERSION')
+    if not all((folder / name).is_file() for name in required):
+        raise ValueError('便携 QEMU 文件不完整')
+    if (folder / 'VERSION').read_text().strip() != '11.1.0':
+        raise ValueError('QEMU 版本不符')
+
+
+def portable_qemu(root, china, direct=False):
+    dest = root / 'qemu'
+    if dest.exists() and any(dest.iterdir()):
+        raise ValueError('保留已有 qemu 目录')
+    cache = root / 'downloads'
+    cache.mkdir(exist_ok=True)
+    with tempfile.TemporaryDirectory(dir=root.parent) as tmp:
+        stage = Path(tmp)
+        for name, checksum in TOOLS.items():
+            url = SEVEN + name
+            sources = [('7-Zip 官方', url)]
+            if china:
+                sources.insert(int(direct), ('7-Zip 加速', 'https://gh-proxy.org/' + url))
+            download(stage / name, sources, checksum)
+        installer = cache / 'qemu-20260811.exe'
+        download(installer, [('QEMU 11.1.0', QEMU_URL)], QEMU_HASH)
+        report('正在提取便携 QEMU 11.1.0')
+        bundle = stage / 'runtime'
+        subprocess.run([stage/'7zr.exe', 'x', stage/'7z2606-x64.exe', '7z.exe', '7z.dll',
+                        '-y', '-o'+str(stage/'tools')], cwd=stage, check=True, timeout=90)
+        subprocess.run([stage/'tools/7z.exe', 'x', installer, '-y', '-o'+str(bundle),
+                        '-bso0', '-bsp0'], cwd=stage, check=True, timeout=600)
+        validate_bundle(bundle)
+        for item in bundle.glob('qemu-system-*.exe'):
+            if item.name not in ('qemu-system-x86_64.exe', 'qemu-system-x86_64w.exe'):
+                item.unlink()
+        for name in ('qemu-system-x86_64.exe', 'qemu-img.exe'):
+            subprocess.run([bundle/name, '--version'], cwd=bundle, check=True, timeout=15)
+        if dest.exists():
+            dest.rmdir()
+        bundle.rename(dest)
+        print('便携 QEMU 11.1.0 已就绪')
+        return dest
+
+
+def ensure_qemu(root, china=False, direct=False):
     report('检查 QEMU 和磁盘工具')
     folder = find_qemu(root)
+    if folder is None:
+        try:
+            folder = portable_qemu(root, china, direct)
+        except (RuntimeError, ValueError, OSError, subprocess.SubprocessError) as err:
+            print('便携部署失败，改用 winget：', err)
     if folder is None:
         winget = shutil.which('winget.exe')
         if not winget:
@@ -269,10 +328,10 @@ def ensure_qemu(root):
 
 def run(root, action, cfg):
     report('正在检查运行组件')
-    install_code(root, action == 'update', cfg['China'])
+    install_code(root, action == 'update', cfg['China'], bool(cfg.get('DirectGit')))
     if action == 'update':
         return
-    ensure_qemu(root)
+    ensure_qemu(root, cfg['China'], bool(cfg.get('DirectGit')))
     def ready():
         return all((root / 'prepared' / name).is_file() for name in DISKS)
     if not ready():
@@ -281,8 +340,8 @@ def run(root, action, cfg):
         print('下载 Googlebook 恢复镜像 · 16452207')
         report('正在检查恢复镜像')
         recovery(cache / 'ruby-recovery.zip', cfg)
-        print('安装 QEMU 并准备虚拟磁盘…')
-        report('正在安装 QEMU 并准备虚拟磁盘')
+        print('准备虚拟磁盘…')
+        report('正在准备虚拟磁盘')
         shell = Path(os.environ['SystemRoot']) / 'System32/WindowsPowerShell/v1.0/powershell.exe'
         subprocess.run([shell,'-NoProfile','-NonInteractive','-File',root/'install.ps1','-SkipQemuInstall'], cwd=root, check=True)
         if not ready():

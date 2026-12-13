@@ -8,3 +8,6 @@
 
 ## 0.4.0
 基于 95a4eb5。desktop_windows.go 管理独立窗口和目录对话框，storage.go 管理位置和报告。Go、Python 和 Chromium 模拟环境检查通过。Windows 交叉编译不覆盖真实桌面交互。下一步执行 TASKS.md 的实机验收。
+
+## 0.5.0
+基于 1e44ee9。manager.py 增加便携部署，routes.go 测速，update.go 检查 GitHub Releases 和更新主程序。Windows 构建、Go race、11 项 Python 测试及六页 Chromium 检查通过。真实 QEMU 安装包通过上游 SHA-512 核对，使用 Linux 7zz 解包并检查固件、DLL 与主程序。已在云环境试跑测速和版本查询。待实机验证内容见 TASKS.md。尚未创建公开 Release。

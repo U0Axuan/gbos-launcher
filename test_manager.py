@@ -1,3 +1,4 @@
+import os
 import io
 import tempfile
 import hashlib
@@ -119,7 +120,8 @@ class ManagerTest(unittest.TestCase):
     @patch('manager.recovery')
     @patch('manager.find_qemu',return_value=None)
     @patch('shutil.which',return_value=None)
-    def test_dependency_before_recovery(self, which, find, recovery, install):
+    @patch('manager.portable_qemu', side_effect=RuntimeError('offline'))
+    def test_dependency_before_recovery(self, portable, which, find, recovery, install):
         with self.assertRaisesRegex(RuntimeError,'winget'):
             m.run(self.root, 'install', {'China':True})
         recovery.assert_not_called()
@@ -134,3 +136,47 @@ class ManagerTest(unittest.TestCase):
         m.ensure_qemu(self.root)
         self.assertEqual(run.call_count,2)
         self.assertEqual(run.call_args.args[0][1],'--version')
+
+    def test_portable_bundle(self):
+        folder = os.environ.get('GBOS_TEST_BUNDLE')
+        if folder:
+            m.validate_bundle(Path(folder))
+        with self.assertRaises(ValueError):
+            m.validate_bundle(self.root)
+
+    @patch('manager.download')
+    @patch('subprocess.run')
+    def test_portable_install(self, run, download):
+        def extract(args, **opts):
+            if '7z.exe' == args[0].name:
+                target = Path(next(v[2:] for v in args if str(v).startswith('-o')))
+                (target/'share').mkdir(parents=True)
+                for name in ('qemu-system-x86_64.exe','qemu-img.exe','SDL2.dll',
+                             'libglib-2.0-0.dll','share/bios-256k.bin','qemu-system-arm.exe'):
+                    (target/name).touch()
+                (target/'VERSION').write_text('11.1.0')
+        run.side_effect = extract
+        dest = m.portable_qemu(self.root,True)
+        self.assertEqual(dest,self.root/'qemu')
+        self.assertFalse((dest/'qemu-system-arm.exe').exists())
+        self.assertEqual(download.call_count,3)
+        with self.assertRaises(ValueError):
+            m.portable_qemu(self.root,True)
+
+    @patch('manager.accelerated',side_effect=OSError('timeout'))
+    @patch('urllib.request.urlopen')
+    def test_measured_official_then_mirror(self,get,fast):
+        get.side_effect = [OSError('offline'), Response(b'good')]
+        with patch.object(m,'DIGEST',hashlib.sha256(b'good').hexdigest()):
+            m.recovery(self.path,dict(China=True,Mirror='https://example.org/recovery.zip',DirectRecovery=True))
+        self.assertEqual(get.call_args_list[0].args[0].full_url,m.RECOVERY)
+        self.assertEqual(get.call_args_list[1].args[0].full_url,'https://example.org/recovery.zip')
+        self.assertEqual(self.path.read_bytes(),b'good')
+
+    @patch('manager.download',side_effect=SystemExit(20))
+    @patch('shutil.which',return_value=None)
+    def test_cancel_never_installs_winget(self,which,download):
+        with patch('manager.find_qemu',return_value=None),self.assertRaises(SystemExit):
+            m.ensure_qemu(self.root,True,True)
+        which.assert_not_called()
+        self.assertEqual(download.call_args.args[1][0][0],'7-Zip 官方')

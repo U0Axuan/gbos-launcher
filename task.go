@@ -50,9 +50,16 @@ func (s *server) control(act string) {
 }
 func (s *server) decorate(v *view, tab string) {
 	switch tab {
-	case "settings", "tasks", "tools", "storage":
+	case "settings", "tasks", "tools", "storage", "maintenance":
 		v.Tab = tab
 	}
+	v.Checking = s.checking
+	v.Next = s.next.Tag
+	v.UpdateNote = s.updateNote
+	v.Updated = s.updated
+	v.Testing = s.testing
+	v.Routes = s.routes
+	v.Samples = s.samples
 	s.storage(v)
 	v.Task = s.progress()
 	if v.Task.Stage != "" {
