@@ -24,7 +24,7 @@ import (
 var assets embed.FS
 var page = template.Must(template.ParseFS(assets, "page.html"))
 
-const title = "GBOS Launcher 0.7.0"
+const title = "GBOS Launcher 0.8.0"
 
 var upstreamFiles = []string{"install.ps1", "Start-Googlebook.bat", "launcher/launch_googlebook.py"}
 
@@ -45,6 +45,7 @@ func prepared(dir string) bool {
 }
 
 type server struct {
+	link                                                *exchange
 	checking, updated, testing                          bool
 	next                                                candidate
 	updateNote                                          string
@@ -62,7 +63,9 @@ type server struct {
 	command                                             func(string, string) (*exec.Cmd, error)
 }
 type view struct {
-	Points                                  []point
+	Exchange                                exchangeView
+	Points, Trashed                         []point
+	BinSummary                              string
 	PointSummary                            string
 	VirGL, UserDisk                         bool
 	Unclean                                 bool
@@ -96,8 +99,16 @@ func tail(path string) string {
 	return strings.ToValidUTF8(string(b), "�")
 }
 func (s *server) serve(w http.ResponseWriter, r *http.Request) {
+	if r.Host == s.guestHost() {
+		s.exchangeHTTP(w, r, true)
+		return
+	}
 	if r.Host != s.host || subtle.ConstantTimeCompare([]byte(r.URL.Path), []byte("/"+s.token)) != 1 {
 		http.NotFound(w, r)
+		return
+	}
+	if r.URL.Query().Has("exchange") {
+		s.exchangeHTTP(w, r, false)
 		return
 	}
 	w.Header().Set("Cache-Control", "no-store")
@@ -124,7 +135,7 @@ func (s *server) serve(w http.ResponseWriter, r *http.Request) {
 		}
 		if !s.busy {
 			switch r.PostForm.Get("act") {
-			case "snapshot", "backup", "verify", "restore", "import-backup", "virgl", "save", "update", "install", "launch", "migrate":
+			case "recycle", "purge", "undelete", "snapshot", "backup", "verify", "restore", "import-backup", "virgl", "save", "update", "install", "launch", "migrate":
 				s.manage(r)
 			case "check-release":
 				s.checkRelease()
@@ -202,7 +213,7 @@ func (s *server) serve(w http.ResponseWriter, r *http.Request) {
 		s.mu.Unlock()
 		dest := "/" + s.token
 		switch act {
-		case "snapshot", "backup", "verify", "restore", "import-backup", "vault-browse":
+		case "recycle", "purge", "undelete", "snapshot", "backup", "verify", "restore", "import-backup", "vault-browse":
 			dest += "?tab=vault"
 		case "virgl", "migrate", "shutdown", "restart", "pause", "resume", "cancel", "install", "launch", "update", "prepare", "start":
 			dest += "?tab=tasks"

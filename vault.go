@@ -21,7 +21,7 @@ type point struct {
 
 var pointID = regexp.MustCompile(`^[0-9]{8}-[0-9]{6}-[0-9a-f]{8}$`)
 
-func points(home string) ([]point, string) {
+func points(home string, bin bool) ([]point, string) {
 	dir := filepath.Join(home, "snapshots")
 	entries, err := os.ReadDir(dir)
 	if err != nil && !os.IsNotExist(err) {
@@ -31,7 +31,8 @@ func points(home string) ([]point, string) {
 	var total int64
 	for i := len(entries) - 1; i >= 0; i-- {
 		e := entries[i]
-		if !e.IsDir() || !pointID.MatchString(e.Name()) {
+		id := strings.TrimPrefix(e.Name(), "bin-")
+		if (id != e.Name()) != bin || !e.IsDir() || !pointID.MatchString(id) {
 			continue
 		}
 		folder := filepath.Join(dir, e.Name())
@@ -45,7 +46,7 @@ func points(home string) ([]point, string) {
 		if err != nil || json.Unmarshal(b, &p) != nil || p.Schema != 1 || p.Kind != "delta" || len(p.SHA256) != 64 {
 			continue
 		}
-		p.ID = e.Name()
+		p.ID = id
 		f, err := os.Lstat(filepath.Join(folder, "disk.qcow2"))
 		if err != nil || !f.Mode().IsRegular() || f.Size() != p.Size {
 			p.Volume = "文件异常"
@@ -58,7 +59,7 @@ func points(home string) ([]point, string) {
 	return rows, fmt.Sprintf("共 %d 个 · %.1f MiB", len(rows), float64(total)/1048576)
 }
 
-var vaultStatus = map[string]string{"snapshot": "快照已创建并校验。", "verify": "恢复点校验通过。", "restore": "用户盘已恢复，可从快照列表撤销。", "backup": "独立备份已完成，具体目录见任务日志。", "import-backup": "已从独立备份恢复。"}
+var vaultStatus = map[string]string{"recycle": "已移入回收站，可随时还原。", "undelete": "已移回快照列表，用户盘未变更。", "purge": "已永久删除该快照。", "snapshot": "快照已创建并校验。", "verify": "恢复点校验通过。", "restore": "用户盘已恢复，可从快照列表撤销。", "backup": "独立备份已完成，具体目录见任务日志。", "import-backup": "已从独立备份恢复。"}
 
 func (s *server) vaultRequest(action, base, key, confirm string) bool {
 	if !prepared(s.home) || filesExist(s.home, "prepared/.unclean") {
@@ -69,7 +70,11 @@ func (s *server) vaultRequest(action, base, key, confirm string) bool {
 		s.status = "请确认要恢复用户盘。"
 		return false
 	}
-	if (action == "restore" || action == "verify") && !pointID.MatchString(key) {
+	if action == "purge" && confirm != "yes" {
+		s.status = "请确认永久删除该快照。"
+		return false
+	}
+	if (action == "purge" || action == "recycle" || action == "undelete" || action == "restore" || action == "verify") && !pointID.MatchString(key) {
 		s.status = "恢复点编号无效。"
 		return false
 	}

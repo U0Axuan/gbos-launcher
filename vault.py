@@ -88,6 +88,31 @@ def vault_action(root, action, cfg, tool, report):
     store = root/'snapshots'
     if store.is_symlink() or store.resolve().parent != root.resolve():
         raise ValueError('快照路径无效')
+    if action in ('recycle','undelete','purge'):
+        key = cfg['Point']
+        if not re.fullmatch('[0-9]{8}-[0-9]{6}-[a-f0-9]{8}',key):
+            raise ValueError('恢复点编号无效')
+        src, dest = store/key, store/('bin-'+key)
+        if action != 'recycle':
+            src, dest = dest, src
+        manifest, disk = src/'point.json', src/'disk.qcow2'
+        for path in (store, src, manifest, disk):
+            if path.is_symlink() or getattr(path.lstat(),'st_file_attributes',0) & 0x400:
+                raise ValueError('不支持链接或重解析点')
+        if (set(src.iterdir()) != {manifest,disk} or not disk.is_file()
+                or not manifest.is_file() or manifest.stat().st_size > 8192):
+            raise ValueError('快照目录包含异常文件，已停止')
+        meta = json.loads(manifest.read_text(encoding='utf-8'))
+        if meta.get('schema') != 1 or meta.get('kind') != 'delta':
+            raise ValueError('快照清单异常')
+        if action == 'purge':
+            disk.unlink()
+            manifest.unlink()
+            src.rmdir()
+            return
+        if os.path.lexists(dest):
+            raise ValueError('同名快照已存在')
+        return src.rename(dest)
     report('只读检查当前磁盘')
     check_disks(folder,tool,True)
     original = stamp([base,user])

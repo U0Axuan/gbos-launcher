@@ -329,7 +329,7 @@ def ensure_qemu(root, china=False, direct=False):
 
 
 def run(root, action, cfg):
-    if action in ('snapshot','verify','backup','restore','import-backup'):
+    if action in ('recycle','purge','undelete','snapshot','verify','backup','restore','import-backup'):
         qemu = find_qemu(root)
         if not qemu:
             raise RuntimeError('请先准备 QEMU')

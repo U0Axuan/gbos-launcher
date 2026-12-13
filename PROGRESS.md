@@ -17,3 +17,6 @@
 
 ## 0.7.0
 基于 320a084。vault.py 和 vault.go 管理标准用户盘快照及备份。使用 qemu-img、qemu-io 和 Chromium 跑通创建、校验、恢复、导出、导入，核对数据，覆盖替换失败和迁移后读取。22 项 Python 测试通过。上游脚本 dry-run 已确认 virtio-gpu-gl-pci、SDL gl=on 和独立 VirGL 用户盘。测试环境为 Linux，Windows 实机范围见 TASKS.md。
+
+## 2026-12-14 · 0.8.0
+基于 9013eb6。exchange.go 和 page.html 提供限时互传，vmops.py 采集资源，vault.py 管理快照回收站。24 项 Python 测试通过，含真实 QCOW2 移回后校验和异常目录保护。Go 测试与竞态检查、Windows x64 交叉构建通过。真实 QEMU TCG Linux 客体通过默认用户网络双向交换文件，启动器运行状态使用测试数据。Chromium 检查 8 页窄屏布局。下一步见 TASKS.md，尚未实测 Windows WHPX 和 Googlebook。

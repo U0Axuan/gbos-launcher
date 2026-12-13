@@ -32,6 +32,22 @@ class VaultTest(unittest.TestCase):
     def op(self,action,**cfg):
         return vault.vault_action(self.root,action,cfg,'qemu-img',lambda *a:None)
 
+    def test_bin(self):
+        point = self.op('snapshot')
+        trash = self.op('recycle',Point=point.name)
+        self.assertFalse(point.exists())
+        self.op('undelete',Point=point.name)
+        self.op('verify',Point=point.name)
+        self.op('recycle',Point=point.name)
+        extra = trash/'extra'
+        extra.touch()
+        with self.assertRaises(ValueError):
+            self.op('purge',Point=point.name)
+        extra.unlink()
+        self.op('purge',Point=point.name)
+        self.assertFalse(trash.exists())
+        self.io(self.user,'read -P 22 4k 4k')
+
     def test_restore_and_undo(self):
         point=self.op('snapshot',Label='升级前')
         self.op('verify',Point=point.name)

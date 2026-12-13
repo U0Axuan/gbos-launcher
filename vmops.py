@@ -39,8 +39,56 @@ def request(proc, name):
     proc.stdin.flush()
 
 
+def process_sample(proc):
+    """Host CPU seconds, resident bytes and cumulative IO counters for QEMU."""
+    if os.name == 'nt':
+        import ctypes as ct
+        kernel = ct.WinDLL('kernel32')
+        handle = ct.c_void_p(int(proc._handle))
+        stamps = [ct.c_uint64() for _ in range(4)]
+        mem = (ct.c_size_t * 12)()
+        # PROCESS_MEMORY_COUNTERS starts with two DWORDs on Windows x64.
+        mem[0] = 80
+        io = (ct.c_uint64 * 6)()
+        if not kernel.GetProcessTimes(handle, *[ct.byref(x) for x in stamps]):
+            raise OSError('GetProcessTimes')
+        if not kernel.K32GetProcessMemoryInfo(handle, ct.byref(mem), 80):
+            raise OSError('GetProcessMemoryInfo')
+        if not kernel.GetProcessIoCounters(handle, ct.byref(io)):
+            raise OSError('GetProcessIoCounters')
+        return ((stamps[2].value+stamps[3].value)/1e7,mem[2],io[3],io[4])
+    path = Path('/proc')/str(proc.pid)
+    stats = (path/'stat').read_text().rsplit(')',1)[1].split()
+    counters = dict(line.split(': ') for line in (path/'io').read_text().splitlines())
+    return ((int(stats[11])+int(stats[12]))/os.sysconf('SC_CLK_TCK'),
+            int(stats[21])*os.sysconf('SC_PAGE_SIZE'),int(counters['rchar']),int(counters['wchar']))
+
+
+class ProcessMeter:
+    def __init__(self):
+        self.last = None
+        self.history = []
+
+    def sample(self,proc,now):
+        try:
+            cpu,rss,rd,wr = process_sample(proc)
+        except (OSError,AttributeError,ValueError,KeyError,IndexError):
+            return {}
+        old = self.last
+        self.last = (now,cpu,rd,wr)
+        if not old or now <= old[0]:
+            return {}
+        seconds = now-old[0]
+        percent = max(0,min(100,100*(cpu-old[1])/seconds/(os.cpu_count() or 1)))
+        self.history = (self.history+[round(percent,1)])[-60:]
+        return dict(Sampled=True,CPUPercent=round(percent,1),Resident=round(rss/1048576),
+                    Reads=round(max(0,rd-old[2])/seconds/1048576,2),
+                    Writes=round(max(0,wr-old[3])/seconds/1048576,2),History=self.history)
+
+
 def monitor(proc, control, serial, report):
     """QMP uses the child pipes only. No TCP listener and no forced shutdown."""
+    meter = ProcessMeter()
     messages = queue.Queue()
     def reader():
         for line in proc.stdout:
@@ -109,7 +157,7 @@ def monitor(proc, control, serial, report):
                 if pending:
                     label='等待正常关机后重启' if pending=='restart' else '等待正常关机'
                 report(label, VM=True, PID=proc.pid, Elapsed=int(now-start), Boot=stage,
-                       CanPower=ready and not pending and state=='running')
+                       CanPower=ready and not pending and state=='running', **meter.sample(proc,now))
         except (OSError, ValueError) as err:
             if proc.poll() is None:
                 print('控制通道提示', err)

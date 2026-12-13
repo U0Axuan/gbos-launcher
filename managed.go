@@ -148,6 +148,7 @@ func (s *server) manage(r *http.Request) {
 		s.mu.Lock()
 		defer s.mu.Unlock()
 		s.busy = false
+		s.link = nil
 		os.Remove(file.Name() + ".power")
 		os.Remove(file.Name() + ".json")
 		os.Remove(file.Name() + ".control")

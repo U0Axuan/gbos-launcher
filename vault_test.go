@@ -11,7 +11,7 @@ import (
 func TestVaultGuards(t *testing.T) {
 	home := fixture(t, "prepared/base.qcow2", "prepared/vm.json")
 	s := &server{home: home, host: "localhost", token: "test"}
-	for _, v := range []url.Values{{"act": {"restore"}, "point": {"../../x"}, "confirm": {"yes"}}, {"act": {"import-backup"}, "base": {"relative"}, "confirm": {"yes"}}, {"act": {"restore"}, "point": {"20261213-120003-abcdef12"}}} {
+	for _, v := range []url.Values{{"act": {"purge"}, "point": {"20261213-120003-abcdef12"}}, {"act": {"restore"}, "point": {"../../x"}, "confirm": {"yes"}}, {"act": {"import-backup"}, "base": {"relative"}, "confirm": {"yes"}}, {"act": {"restore"}, "point": {"20261213-120003-abcdef12"}}} {
 		send(s, "POST", s.host, "/test", "", v)
 		if s.busy || s.status == "" {
 			t.Fatal("invalid request accepted")

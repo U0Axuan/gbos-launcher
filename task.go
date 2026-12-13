@@ -9,13 +9,17 @@ import (
 )
 
 type transfer struct {
-	VM, CanPower, Migration bool
-	PID, Elapsed            int
-	Boot                    string
-	Stage, Source           string
-	Done, Total             int64
-	Speed                   float64
-	Active, Paused          bool
+	Sampled                   bool
+	CPUPercent, Reads, Writes float64
+	Resident                  int64
+	History                   []float64
+	VM, CanPower, Migration   bool
+	PID, Elapsed              int
+	Boot                      string
+	Stage, Source             string
+	Done, Total               int64
+	Speed                     float64
+	Active, Paused            bool
 }
 
 func (t transfer) Uptime() string {
@@ -66,7 +70,7 @@ func (s *server) control(act string) {
 }
 func (s *server) decorate(v *view, tab string) {
 	switch tab {
-	case "settings", "tasks", "tools", "storage", "maintenance", "vault":
+	case "settings", "tasks", "tools", "storage", "maintenance", "vault", "share":
 		v.Tab = tab
 	}
 	v.Checking = s.checking
@@ -80,9 +84,13 @@ func (s *server) decorate(v *view, tab string) {
 	v.VirGL = filesExist(s.home, "prepared/base-virgl.qcow2")
 	v.UserDisk = filesExist(s.home, "prepared/userdata.qcow2")
 	if v.Tab == "vault" {
-		v.Points, v.PointSummary = points(s.home)
+		v.Points, v.PointSummary = points(s.home, false)
+		v.Trashed, v.BinSummary = points(s.home, true)
 	}
 	v.Task = s.progress()
+	if v.Tab == "share" {
+		v.Exchange = s.exchangeData(false)
+	}
 	v.Unclean = filesExist(s.home, "prepared/.unclean")
 	v.Hypervisor = "WHPX 未确认，点击检查"
 	if strings.Contains(s.hostInfo, "WHPX 已启用") {
