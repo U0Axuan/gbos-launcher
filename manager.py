@@ -3,6 +3,7 @@ import hashlib
 from vmops import launch_vm, migration
 from vault import vault_action
 import http.client
+import errno
 import json
 import os
 from pathlib import Path
@@ -25,12 +26,39 @@ DISKS = ('base.qcow2', 'vm.json', 'kernel', 'initrd.gz', 'cmdline.txt')
 
 
 task_file = None
+phase = ''
+route_note = ''
+
+
+def begin(step, text):
+    global phase, route_note
+    phase, route_note = step, ''
+    report(text)
+
+
+def local_fault(err):
+    if getattr(err, 'errno', None) == errno.ENOSPC or getattr(err, 'winerror', None) == 112:
+        return 'space'
+    if isinstance(err, PermissionError):
+        return 'access'
+    return ''
+
+
+class DownloadError(RuntimeError):
+    def __init__(self, code):
+        self.code = code
+        super().__init__('校验失败，请检查镜像来源' if code == 'checksum' else '下载失败，请检查线路后重试')
+
+
+def failure_code(err):
+    return local_fault(err) or (err.code if isinstance(err, DownloadError) else phase or 'unknown')
+
 
 
 def report(stage, source='', done=0, total=0, speed=0, active=False, paused=False, **extra):
     if not task_file:
         return
-    state = dict(Stage=stage, Source=source, Done=done, Total=total,
+    state = dict(Phase=phase, RouteNote=route_note, Stage=stage, Source=source, Done=done, Total=total,
                  Speed=round(speed, 1), Active=active, Paused=paused, **extra)
     tmp = Path(task_file + '.tmp')
     try:
@@ -71,54 +99,84 @@ def digest(path):
 
 
 def download(target, sources, expected):
+    global route_note
+    if phase != 'image':
+        route_note = ''
     if target.exists() and (not expected or digest(target) == expected):
         print('复用缓存', target.name)
         return
     part = target.with_suffix('.part')
+    failure = 'network'
     for label, url in sources:
         for attempt in range(2):
-            offset = part.stat().st_size if part.exists() else 0
+            offset = part.stat().st_size if part.exists() and not attempt else 0
             checkpoint(label, offset, 0)
             print(label, '起点 MiB', offset >> 20)
+            # Never truncate an earlier prefix when a server ignores Range.
+            scratch = None
             try:
                 req = urllib.request.Request(url, headers={'Range': f'bytes={offset}-'} if offset else {})
                 with urllib.request.urlopen(req, timeout=25) as resp:
                     if not resp.geturl().startswith('https://'):
                         raise ValueError('禁止非 HTTPS 下载')
+                    length = int(resp.headers.get('Content-Length',0))
                     if resp.status == 200:
                         offset = 0
-                    elif resp.status != 206 or not resp.headers.get('Content-Range','').startswith(f'bytes {offset}-'):
-                        raise ValueError('续传位置不匹配')
-                    total = offset + int(resp.headers['Content-Length']) if resp.headers.get('Content-Length') else 0
+                        total = length
+                    else:
+                        match = re.fullmatch(r'bytes (\d+)-(\d+)/(\d+)',resp.headers.get('Content-Range',''))
+                        if resp.status != 206 or not match:
+                            raise ValueError('无效的续传响应')
+                        start, end, total = map(int,match.groups())
+                        if start != offset or end < start or end >= total or (length and length != end-start+1):
+                            raise ValueError('续传位置不匹配')
+                    output = part
+                    if not offset and part.exists() and part.stat().st_size:
+                        with tempfile.NamedTemporaryFile(dir=target.parent,delete=False) as tmp:
+                            scratch = Path(tmp.name)
+                        output = scratch
+                        route_note = '当前线路从头下载，原有分片暂时保留。'
                     started = time.monotonic()
                     last = 0
-                    with part.open('ab' if offset else 'wb') as out:
+                    with output.open('ab' if offset else 'wb') as out:
                         while data := resp.read(1048576):
                             out.write(data)
                             now = time.monotonic()
                             if now-last >= 1:
                                 size = out.tell()
                                 checkpoint(label, size, total, (size-offset)/1048576/max(.01,now-started))
-                                print(f'{size >> 20} / {total >> 20 or "?"} MiB · {(size-offset)/1048576/max(.01,now-started):.1f} MiB/s')
+                                print(f'{size >> 20} / {total >> 20 or "?"} MiB')
                                 last = now
-                        if resp.headers.get('Content-Length') and out.tell() != total:
+                        if total and out.tell() != total:
                             raise OSError('下载中断')
-                checkpoint(label, part.stat().st_size, total)
-                report('正在校验下载文件')
-                if expected:
-                    print('校验 SHA-256…')
-                    if digest(part) != expected:
-                        part.unlink()
-                        raise ValueError('校验失败')
-                part.replace(target)
-                return
-            except (OSError, ValueError, EOFError, http.client.HTTPException) as err:
-                print(label, err)
-                if getattr(err, 'code', None) == 416:
+                checkpoint(label, output.stat().st_size, total)
+                report('正在校验下载文件',label)
+                if expected and digest(output) != expected:
+                    output.unlink()
+                    raise DownloadError('checksum')
+                output.replace(target)
+                if scratch:
                     part.unlink(missing_ok=True)
-                elif not offset or attempt:
+                route_note = ''
+                return
+            except (OSError, ValueError, EOFError, http.client.HTTPException, DownloadError) as err:
+                if local_fault(err):
+                    raise
+                print(label, err)
+                rejected = getattr(err, 'code', None) == 416
+                if rejected and offset and expected and digest(part) == expected:
+                    part.replace(target)
+                    route_note = ''
+                    return
+                failure = 'checksum' if isinstance(err,DownloadError) else 'network'
+                reason = '校验失败' if failure=='checksum' else '无法续传' if rejected else '传输失败'
+                route_note = f'{label} {reason}，正在尝试其他下载方式。'
+                if not offset or attempt or not (rejected or isinstance(err,(DownloadError,ValueError))):
                     break
-    raise RuntimeError('下载失败，请检查线路后重试。有效的部分下载已保留。')
+            finally:
+                if scratch:
+                    scratch.unlink(missing_ok=True)
+    raise DownloadError(failure)
 
 
 def install_code(root, update, china, direct=False):
@@ -226,11 +284,15 @@ def accelerated(target):
 
 
 def recovery(path, cfg):
+    global route_note
     direct = bool(cfg.get('DirectRecovery'))
     if cfg['China'] and (direct or not cfg['Mirror']):
         try:
             return accelerated(path)
         except Exception as err:
+            if local_fault(err):
+                raise
+            route_note = 'Google 四路下载未完成，已切换普通下载。'
             print('切换普通下载', err)
     sources = [('Google', RECOVERY)]
     if cfg['China'] and cfg['Mirror']:
@@ -310,6 +372,8 @@ def ensure_qemu(root, china=False, direct=False):
         try:
             folder = portable_qemu(root, china, direct)
         except (RuntimeError, ValueError, OSError, subprocess.SubprocessError) as err:
+            if local_fault(err):
+                raise
             print('便携部署失败，改用 winget：', err)
     if folder is None:
         winget = shutil.which('winget.exe')
@@ -340,10 +404,11 @@ def run(root, action, cfg):
             raise RuntimeError('请先启动一次虚拟机以准备 QEMU')
         migration(root, Path(cfg['Target']), qemu/'qemu-img.exe', report)
         return
-    report('正在检查运行组件')
+    begin('scripts', '正在检查运行组件')
     install_code(root, action == 'update', cfg['China'], bool(cfg.get('DirectGit')))
     if action == 'update':
         return
+    begin('qemu', '正在准备 QEMU')
     ensure_qemu(root, cfg['China'], bool(cfg.get('DirectGit')))
     def ready():
         return all((root / 'prepared' / name).is_file() for name in DISKS)
@@ -351,17 +416,17 @@ def run(root, action, cfg):
         cache = root / 'downloads'
         cache.mkdir(exist_ok=True)
         print('下载 Googlebook 恢复镜像 · 16452207')
-        report('正在检查恢复镜像')
+        begin('image', '正在检查恢复镜像')
         recovery(cache / 'ruby-recovery.zip', cfg)
         print('准备虚拟磁盘…')
-        report('正在准备虚拟磁盘')
+        begin('disk', '正在准备虚拟磁盘')
         shell = Path(os.environ['SystemRoot']) / 'System32/WindowsPowerShell/v1.0/powershell.exe'
         subprocess.run([shell,'-NoProfile','-NonInteractive','-File',root/'install.ps1','-SkipQemuInstall'], cwd=root, check=True)
         if not ready():
             raise RuntimeError('磁盘准备不完整，请检查安装日志')
     if action in ('launch','virgl'):
         print('启动 Googlebook，关闭虚拟机后可更新组件。')
-        report('已调用启动程序，请查看 QEMU 窗口')
+        begin('boot', '已调用启动程序，请查看 QEMU 窗口')
         args = [sys.executable,'-u','launcher/launch_googlebook.py','--cpus',str(cfg['CPU']),
                 '--memory-mb',str(cfg['RAM']*1024),'--resolution',cfg['Screen']]
         if action == 'virgl':
@@ -384,4 +449,14 @@ if __name__ == '__main__':
         else:
             import fcntl
             fcntl.flock(lock, fcntl.LOCK_EX | fcntl.LOCK_NB)
-        run(root, sys.argv[1], json.loads(sys.argv[2]))
+        try:
+            run(root, sys.argv[1], json.loads(sys.argv[2]))
+        except Exception as err:
+            code = failure_code(err)
+            try:
+                report('任务未完成', Failure=code)
+            except OSError:
+                # The progress file itself may be on the volume that filled up.
+                if code == 'space':
+                    raise SystemExit(21) from err
+            raise

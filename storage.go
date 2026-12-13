@@ -65,6 +65,7 @@ func (s *server) changeLocation(input string) {
 		}
 		s.home = p
 		s.logfile = ""
+		s.installFault = ""
 	}
 	s.status = "已选用 " + p + "。旧位置的数据保持原样。"
 }
@@ -90,7 +91,7 @@ func freshInstall(p string) bool {
 	if prepared(p) {
 		return false
 	}
-	for _, n := range []string{"downloads/ruby-recovery.zip", "downloads/ruby-recovery.part", "downloads/ruby-recovery.raw", "prepared/base.qcow2"} {
+	for _, n := range []string{"downloads/ruby-recovery.zip", "downloads/ruby-recovery.raw", "prepared/base.qcow2"} {
 		if f, e := os.Stat(filepath.Join(p, n)); e == nil && f.Size() > 0 {
 			return false
 		}

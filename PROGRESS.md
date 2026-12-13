@@ -26,3 +26,6 @@
 
 ## 2026-12-14 · 0.10.0
 基于 d1200e2。page.html、workbench.js、task.go 实现三入口、局部更新和活动记录。managed.go 分开保存硬件与网络设置，保留旧提交格式。workbench_test.go 校验导航、脚本访问、阻塞状态和分区设置。通过 Go 竞态检查、Linux / Windows vet、Windows amd64 GUI 和测试二进制交叉构建、24 项 Python 测试。Chromium 测试使用模拟任务数据，验证三种状态下 10 个路由窄屏、30 秒编辑焦点与选区、模拟下载转运行再转关机且保留活动面板。rclone 回环测试完成中文文件读取、35 MiB 上传比对、改名和删除。尚未实测 Windows WebView2、WHPX、Googlebook 客体及大陆网络。下一阶段见 TASKS.md。
+
+## 2026-12-14 · 0.11.0
+基于 89221c6。install.go、page.html 增加首装确认、五阶段进度与恢复建议。manager.py 在服务器忽略 Range 时保留旧分片，支持 416 完整包校验及明确回退提示。storage.go 避免部分下载绕过空间预警。通过 29 项 Python 测试、Go 竞态、双平台 vet、Windows GUI 和测试程序交叉构建。Linux 本地 HTTPS 5 MiB 测试，首个端点忽略 Range 后中断，备用端点从原 2345678 字节处继续，最终逐字节一致。Chromium 模拟 8 个场景，1190 和 390 px 宽度通过。Windows 可选功能、WHPX、真实 Googlebook 安装和大陆网络仍待验证。下一阶段见 TASKS.md。

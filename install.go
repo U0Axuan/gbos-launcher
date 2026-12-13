@@ -1,0 +1,91 @@
+package main
+
+import (
+	"fmt"
+	"os"
+	"path/filepath"
+)
+
+type remedy struct {
+	Title, Detail, Tab, Link string
+}
+
+func fixFor(code string) remedy {
+	switch code {
+	case "space":
+		return remedy{"磁盘空间不足", "请先释放当前磁盘空间再重试。切换位置不会自动搬走已下载的文件。", "storage", "查看存储位置"}
+	case "access":
+		return remedy{"文件访问被拒绝", "关闭占用文件的程序，确认安装目录可写后重试。", "storage", "检查目录"}
+	case "python":
+		return remedy{"Python 运行环境未就绪", "检查网络或安装 Python 3.11 及以上版本，再重新检测。", "tools", "检查本机"}
+	case "checksum":
+		return remedy{"下载校验未通过", "未使用校验失败的文件。请核对镜像版本，或关闭自定义镜像后重试。", "downloads", "检查镜像"}
+	case "network":
+		return remedy{"下载未完成", "请检查网络或更换线路。恢复镜像将尝试续传，临时组件包需要重新获取。", "downloads", "检查下载线路"}
+	case "qemu":
+		return remedy{"QEMU 未就绪", "检查 QEMU、磁盘工具和 Windows 应用安装程序，处理后重试。", "tools", "查看本机环境"}
+	case "disk":
+		return remedy{"虚拟磁盘准备失败", "请检查可用空间和安装日志。再次安装将先校验已有镜像。", "tasks", "查看日志"}
+	case "boot":
+		return remedy{"虚拟机进程异常结束", "检查虚拟化状态和日志，保留现有用户盘。", "tasks", "查看日志"}
+	case "scripts":
+		return remedy{"运行组件准备失败", "请展开任务日志，核对上游脚本下载和解压结果。", "tasks", "查看日志"}
+	case "cancel":
+		return remedy{"下载已取消", "下次安装将检查已有的镜像分片。临时组件包可能需要重新下载。", "downloads", "查看下载设置"}
+	case "unknown":
+		return remedy{"任务未完成", "请查看活动日志中的最后一条错误，再决定是否重试。", "tasks", "查看日志"}
+	}
+	return remedy{}
+}
+
+func (v view) InstallStep() int {
+	switch v.Task.Phase {
+	case "scripts":
+		return 1
+	case "qemu":
+		return 2
+	case "image":
+		return 3
+	case "disk":
+		return 4
+	case "boot":
+		return 5
+	}
+	return 0
+}
+
+func (v view) RoutePlan() string {
+	if !v.Config.China {
+		return "官方直连 · 单路"
+	}
+	if v.Config.Mirror != "" && !v.Routes.DirectRecovery {
+		return "自定义镜像优先 · 失败回退官方"
+	}
+	return "Google 官方 · 优先尝试四路下载"
+}
+func cacheSize(home, name string) string {
+	f, e := os.Stat(filepath.Join(home, "downloads", name))
+	if e != nil || !f.Mode().IsRegular() || f.Size() == 0 {
+		return ""
+	}
+	if f.Size() >= 1<<30 {
+		return fmt.Sprintf("%.2f GiB", float64(f.Size())/(1<<30))
+	}
+	return fmt.Sprintf("%.1f MiB", float64(f.Size())/(1<<20))
+}
+
+type setupStep struct{ Name, Class string }
+
+func (v view) Steps() []setupStep {
+	var rows []setupStep
+	for i, name := range []string{"脚本", "运行环境", "镜像", "磁盘", "启动"} {
+		class := ""
+		if i+1 < v.InstallStep() {
+			class = "past"
+		} else if i+1 == v.InstallStep() {
+			class = "now"
+		}
+		rows = append(rows, setupStep{name, class})
+	}
+	return rows
+}

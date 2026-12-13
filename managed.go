@@ -134,12 +134,14 @@ func (s *server) manage(r *http.Request) {
 		Target, Label, Point string
 	}{c, s.routes, target, f("label"), f("point")})
 	s.logfile = file.Name()
+	s.installFault = ""
 
 	s.busy = true
 	s.record("开始 · " + actionName(action))
-	s.status = "任务执行中，请查看下方实时日志。"
+	s.status = "正在检查 Python 运行环境…"
 	go func() {
 		py, err := pythonFor(s.home, file)
+		pythonFailed := err != nil
 		if err == nil {
 			cmd := exec.Command(py, "-I", "-X", "utf8", "-u", "-", action, string(b), file.Name())
 			cmd.Stdin = strings.NewReader(workerScript())
@@ -156,6 +158,8 @@ func (s *server) manage(r *http.Request) {
 		file.Close()
 		s.mu.Lock()
 		defer s.mu.Unlock()
+		last := s.progress()
+		setup := action == "install" || action == "launch"
 		s.busy = false
 		defer func() { s.record(actionName(action) + " · " + s.status) }()
 		s.link = nil
@@ -164,11 +168,27 @@ func (s *server) manage(r *http.Request) {
 		os.Remove(file.Name() + ".json")
 		os.Remove(file.Name() + ".control")
 		if e, ok := err.(*exec.ExitError); ok && e.ExitCode() == 20 {
-			s.status = "已取消。再次安装会尝试续传恢复镜像。"
+			s.status = "已取消下载。"
+			if setup {
+				s.installFault = "cancel"
+			}
 			return
 		}
 		if err != nil {
 			s.status = "任务失败。展开活动中的任务日志查看原因，修复后重试。"
+			if setup {
+				s.installFault = last.Failure
+				if exit, ok := err.(*exec.ExitError); ok && exit.ExitCode() == 21 {
+					s.installFault = "space"
+				}
+				if pythonFailed {
+					s.installFault = "python"
+				}
+				if s.installFault == "" {
+					s.installFault = "unknown"
+				}
+				s.status = fixFor(s.installFault).Title
+			}
 			return
 		}
 		if action == "migrate" {

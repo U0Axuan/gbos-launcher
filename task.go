@@ -10,6 +10,7 @@ import (
 )
 
 type transfer struct {
+	Phase, RouteNote, Failure string
 	Sampled                   bool
 	CPUPercent, Reads, Writes float64
 	Resident                  int64
@@ -115,8 +116,13 @@ func (s *server) decorate(v *view, tab string) {
 			v.Info = strings.Split(s.hostInfo, "未找到 Python")[0] + "首次安装将自动获取 Python"
 		}
 	}
-	if file, err := os.Stat(filepath.Join(s.home, "downloads", "ruby-recovery.part")); err == nil {
-		v.Cache = fmt.Sprintf("%.1f MiB", float64(file.Size())/1048576)
+	if !v.Installed {
+		v.Cache = cacheSize(s.home, "ruby-recovery.part")
+		v.Archived = cacheSize(s.home, "ruby-recovery.zip")
+	}
+	v.Help = fixFor(s.installFault)
+	if v.Testing {
+		v.Status = "正在检测下载线路。"
 	}
 	v.State = v.stateLabel()
 }
@@ -157,6 +163,8 @@ func (v view) stateLabel() string {
 		return "磁盘待检查"
 	case v.Installed:
 		return "已关机"
+	case v.Archived != "":
+		return "本地镜像待校验"
 	case v.Cache != "":
 		return "安装未完成 · 可继续"
 	case v.Version != "":

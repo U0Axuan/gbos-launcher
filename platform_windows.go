@@ -80,3 +80,12 @@ func localVolume(dir string) bool {
 	kind, _, _ := syscall.NewLazyDLL("kernel32.dll").NewProc("GetDriveTypeW").Call(uintptr(unsafe.Pointer(drive)))
 	return kind == 2 || kind == 3 || kind == 6
 }
+
+func openFeatures() error {
+	cmd := exec.Command(sysbin("OptionalFeatures.exe"))
+	if err := cmd.Start(); err != nil {
+		return err
+	}
+	go cmd.Wait()
+	return nil
+}

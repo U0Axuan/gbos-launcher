@@ -27,7 +27,7 @@ var workbench []byte
 var assets embed.FS
 var page = template.Must(template.ParseFS(assets, "page.html"))
 
-const title = "GBOS Launcher 0.10.0"
+const title = "GBOS Launcher 0.11.0"
 
 var upstreamFiles = []string{"install.ps1", "Start-Googlebook.bat", "launcher/launch_googlebook.py"}
 
@@ -48,6 +48,7 @@ func prepared(dir string) bool {
 }
 
 type server struct {
+	installFault                                        string
 	events                                              []event
 	mount                                               *folderShare
 	folderDraft, folderNote                             string
@@ -69,6 +70,9 @@ type server struct {
 	command                                             func(string, string) (*exec.Cmd, error)
 }
 type view struct {
+	Plan                                    bool
+	Archived                                string
+	Help                                    remedy
 	State                                   string
 	Blocked, Sharing                        bool
 	Events                                  []event
@@ -227,7 +231,13 @@ func (s *server) serve(w http.ResponseWriter, r *http.Request) {
 					s.dir = ""
 					s.status = "没找到完整项目。请选择含 install.ps1 和 launcher 文件夹的 gbos-win-whpx 根目录。"
 				}
-			case "check":
+			case "features":
+				if openFeatures() != nil {
+					s.status = "无法打开 Windows 功能，请从控制面板手动打开。"
+				} else {
+					s.status = "请在 Windows 功能窗口勾选 Windows 虚拟机监控程序平台。确认后按系统提示重启。"
+				}
+			case "recheck", "check":
 				s.hostInfo = hostCheck()
 				s.status = "环境检查已刷新。"
 			case "prepare":
@@ -261,7 +271,11 @@ func (s *server) serve(w http.ResponseWriter, r *http.Request) {
 		switch act {
 		case "recycle", "purge", "undelete", "snapshot", "backup", "verify", "restore", "import-backup", "vault-browse":
 			dest += "?tab=vault"
-		case "virgl", "migrate", "shutdown", "restart", "pause", "resume", "cancel", "install", "launch", "update", "prepare", "start":
+		case "pause", "resume", "cancel":
+			if r.PostForm.Get("inline") != "yes" {
+				dest += "?tab=tasks"
+			}
+		case "virgl", "migrate", "shutdown", "restart", "update", "prepare", "start":
 			dest += "?tab=tasks"
 		case "speed":
 			dest += "?tab=downloads"
@@ -289,6 +303,7 @@ func (s *server) serve(w http.ResponseWriter, r *http.Request) {
 		version = version[:10]
 	}
 	v := view{Pending: s.pending, Report: s.report, Config: s.cfg, Home: s.home, Version: string(version), Installed: prepared(s.home) && filesExist(s.home, "prepared/kernel", "prepared/initrd.gz", "prepared/cmdline.txt", "launcher/launch_googlebook.py"), Path: "/" + s.token, Folder: s.dir, Info: s.hostInfo, Status: s.status, LogDir: s.logDir, Log: tail(s.logfile), Valid: filesExist(s.dir, upstreamFiles...), Ready: prepared(s.dir), Busy: s.busy}
+	v.Plan = r.URL.Query().Get("plan") == "1"
 	s.decorate(&v, r.URL.Query().Get("tab"))
 	s.mu.Unlock()
 	var buf bytes.Buffer

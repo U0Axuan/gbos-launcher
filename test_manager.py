@@ -182,3 +182,54 @@ class ManagerTest(unittest.TestCase):
             m.ensure_qemu(self.root,True,True)
         which.assert_not_called()
         self.assertEqual(download.call_args.args[1][0][0],'7-Zip 官方')
+
+    @patch('urllib.request.urlopen')
+    def test_ignored_range_interruption_keeps_prefix(self,get):
+        part = self.path.with_suffix('.part')
+        part.write_bytes(b'good')
+        body = Response(b'go')
+        body.headers['Content-Length'] = '8'
+        get.return_value = body
+        with self.assertRaises(m.DownloadError) as err:
+            m.download(self.path,[('mirror','https://test')],hashlib.sha256(b'goodfile').hexdigest())
+        self.assertEqual(err.exception.code,'network')
+        self.assertEqual(part.read_bytes(),b'good')
+        self.assertEqual(list(self.root.iterdir()),[part])
+
+    @patch('urllib.request.urlopen')
+    def test_ignored_range_bad_digest_then_resume(self,get):
+        part = self.path.with_suffix('.part')
+        part.write_bytes(b'good')
+        get.side_effect = [Response(b'wrong'), Response(b'goodfile',4,7)]
+        m.download(self.path,[('mirror','https://a'),('official','https://b')],hashlib.sha256(b'goodfile').hexdigest())
+        self.assertEqual(get.call_args.args[0].get_header('Range'),'bytes=4-')
+        self.assertEqual(self.path.read_bytes(),b'goodfile')
+        self.assertFalse(part.exists())
+
+    @patch('urllib.request.urlopen')
+    def test_416_completed_cache(self,get):
+        from urllib.error import HTTPError
+        part = self.path.with_suffix('.part')
+        part.write_bytes(b'complete')
+        get.side_effect=HTTPError('https://test',416,'range',{},None)
+        m.download(self.path,[('mirror','https://test')],hashlib.sha256(b'complete').hexdigest())
+        self.assertEqual(self.path.read_bytes(),b'complete')
+        self.assertEqual(get.call_count,1)
+
+    @patch('urllib.request.urlopen')
+    def test_bad_range_retry_full(self,get):
+        part = self.path.with_suffix('.part')
+        part.write_bytes(b'abc')
+        get.side_effect = [Response(b'abcdef',1,5),Response(b'abcdef')]
+        m.download(self.path,[('mirror','https://test')],hashlib.sha256(b'abcdef').hexdigest())
+        self.assertIsNone(get.call_args.args[0].get_header('Range'))
+        self.assertEqual(self.path.read_bytes(),b'abcdef')
+        self.assertFalse(part.exists())
+
+    @patch('manager.download')
+    @patch('manager.accelerated',side_effect=OSError(28,'full'))
+    def test_full_disk_never_switches_route(self,fast,download):
+        with self.assertRaises(OSError) as err:
+            m.recovery(self.path,dict(China=True,Mirror=''))
+        self.assertEqual(m.failure_code(err.exception),'space')
+        download.assert_not_called()

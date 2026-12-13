@@ -10,7 +10,7 @@ import (
 func TestWorkbench(t *testing.T) {
 	s := server{host: "localhost", token: "test", logDir: filepath.Join(t.TempDir(), "Logs")}
 	s.loadConfig()
-	for tab, content := range map[string]string{"": "一键安装并启动", "tasks": "任务日志", "settings": "虚拟硬件", "tools": "Windows 环境", "folders": "开启共享", "share": "互传", "downloads": "下载线路测速", "maintenance": "上游启动脚本", "vault": "快照回收站", "storage": "当前虚拟机目录"} {
+	for tab, content := range map[string]string{"": "下一步 · 确认方案", "tasks": "任务日志", "settings": "虚拟硬件", "tools": "Windows 环境", "folders": "开启共享", "share": "互传", "downloads": "下载线路测速", "maintenance": "上游启动脚本", "vault": "快照回收站", "storage": "当前虚拟机目录"} {
 		res := send(&s, "GET", s.host, "/test?tab="+tab, "", nil)
 		body := res.Body.String()
 		_, nav, ok := strings.Cut(body, "<nav ")
