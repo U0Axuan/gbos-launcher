@@ -3,6 +3,7 @@ package main
 import (
 	_ "embed"
 	"encoding/json"
+	"fmt"
 	"net/http"
 	"net/url"
 	"os"
@@ -40,6 +41,9 @@ func (s *server) manage(r *http.Request) {
 	cpu, _ := strconv.Atoi(f("cpu"))
 	ram, _ := strconv.Atoi(f("ram"))
 	c := settings{cpu, ram, f("screen"), strings.TrimSpace(f("mirror")), f("china") == "on", f("full") == "on"}
+	if action != "save" {
+		c = s.cfg
+	}
 	if !c.valid() {
 		s.status = "请检查硬件参数和 HTTPS 镜像地址。"
 		return
@@ -63,30 +67,43 @@ func (s *server) manage(r *http.Request) {
 		s.status = err.Error()
 		return
 	}
-	py, err := exec.LookPath("python.exe")
-	if err != nil || strings.Contains(strings.ToLower(py), "\\windowsapps\\") {
-		s.status = "请安装 Python 3.10+ 并加入 PATH。"
+	if action != "update" && strings.Contains(s.hostInfo, "WHPX 未启用") {
+		s.status = "请在 Windows 功能中启用 Windows Hypervisor Platform 并重启。"
 		return
 	}
-	cmd := exec.Command(py, "-I", "-X", "utf8", "-u", "-c", manager, action, string(b))
-	cmd.Dir = s.home
-	hide(cmd)
 	file, err := os.CreateTemp(s.logDir, action+"-*.txt")
 	if err != nil {
 		s.status = err.Error()
 		return
 	}
 	s.logfile = file.Name()
-	cmd.Stdout = file
-	cmd.Stderr = file
+
 	s.busy = true
 	s.status = "任务执行中，请查看下方实时日志。"
 	go func() {
-		err := cmd.Run()
+		py, err := pythonFor(s.home, file)
+		if err == nil {
+			cmd := exec.Command(py, "-I", "-X", "utf8", "-u", "-c", manager, action, string(b), file.Name())
+			cmd.Dir = s.home
+			cmd.Env = append(os.Environ(), "PATH="+filepath.Dir(py)+string(os.PathListSeparator)+os.Getenv("PATH"), "PYTHONIOENCODING=utf-8")
+			hide(cmd)
+			cmd.Stdout = file
+			cmd.Stderr = file
+			err = cmd.Run()
+		}
+		if err != nil {
+			fmt.Fprintln(file, err)
+		}
 		file.Close()
 		s.mu.Lock()
 		defer s.mu.Unlock()
 		s.busy = false
+		os.Remove(file.Name() + ".json")
+		os.Remove(file.Name() + ".control")
+		if e, ok := err.(*exec.ExitError); ok && e.ExitCode() == 20 {
+			s.status = "已取消。再次安装会尝试续传恢复镜像。"
+			return
+		}
 		if err != nil {
 			s.status = "任务失败，请查看日志后重试。"
 			return

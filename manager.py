@@ -22,6 +22,44 @@ CORE = ('install.ps1', 'launcher/launch_googlebook.py', 'scripts/prepare_image.p
 DISKS = ('base.qcow2', 'vm.json', 'kernel', 'initrd.gz', 'cmdline.txt')
 
 
+task_file = None
+
+
+def report(stage, source='', done=0, total=0, speed=0, active=False, paused=False):
+    if not task_file:
+        return
+    state = dict(Stage=stage, Source=source, Done=done, Total=total,
+                 Speed=round(speed, 1), Active=active, Paused=paused)
+    tmp = Path(task_file + '.tmp')
+    try:
+        tmp.write_text(json.dumps(state), encoding='utf-8')
+        tmp.replace(task_file + '.json')
+    except PermissionError:
+        pass
+
+
+def checkpoint(source, done, total, speed=0):
+    if not task_file:
+        return
+    control = Path(task_file + '.control')
+    paused = False
+    while True:
+        try:
+            action = control.read_text().strip()
+        except OSError:
+            action = ''
+        if action == 'cancel':
+            print('用户取消下载')
+            raise SystemExit(20)
+        if action != 'pause':
+            break
+        if not paused:
+            report('下载已暂停', source, done, total, 0, True, True)
+            paused = True
+        time.sleep(.25)
+    report('正在下载', source, done, total, speed, True)
+
+
 def digest(path):
     h = hashlib.sha256()
     with path.open('rb') as f:
@@ -38,6 +76,7 @@ def download(target, sources, expected):
     for label, url in sources:
         for attempt in range(2):
             offset = part.stat().st_size if part.exists() else 0
+            checkpoint(label, offset, 0)
             print(label, '起点 MiB', offset >> 20)
             try:
                 req = urllib.request.Request(url, headers={'Range': f'bytes={offset}-'} if offset else {})
@@ -48,19 +87,22 @@ def download(target, sources, expected):
                         offset = 0
                     elif resp.status != 206 or not resp.headers.get('Content-Range','').startswith(f'bytes {offset}-'):
                         raise ValueError('续传位置不匹配')
-                    total = offset + int(resp.headers.get('Content-Length', '0'))
+                    total = offset + int(resp.headers['Content-Length']) if resp.headers.get('Content-Length') else 0
                     started = time.monotonic()
                     last = 0
                     with part.open('ab' if offset else 'wb') as out:
                         while data := resp.read(1048576):
                             out.write(data)
                             now = time.monotonic()
-                            if now-last >= 2:
+                            if now-last >= 1:
                                 size = out.tell()
+                                checkpoint(label, size, total, (size-offset)/1048576/max(.01,now-started))
                                 print(f'{size >> 20} / {total >> 20 or "?"} MiB · {(size-offset)/1048576/max(.01,now-started):.1f} MiB/s')
                                 last = now
                         if resp.headers.get('Content-Length') and out.tell() != total:
                             raise OSError('下载中断')
+                checkpoint(label, part.stat().st_size, total)
+                report('正在校验下载文件')
                 if expected:
                     print('校验 SHA-256…')
                     if digest(part) != expected:
@@ -151,13 +193,16 @@ def accelerated(target):
                 raise OSError('分段不完整')
             return data, int(cr[len(prefix):])
 
-    print('Google 官方 · 4 路分段加速')
+    source = 'Google 官方 · 4 路下载'
+    checkpoint(source, start, 0)
+    print(source)
     _, size = fetch(0, 0)
     if size > 16 * 1024**3 or start > size:
         raise ValueError('长度异常')
     begin = last = time.monotonic()
     with ThreadPoolExecutor(4) as pool, part.open('ab') as out:
         for pos in range(start, size, step*4):
+            checkpoint(source, out.tell(), size, (out.tell()-start)/1048576/max(.01,time.monotonic()-begin))
             jobs = [pool.submit(fetch, i, min(i+step,size)-1)
                     for i in range(pos, min(pos+4*step,size), step)]
             for job in jobs:
@@ -166,9 +211,11 @@ def accelerated(target):
                     raise ValueError('镜像已变化')
                 out.write(data)
                 now = time.monotonic()
-                if now-last >= 2:
+                if now-last >= 1:
                     print(f'{out.tell()/size:.1%} · {out.tell() >> 20} / {size >> 20} MiB · {(out.tell()-start)/1048576/(now-begin):.1f} MiB/s')
                     last = now
+    checkpoint(source, size, size)
+    report('正在校验恢复镜像')
     print('校验 SHA-256…')
     if digest(part) != DIGEST:
         part.unlink()
@@ -189,6 +236,7 @@ def recovery(path, cfg):
 
 
 def run(root, action, cfg):
+    report('正在检查运行组件')
     install_code(root, action == 'update', cfg['China'])
     if action == 'update':
         return
@@ -198,14 +246,17 @@ def run(root, action, cfg):
         cache = root / 'downloads'
         cache.mkdir(exist_ok=True)
         print('下载 Googlebook 恢复镜像 · 16452207')
+        report('正在检查恢复镜像')
         recovery(cache / 'ruby-recovery.zip', cfg)
         print('安装 QEMU 并准备虚拟磁盘…')
+        report('正在安装 QEMU 并准备虚拟磁盘')
         shell = Path(os.environ['SystemRoot']) / 'System32/WindowsPowerShell/v1.0/powershell.exe'
         subprocess.run([shell,'-NoProfile','-NonInteractive','-File',root/'install.ps1'], cwd=root, check=True)
         if not ready():
             raise RuntimeError('磁盘准备不完整，请检查安装日志')
     if action == 'launch':
         print('启动 Googlebook，关闭虚拟机后可更新组件。')
+        report('已调用启动程序，请查看 QEMU 窗口')
         args = [sys.executable,'-u','launcher/launch_googlebook.py','--cpus',str(cfg['CPU']),
                 '--memory-mb',str(cfg['RAM']*1024),'--resolution',cfg['Screen']]
         if cfg['Full']:
@@ -217,6 +268,7 @@ if __name__ == '__main__':
     import msvcrt
     if sys.version_info < (3,10):
         raise RuntimeError('需要 Python 3.10+')
+    task_file = sys.argv[3]
     root = Path.cwd()
     with (root / '.busy').open('a+b') as lock:
         lock.seek(0)

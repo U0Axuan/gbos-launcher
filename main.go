@@ -24,7 +24,7 @@ import (
 var assets embed.FS
 var page = template.Must(template.ParseFS(assets, "page.html"))
 
-const title = "GBOS Launcher 0.2.0"
+const title = "GBOS Launcher 0.3.0"
 
 var upstreamFiles = []string{"install.ps1", "Start-Googlebook.bat", "launcher/launch_googlebook.py"}
 
@@ -54,6 +54,8 @@ type server struct {
 	command                                             func(string, string) (*exec.Cmd, error)
 }
 type view struct {
+	Tab, Cache                              string
+	Task                                    transfer
 	Config                                  settings
 	Home, Version                           string
 	Installed                               bool
@@ -80,7 +82,7 @@ func (s *server) serve(w http.ResponseWriter, r *http.Request) {
 		return
 	}
 	w.Header().Set("Cache-Control", "no-store")
-	w.Header().Set("Referrer-Policy", "no-referrer")
+	w.Header().Set("Referrer-Policy", "same-origin")
 	w.Header().Set("X-Content-Type-Options", "nosniff")
 	w.Header().Set("Content-Security-Policy", "default-src 'none'; style-src 'unsafe-inline'; form-action 'self'; frame-ancestors 'none'; base-uri 'none'")
 	if r.Method == http.MethodPost {
@@ -94,6 +96,10 @@ func (s *server) serve(w http.ResponseWriter, r *http.Request) {
 			return
 		}
 		s.mu.Lock()
+		act := r.PostForm.Get("act")
+		if s.busy && (act == "pause" || act == "resume" || act == "cancel") {
+			s.control(act)
+		}
 		if !s.busy {
 			switch r.PostForm.Get("act") {
 			case "save", "update", "install", "launch":
@@ -137,7 +143,14 @@ func (s *server) serve(w http.ResponseWriter, r *http.Request) {
 			}
 		}
 		s.mu.Unlock()
-		http.Redirect(w, r, "/"+s.token, http.StatusSeeOther)
+		dest := "/" + s.token
+		switch act {
+		case "pause", "resume", "cancel", "install", "launch", "update", "prepare", "start":
+			dest += "?tab=tasks"
+		case "choose", "check":
+			dest += "?tab=tools"
+		}
+		http.Redirect(w, r, dest, http.StatusSeeOther)
 		return
 	}
 	if r.Method != http.MethodGet {
@@ -150,6 +163,7 @@ func (s *server) serve(w http.ResponseWriter, r *http.Request) {
 		version = version[:10]
 	}
 	v := view{Config: s.cfg, Home: s.home, Version: string(version), Installed: prepared(s.home) && filesExist(s.home, "prepared/kernel", "prepared/initrd.gz", "prepared/cmdline.txt", "launcher/launch_googlebook.py"), Path: "/" + s.token, Folder: s.dir, Info: s.hostInfo, Status: s.status, LogDir: s.logDir, Log: tail(s.logfile), Valid: filesExist(s.dir, upstreamFiles...), Ready: prepared(s.dir), Busy: s.busy}
+	s.decorate(&v, r.URL.Query().Get("tab"))
 	s.mu.Unlock()
 	var buf bytes.Buffer
 	if err := page.Execute(&buf, v); err != nil {

@@ -73,3 +73,43 @@ class ManagerTest(unittest.TestCase):
         self.assertEqual((self.root/'install.ps1').read_text(),'old')
         self.assertEqual(disk.read_text(),'data')
         self.assertFalse((self.root/'launcher').exists())
+
+    @patch('urllib.request.urlopen')
+    def test_pause_cancel_and_resume_cache(self, get):
+        import threading
+        import time
+        import json
+        log = str(self.root / 'job')
+        control = Path(log+'.control')
+        progress = Path(log+'.json')
+        data = b'a' * (3 * 1048576)
+        checksum = hashlib.sha256(data).hexdigest()
+        def response(req, **kw):
+            if 'Range' in req.headers:
+                self.assertEqual(req.headers['Range'],'bytes=1048576-')
+                return Response(data,1048576,len(data)-1)
+            control.write_text('pause')
+            return Response(data)
+        get.side_effect = response
+        sources = [('test','https://example.org/file')]
+        result = []
+        def worker():
+            try:
+                m.download(self.path,sources,checksum)
+            except SystemExit as err:
+                result.append(err.code)
+        with patch.object(m,'task_file',log):
+            job = threading.Thread(target=worker,daemon=True)
+            job.start()
+            for _ in range(100):
+                if progress.exists() and json.loads(progress.read_text())['Paused']:
+                    break
+                time.sleep(.02)
+            self.assertTrue(json.loads(progress.read_text())['Paused'])
+            control.write_text('cancel')
+            job.join(3)
+            self.assertEqual(result,[20])
+            self.assertEqual(self.path.with_suffix('.part').stat().st_size,1048576)
+            control.unlink()
+            m.download(self.path,sources,checksum)
+            self.assertEqual(self.path.read_bytes(),data)
