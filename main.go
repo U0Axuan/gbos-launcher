@@ -24,7 +24,7 @@ import (
 var assets embed.FS
 var page = template.Must(template.ParseFS(assets, "page.html"))
 
-const title = "GBOS Launcher 0.1.0"
+const title = "GBOS Launcher 0.2.0"
 
 var upstreamFiles = []string{"install.ps1", "Start-Googlebook.bat", "launcher/launch_googlebook.py"}
 
@@ -45,6 +45,8 @@ func prepared(dir string) bool {
 }
 
 type server struct {
+	home                                                string
+	cfg                                                 settings
 	mu                                                  sync.Mutex
 	token, host, dir, logDir, hostInfo, status, logfile string
 	busy                                                bool
@@ -52,6 +54,9 @@ type server struct {
 	command                                             func(string, string) (*exec.Cmd, error)
 }
 type view struct {
+	Config                                  settings
+	Home, Version                           string
+	Installed                               bool
 	Path, Folder, Info, Status, Log, LogDir string
 	Valid, Ready, Busy                      bool
 }
@@ -91,6 +96,8 @@ func (s *server) serve(w http.ResponseWriter, r *http.Request) {
 		s.mu.Lock()
 		if !s.busy {
 			switch r.PostForm.Get("act") {
+			case "save", "update", "install", "launch":
+				s.manage(r)
 			case "choose":
 				p := strings.Trim(strings.TrimSpace(r.PostForm.Get("folder")), "\"")
 				if filesExist(p, upstreamFiles...) {
@@ -138,7 +145,11 @@ func (s *server) serve(w http.ResponseWriter, r *http.Request) {
 		return
 	}
 	s.mu.Lock()
-	v := view{Path: "/" + s.token, Folder: s.dir, Info: s.hostInfo, Status: s.status, LogDir: s.logDir, Log: tail(s.logfile), Valid: filesExist(s.dir, upstreamFiles...), Ready: prepared(s.dir), Busy: s.busy}
+	version, _ := os.ReadFile(filepath.Join(s.home, ".version"))
+	if len(version) > 10 {
+		version = version[:10]
+	}
+	v := view{Config: s.cfg, Home: s.home, Version: string(version), Installed: prepared(s.home) && filesExist(s.home, "prepared/kernel", "prepared/initrd.gz", "prepared/cmdline.txt", "launcher/launch_googlebook.py"), Path: "/" + s.token, Folder: s.dir, Info: s.hostInfo, Status: s.status, LogDir: s.logDir, Log: tail(s.logfile), Valid: filesExist(s.dir, upstreamFiles...), Ready: prepared(s.dir), Busy: s.busy}
 	s.mu.Unlock()
 	var buf bytes.Buffer
 	if err := page.Execute(&buf, v); err != nil {
@@ -238,7 +249,13 @@ func runMain() error {
 	}
 	done := make(chan struct{})
 	var closeOnce sync.Once
-	sv := &server{token: token, host: ln.Addr().String(), logDir: logDir, hostInfo: hostCheck(), status: "先打开上游项目，将源码 ZIP 解压到本地，再粘贴项目目录。", command: platformCommand, exit: func() { closeOnce.Do(func() { close(done) }) }}
+	sv := &server{token: token, host: ln.Addr().String(), logDir: logDir, hostInfo: hostCheck(), status: "选择一键安装并启动，已有磁盘会自动复用。", command: platformCommand, exit: func() { closeOnce.Do(func() { close(done) }) }}
+	sv.loadConfig()
+	local := os.Getenv("LOCALAPPDATA")
+	if local == "" {
+		local = root
+	}
+	sv.home = filepath.Join(local, "GBOS Launcher", "VM")
 	if path, err := os.Executable(); err == nil {
 		p := filepath.Join(filepath.Dir(path), "gbos-win-whpx")
 		if filesExist(p, upstreamFiles...) {

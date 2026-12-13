@@ -15,10 +15,33 @@ button.primary{background:#8bc7ff;color:#072343;border-color:#8bc7ff;font-weight
 button:disabled{opacity:.46;cursor:not-allowed}button:focus-visible,a:focus-visible,input:focus-visible{outline:2px solid #9ad2ff;outline-offset:2px}
 small{color:#9aadc7;overflow-wrap:anywhere}.status{color:#bbdcf8;font-weight:650}pre{background:#0f1724;border-radius:8px;padding:12px;max-height:335px;overflow:auto;white-space:pre-wrap;overflow-wrap:anywhere;font-size:12px}
 footer{margin:16px 0;color:#94a8bf}label{display:block;margin:9px 0 12px}
+select,input[type=number],input[type=url]{background:#101a29;color:inherit;padding:9px;border:1px solid #405473;border-radius:8px;font:inherit}input[type=url]{width:100%}summary{cursor:pointer;color:#a6cffc}fieldset{border:0;margin:0;padding:0}small{overflow-wrap:anywhere;color:#94a8bf}.row label{flex:auto}h1{letter-spacing:-1px}
 </style></head>
 <body><main>
-<header><div class="tag">WINDOWS / GOOGLEBOOK OS</div><h1>GBOS Launcher</h1><p>社区虚拟机启动器 · v0.1.0 · 不修改分区</p></header>
-<section><h2>1. 检查环境</h2><p>{{.Info}}</p><p>如果 WHPX 未启用，到「启用或关闭 Windows 功能」勾选 Windows Hypervisor Platform，然后重启。首次准备镜像建议预留 40 GB。</p>
+<header><div class="tag">WINDOWS / GOOGLEBOOK OS</div><h1>GBOS Launcher</h1><p>社区虚拟机启动器 · v0.2.0 · 不修改分区</p></header>
+<section><div class="tag">我的虚拟机　 /　 {{if .Installed}}磁盘已就绪{{else if .Version}}待准备磁盘{{else}}尚未安装{{end}}</div>
+<h2>Googlebook OS　<small>Ruby · WHPX · {{if .Version}}{{.Version}}{{else}}16452207{{end}}</small></h2>
+<small>{{.Home}}</small><p>{{.Info}}</p>
+<form method="post" action="{{.Path}}"><fieldset {{if .Busy}}disabled{{end}}>
+<div class="row">
+<label>处理器 <input type="number" min="1" max="32" name="cpu" value="{{.Config.CPU}}" required> 核</label>
+<label>内存 <input type="number" min="2" max="64" name="ram" value="{{.Config.RAM}}" required> GB</label>
+<label>分辨率 <select name="screen"><option>1280x800</option><option {{if eq .Config.Screen "1600x900"}}selected{{end}}>1600x900</option><option {{if eq .Config.Screen "1920x1080"}}selected{{end}}>1920x1080</option></select></label>
+<label><input type="checkbox" name="full" {{if .Config.Full}}checked{{end}}> 全屏</label></div>
+<label><input type="checkbox" name="china" {{if .Config.China}}checked{{end}}> 中国区加速 · GitHub 首装优先 gh-proxy.org，失败自动直连</label>
+<details {{if .Config.Mirror}}open{{end}}><summary>恢复镜像下载源 · 默认 Google 官方，开启加速时尝试 4 路下载</summary>
+<p>可填写同版本 recovery.zip 的 HTTPS 直链。启用加速后优先使用，校验失败回退官方。地址保存在本地，请勿填写密钥。</p>
+<input type="url" name="mirror" value="{{.Config.Mirror}}" placeholder="https://…/recovery.zip"></details>
+{{if .Version}}<input type="hidden" name="trust" value="yes">{{else}}<label><input type="checkbox" name="trust" value="yes" required> 我信任 ArtemPozharov/gbos-win-whpx，允许下载并运行脚本、安装 QEMU。请预留 40 GB。</label>{{end}}
+<div class="row"><button class="primary" name="act" value="launch">{{if .Installed}}启动虚拟机{{else}}一键安装并启动{{end}}</button>
+{{if not .Installed}}<button name="act" value="install">仅安装</button>{{end}}
+<button name="act" value="save" formnovalidate>保存配置</button>
+{{if .Version}}<button name="act" value="update">更新运行组件</button>{{end}}</div>
+</fieldset></form></section><section><h2>任务日志</h2><p class="status" role="status">{{.Status}}</p>
+{{if .Log}}<pre>{{.Log}}</pre>{{end}}
+<small>完整日志目录：{{.LogDir}}</small>
+</section>
+<details><summary>环境检查与手动模式 · 使用已有项目</summary><section><h2>1. 检查环境</h2><p>{{.Info}}</p><p>如果 WHPX 未启用，到「启用或关闭 Windows 功能」勾选 Windows Hypervisor Platform，然后重启。首次准备镜像建议预留 40 GB。</p>
 <form method="post" action="{{.Path}}" class="row"><button name="act" value="check" {{if .Busy}}disabled{{end}}>刷新检查</button><a href="https://github.com/ArtemPozharov/gbos-win-whpx" target="_blank" rel="noreferrer noopener">打开上游项目</a></form>
 </section>
 <section><h2>2. 选择项目目录</h2><p>下载上游源码 ZIP 并解压。复制含 install.ps1 的文件夹完整路径。</p>
@@ -26,9 +49,5 @@ footer{margin:16px 0;color:#94a8bf}label{display:block;margin:9px 0 12px}
 <section><h2>3. 准备并启动</h2>
 <form method="post" action="{{.Path}}"><label><input type="checkbox" name="review" value="yes" required {{if .Busy}}disabled{{end}}> 我已检查并信任这个目录的上游脚本。准备镜像会下载恢复镜像，并可能安装 QEMU。</label>
 <div class="row"><button class="primary" name="act" value="prepare" {{if or .Busy (not .Valid)}}disabled{{end}}>准备镜像</button><button class="primary" name="act" value="start" {{if or .Busy (not .Valid) (not .Ready)}}disabled{{end}}>启动 Googlebook</button></div></form>
-<p class="status" role="status">{{.Status}}</p>
-{{if .Log}}<pre>{{.Log}}</pre>{{end}}
-<small>完整日志目录：{{.LogDir}}</small>
-</section>
-<footer><form method="post" action="{{.Path}}"><button name="act" value="exit" {{if .Busy}}disabled{{end}}>退出启动器</button>　测试时不要登录主账号或放入私人资料。</form></footer>
+</section></details><footer><form method="post" action="{{.Path}}"><button name="act" value="exit" {{if .Busy}}disabled{{end}}>退出启动器</button>　测试时不要登录主账号或放入私人资料。</form></footer>
 </main></body></html>

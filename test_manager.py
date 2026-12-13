@@ -1,0 +1,75 @@
+import io
+import tempfile
+import hashlib
+import unittest
+from unittest.mock import patch
+from pathlib import Path
+import manager as m
+
+
+class Response(io.BytesIO):
+    def __init__(self, data, offset=0, end=None):
+        self.status = 206 if end is not None else 200
+        self.headers = {'Content-Range': f'bytes {offset}-{end}/{len(data)}'}
+        super().__init__(data[offset:end+1] if end is not None else data)
+
+    def geturl(self):
+        return 'https://example.org/file'
+
+
+class ManagerTest(unittest.TestCase):
+    def setUp(self):
+        tmp = tempfile.TemporaryDirectory()
+        self.addCleanup(tmp.cleanup)
+        self.root = Path(tmp.name)
+        self.path = self.root / 'recovery.zip'
+
+    @patch('urllib.request.urlopen')
+    def test_fallback(self, get):
+        get.side_effect = [Response(b'bad'), Response(b'good')]
+        m.download(self.path, [('mirror','https://a'), ('official','https://b')],
+                   hashlib.sha256(b'good').hexdigest())
+        self.assertEqual(self.path.read_bytes(), b'good')
+
+    @patch('urllib.request.urlopen')
+    def test_ranges(self, get):
+        data = bytes(range(251))*73000
+        def reply(req, **kw):
+            a,b = map(int,req.headers['Range'][6:].split('-'))
+            return Response(data,a,b)
+        get.side_effect = reply
+        self.path.with_suffix('.part').write_bytes(data[:333])
+        with patch.object(m,'DIGEST',hashlib.sha256(data).hexdigest()):
+            m.accelerated(self.path)
+        self.assertEqual(self.path.read_bytes(),data)
+
+    @patch('subprocess.run')
+    @patch('manager.install_code')
+    def test_launch(self, install, run):
+        disk = self.root / 'prepared'
+        disk.mkdir()
+        for name in m.DISKS:
+            (disk / name).touch()
+        m.run(self.root,'launch',dict(CPU=4,RAM=6,Screen='1280x800',China=True,Full=True))
+        self.assertEqual(run.call_args.args[0][-7:],['--cpus','4','--memory-mb','6144','--resolution','1280x800','--fullscreen'])
+
+    @patch('urllib.request.urlopen')
+    @patch('manager.download')
+    def test_rollback(self, download, get):
+        import zipfile
+        get.return_value = io.BytesIO(b'{"sha":"aaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaa"}')
+        def archive(path,*args):
+            with zipfile.ZipFile(path,'w') as z:
+                for name in m.CORE:
+                    z.writestr('gbos-win-whpx-'+'a'*40+'/'+name,'new')
+        download.side_effect = archive
+        (self.root/'install.ps1').write_text('old')
+        (self.root/'prepared').mkdir()
+        disk = self.root/'prepared/userdata.qcow2'
+        disk.write_text('data')
+        with patch.object(Path,'replace',side_effect=OSError):
+            with self.assertRaises(OSError):
+                m.install_code(self.root,True,True)
+        self.assertEqual((self.root/'install.ps1').read_text(),'old')
+        self.assertEqual(disk.read_text(),'data')
+        self.assertFalse((self.root/'launcher').exists())

@@ -1,28 +1,28 @@
-# GBOS Launcher
+# GBOS Launcher 0.2.0 · Windows x64 测试版
 
-给 Windows 台式机用的 Googlebook OS 社区虚拟机启动面板。参考 Reims-Go 的使用流程，但没有复用其代码。界面在本机默认浏览器打开，仅监听本机，不依赖在线服务。这个工具不是 Google 官方产品，也不是新的模拟器。
+通过本机浏览器管理 Googlebook OS 社区虚拟机。基于 [gbos-win-whpx](https://github.com/ArtemPozharov/gbos-win-whpx)，与 Google、Lenovo 无隶属关系。
 
-## 使用
+## 首次体验
 
-1. 运行 GBOS-Launcher.exe。建议 Windows 10 21H2 或 Windows 11 x64、16 GB 内存和 40 GB 可用磁盘。安装 Python 3.10+ 并加入 PATH。
-2. 在 Windows 功能中开启 Windows Hypervisor Platform（WHPX），按提示重启。启动器只检查，不替你开关系统功能。
-3. 打开 [gbos-win-whpx](https://github.com/ArtemPozharov/gbos-win-whpx)，从 Code 下载源码 ZIP，解压后把含 install.ps1 的完整文件夹路径粘贴到面板；也可把项目放在 EXE 同目录的 gbos-win-whpx 子文件夹。
-4. 检查你所选目录的上游脚本，再勾选确认，点「准备镜像」。上游可能通过 winget 安装 QEMU，并从官方服务器获取恢复镜像。若脚本被 Windows 策略拦截，不关闭防护，先查看日志。
-5. 镜像准备好后再次勾选确认，点「启动 Googlebook」。默认普通渲染，初版不配置 WSL 或 VirGL。关闭虚拟机请通过虚拟机窗口，之后在面板点「退出启动器」。
+1. 建议 Windows 11 x64、16 GB 内存，系统盘至少预留 40 GB。Windows 10 22H2 仍待实机验证。先启用 Windows Hypervisor Platform 并重启，安装 Python 3.10+ 加入 PATH。准备好 winget 或预装 QEMU。
+2. 解压后运行 GBOS-Launcher.exe。确认主页环境信息，按需修改默认 4 核、6 GB、1280×800，建议给宿主机保留至少一半资源。
+3. 阅读上游脚本，确认信任后点「一键安装并启动」。首次下载约 7.8 GB，脚本可能通过 winget 安装 QEMU，修改客体镜像并创建快捷方式。不要关闭进程。执行策略拦截时请先查看日志。
+4. 后续点「启动虚拟机」。退出请在客体内关机，再退出启动器。关闭浏览器标签不会结束进程。旧版用户展开「环境检查与手动模式」选择原目录，托管配置和更新只用于新建的托管 VM。
 
-## 范围与风险
+## 下载和更新
 
-- 不分发恢复镜像、不修改分区、不安装双系统、不提升进程权限、不修改执行策略。
-- 上游会修改客体镜像以适配虚拟硬件，并可能配置本地 ADB 端口。这不是原厂环境。测试时不要登录主账号或放私人文件。
-- 这个项目只运行你选择并确认的本地上游脚本，不自动下载或执行第三方脚本。默认没有独立的镜像下载器、暂停、快照、设备模拟或签名。
-- 首版尚未在实体 Windows 电脑上验证完整镜像下载或 Googlebook 启动；GitHub Actions 的构建和冒烟测试不等于实体机验证。
-- 下载进度和失败信息取决于上游日志；关闭浏览器标签不会退出启动器，请在面板点退出。
+- 中国区加速默认开启。首装经第三方 gh-proxy.org 获取固定版本源码，失败回退 GitHub。两条线路都核对固定 SHA-256。关闭加速可全程直连。
+- Ruby 16452207 恢复包默认尝试 Google 官方四路分段下载，不支持时回退单路。可选填同版本 HTTPS 镜像直链，失败回退 Google。重试会尝试从 .part 续传。始终校验恢复包 SHA-256。没有内置第三方 Google 恢复包托管站。
+- 关机后「更新运行组件」从 GitHub 官方 API 获取上游 HEAD 并下载对应代码，后续启动会运行新版本。仅在信任上游时操作。更新保留 prepared 和 downloads，替换失败尝试回滚，旧代码位于 VM 同级 backup-*。不更新客体系统、QEMU 或启动器本身。
+- 数据位于 %LOCALAPPDATA%/GBOS Launcher/VM，设置和日志位于 %APPDATA%/GBOS Launcher。镜像地址明文保存。重要磁盘请自行备份。
+- 未签名。上游可能开放本机 ADB 端口。不要使用主账号或放入敏感资料。未完成 Windows 实机启动及中国大陆网络测速。
 
-## 构建
+## 开发
 
-需要 Go 1.23 或更新版本，无第三方运行库。用 Go 在 Windows 运行以下命令，或从 GitHub Actions 成功的构建中取 GBOS-Launcher-windows-x64 构建产物：
+Go 1.23+ 和 Python 3.10+。管理脚本嵌入 EXE。Windows 下运行
 
 ```powershell
 go test ./...
+python -B -m unittest
 go build -trimpath -ldflags '-s -w -H=windowsgui' -o GBOS-Launcher.exe .
 ```

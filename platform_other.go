@@ -14,3 +14,4 @@ func openUI(url string) error { log.Print(url); return nil }
 func platformCommand(action, dir string) (*exec.Cmd, error) {
 	return nil, fmt.Errorf("仅在 Windows 上运行上游脚本")
 }
+func hide(*exec.Cmd) {}

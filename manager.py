@@ -1,0 +1,224 @@
+"""Run in isolated Python, embedded in the launcher."""
+import hashlib
+import http.client
+import json
+import os
+from pathlib import Path
+import re
+import shutil
+import subprocess
+import sys
+import tempfile
+import time
+import urllib.request
+import zipfile
+
+REPO = 'ArtemPozharov/gbos-win-whpx'
+PIN = '28a4878357c62684fe716f3c8a00c7fdc4025ac9'
+ARCHIVE = '50842f716b9ba1db33f839703d3b4c05f9f4bcf951254f6975c5beff215540ba'
+RECOVERY = 'https://dl.google.com/device/recovery/ruby-user/16452207/recovery.zip'
+DIGEST = '3c4dc7f636f29a1207e71d001fd2864aa20ce8354faecd2ef1ae47582b977f6c'
+CORE = ('install.ps1', 'launcher/launch_googlebook.py', 'scripts/prepare_image.py')
+DISKS = ('base.qcow2', 'vm.json', 'kernel', 'initrd.gz', 'cmdline.txt')
+
+
+def digest(path):
+    h = hashlib.sha256()
+    with path.open('rb') as f:
+        for chunk in iter(lambda: f.read(4194304), b''):
+            h.update(chunk)
+    return h.hexdigest()
+
+
+def download(target, sources, expected):
+    if target.exists() and (not expected or digest(target) == expected):
+        print('复用缓存', target.name)
+        return
+    part = target.with_suffix('.part')
+    for label, url in sources:
+        for attempt in range(2):
+            offset = part.stat().st_size if part.exists() else 0
+            print(label, '起点 MiB', offset >> 20)
+            try:
+                req = urllib.request.Request(url, headers={'Range': f'bytes={offset}-'} if offset else {})
+                with urllib.request.urlopen(req, timeout=25) as resp:
+                    if not resp.geturl().startswith('https://'):
+                        raise ValueError('禁止非 HTTPS 下载')
+                    if resp.status == 200:
+                        offset = 0
+                    elif resp.status != 206 or not resp.headers.get('Content-Range','').startswith(f'bytes {offset}-'):
+                        raise ValueError('续传位置不匹配')
+                    total = offset + int(resp.headers.get('Content-Length', '0'))
+                    started = time.monotonic()
+                    last = 0
+                    with part.open('ab' if offset else 'wb') as out:
+                        while data := resp.read(1048576):
+                            out.write(data)
+                            now = time.monotonic()
+                            if now-last >= 2:
+                                size = out.tell()
+                                print(f'{size >> 20} / {total >> 20 or "?"} MiB · {(size-offset)/1048576/max(.01,now-started):.1f} MiB/s')
+                                last = now
+                        if resp.headers.get('Content-Length') and out.tell() != total:
+                            raise OSError('下载中断')
+                if expected:
+                    print('校验 SHA-256…')
+                    if digest(part) != expected:
+                        part.unlink()
+                        raise ValueError('校验失败')
+                part.replace(target)
+                return
+            except (OSError, ValueError, EOFError, http.client.HTTPException) as err:
+                print(label, err)
+                if getattr(err, 'code', None) == 416:
+                    part.unlink(missing_ok=True)
+                elif not offset or attempt:
+                    break
+    raise RuntimeError('下载失败，请检查线路后重试。有效的部分下载已保留。')
+
+
+def install_code(root, update, china):
+    marker = root / '.version'
+    current = marker.read_text().strip() if marker.exists() else ''
+    intact = all((root / name).is_file() for name in CORE)
+    if current and intact and not update:
+        return
+    version = current or PIN
+    if update:
+        print('检查 GitHub 上游版本…')
+        with urllib.request.urlopen(f'https://api.github.com/repos/{REPO}/commits/HEAD', timeout=20) as r:
+            version = json.load(r)['sha']
+        if version == current and intact:
+            print('运行组件已是最新', version[:10])
+            return
+    if not re.fullmatch('[0-9a-f]{40}', version):
+        raise ValueError('版本错误')
+    print('安装运行组件', version[:10])
+    with tempfile.TemporaryDirectory(dir=root.parent) as tmp:
+        stage = Path(tmp)
+        archive = stage / 'runtime.zip'
+        sources = [('GitHub', f'https://codeload.github.com/{REPO}/zip/{version}')]
+        if china and version == PIN:
+            sources.insert(0, ('中国区 GitHub 加速', f'https://gh-proxy.org/https://github.com/{REPO}/archive/{version}.zip'))
+        download(archive, sources, ARCHIVE if version == PIN else None)
+        with zipfile.ZipFile(archive) as z:
+            z.extractall(stage)
+        src = stage / ('gbos-win-whpx-' + version)
+        if not all((src / name).is_file() for name in CORE):
+            raise ValueError('不兼容的上游目录结构')
+        backup = root.parent / ('backup-' + str(time.time_ns()))
+        backup.mkdir()
+        moved, added = [], []
+        try:
+            for name in ('assets','launcher','patches','scripts','install.ps1','Start-Googlebook.bat','Start-Googlebook.ps1','LICENSE'):
+                dst = root / name
+                if dst.exists():
+                    dst.rename(backup / name)
+                    moved.append(name)
+                if (src / name).exists():
+                    (src / name).rename(dst)
+                    added.append(name)
+            (stage / 'version').write_text(version)
+            (stage / 'version').replace(marker)
+        except Exception:
+            for name in reversed(added):
+                (root / name).rename(src / name)
+            for name in moved:
+                (backup / name).rename(root / name)
+            raise
+        if not moved:
+            backup.rmdir()
+
+
+def accelerated(target):
+    """Four bounded requests at a time, committing only contiguous chunks."""
+    from concurrent.futures import ThreadPoolExecutor
+    part = target.with_suffix('.part')
+    step = 4 * 1024 * 1024
+    if target.exists() and digest(target) == DIGEST:
+        return
+    start = part.stat().st_size if part.exists() else 0
+
+    def fetch(a, b):
+        req = urllib.request.Request(RECOVERY, headers={'Range': f'bytes={a}-{b}'})
+        with urllib.request.urlopen(req, timeout=20) as r:
+            prefix = f'bytes {a}-{b}/'
+            cr = r.headers.get('Content-Range', '')
+            if r.status != 206 or not cr.startswith(prefix) or not r.geturl().startswith('https://'):
+                raise ValueError('服务器不支持分段')
+            data = r.read(b-a+2)
+            if len(data) != b-a+1:
+                raise OSError('分段不完整')
+            return data, int(cr[len(prefix):])
+
+    print('Google 官方 · 4 路分段加速')
+    _, size = fetch(0, 0)
+    if size > 16 * 1024**3 or start > size:
+        raise ValueError('长度异常')
+    begin = last = time.monotonic()
+    with ThreadPoolExecutor(4) as pool, part.open('ab') as out:
+        for pos in range(start, size, step*4):
+            jobs = [pool.submit(fetch, i, min(i+step,size)-1)
+                    for i in range(pos, min(pos+4*step,size), step)]
+            for job in jobs:
+                data, total = job.result()
+                if total != size:
+                    raise ValueError('镜像已变化')
+                out.write(data)
+                now = time.monotonic()
+                if now-last >= 2:
+                    print(f'{out.tell()/size:.1%} · {out.tell() >> 20} / {size >> 20} MiB · {(out.tell()-start)/1048576/(now-begin):.1f} MiB/s')
+                    last = now
+    print('校验 SHA-256…')
+    if digest(part) != DIGEST:
+        part.unlink()
+        raise ValueError('校验失败')
+    part.replace(target)
+
+
+def recovery(path, cfg):
+    if cfg['China'] and not cfg['Mirror']:
+        try:
+            return accelerated(path)
+        except Exception as err:
+            print('切换普通下载', err)
+    sources = [('Google', RECOVERY)]
+    if cfg['China'] and cfg['Mirror']:
+        sources.insert(0, ('自定义恢复镜像', cfg['Mirror']))
+    download(path, sources, DIGEST)
+
+
+def run(root, action, cfg):
+    install_code(root, action == 'update', cfg['China'])
+    if action == 'update':
+        return
+    def ready():
+        return all((root / 'prepared' / name).is_file() for name in DISKS)
+    if not ready():
+        cache = root / 'downloads'
+        cache.mkdir(exist_ok=True)
+        print('下载 Googlebook 恢复镜像 · 16452207')
+        recovery(cache / 'ruby-recovery.zip', cfg)
+        print('安装 QEMU 并准备虚拟磁盘…')
+        shell = Path(os.environ['SystemRoot']) / 'System32/WindowsPowerShell/v1.0/powershell.exe'
+        subprocess.run([shell,'-NoProfile','-NonInteractive','-File',root/'install.ps1'], cwd=root, check=True)
+        if not ready():
+            raise RuntimeError('磁盘准备不完整，请检查安装日志')
+    if action == 'launch':
+        print('启动 Googlebook，关闭虚拟机后可更新组件。')
+        args = [sys.executable,'-u','launcher/launch_googlebook.py','--cpus',str(cfg['CPU']),
+                '--memory-mb',str(cfg['RAM']*1024),'--resolution',cfg['Screen']]
+        if cfg['Full']:
+            args.append('--fullscreen')
+        subprocess.run(args, cwd=root, check=True)
+
+
+if __name__ == '__main__':
+    import msvcrt
+    if sys.version_info < (3,10):
+        raise RuntimeError('需要 Python 3.10+')
+    root = Path.cwd()
+    with (root / '.busy').open('a+b') as lock:
+        lock.seek(0)
+        msvcrt.locking(lock.fileno(), msvcrt.LK_NBLCK, 1)
+        run(root, sys.argv[1], json.loads(sys.argv[2]))
