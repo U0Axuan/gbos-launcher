@@ -1,5 +1,6 @@
 """Run in isolated Python, embedded in the launcher."""
 import hashlib
+from vmops import launch_vm, migration
 import http.client
 import json
 import os
@@ -25,11 +26,11 @@ DISKS = ('base.qcow2', 'vm.json', 'kernel', 'initrd.gz', 'cmdline.txt')
 task_file = None
 
 
-def report(stage, source='', done=0, total=0, speed=0, active=False, paused=False):
+def report(stage, source='', done=0, total=0, speed=0, active=False, paused=False, **extra):
     if not task_file:
         return
     state = dict(Stage=stage, Source=source, Done=done, Total=total,
-                 Speed=round(speed, 1), Active=active, Paused=paused)
+                 Speed=round(speed, 1), Active=active, Paused=paused, **extra)
     tmp = Path(task_file + '.tmp')
     try:
         tmp.write_text(json.dumps(state), encoding='utf-8')
@@ -327,6 +328,12 @@ def ensure_qemu(root, china=False, direct=False):
 
 
 def run(root, action, cfg):
+    if action == 'migrate':
+        qemu = find_qemu(root)
+        if not qemu:
+            raise RuntimeError('请先启动一次虚拟机以准备 QEMU')
+        migration(root, Path(cfg['Target']), qemu/'qemu-img.exe', report)
+        return
     report('正在检查运行组件')
     install_code(root, action == 'update', cfg['China'], bool(cfg.get('DirectGit')))
     if action == 'update':
@@ -353,13 +360,13 @@ def run(root, action, cfg):
                 '--memory-mb',str(cfg['RAM']*1024),'--resolution',cfg['Screen']]
         if cfg['Full']:
             args.append('--fullscreen')
-        subprocess.run(args, cwd=root, check=True)
+        launch_vm(root, args, find_qemu(root)/'qemu-img.exe', task_file, report)
 
 
 if __name__ == '__main__':
     import msvcrt
-    if sys.version_info < (3,10):
-        raise RuntimeError('需要 Python 3.10+')
+    if sys.version_info < (3,11):
+        raise RuntimeError('需要 Python 3.11+')
     task_file = sys.argv[3]
     root = Path.cwd()
     with (root / '.busy').open('a+b') as lock:

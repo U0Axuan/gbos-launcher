@@ -10,6 +10,7 @@ section{border:1px solid #e0e6f0;background:white;border-radius:19px;padding:23p
 .note{padding:13px 17px;border-radius:12px;background:#e7eefa;color:#354f7e;margin:14px 0;overflow-wrap:anywhere}.grid{display:grid;grid-template-columns:1fr 1fr;gap:18px}.grid section{margin:0}label{display:block;margin:12px 0}input:not([type=checkbox]),select{width:100%;display:block;margin-top:5px}input[type=checkbox]{accent-color:#305ee5;width:16px;height:16px;vertical-align:-3px;margin:0 6px 0 0}fieldset{border:0;padding:0;margin:0;min-width:0}.line{border-top:1px solid #edf0f6;margin-top:16px;padding-top:16px}.path{font:13px/1.7 Consolas,monospace;overflow-wrap:anywhere;color:#596884}pre{background:#17233b;color:#cfe6ff;border-radius:12px;padding:18px;max-height:370px;overflow:auto;white-space:pre-wrap;overflow-wrap:anywhere;font-size:13px}progress{width:100%;height:13px;accent-color:#305ee5;margin:16px 0}.trust{font-size:13px;color:#445880;max-width:400px}.big{font-size:28px;color:#2959d8}summary{cursor:pointer}
 @media(max-width:950px){aside{width:183px;padding:22px 11px}.logo{font-size:14px;gap:6px}main{margin-left:183px;padding:24px}.hero{padding:23px}.hero .art{width:34%}.spec div{padding-left:11px}.spec b{font-size:16px}.trust{max-width:330px}}
 @media(max-width:760px){aside{position:static;width:auto;display:block;padding:15px}.logo{margin:0 0 14px;font-size:17px}aside form{position:absolute;right:10px;top:9px}aside small{display:none}nav{grid-template-columns:repeat(3,1fr);gap:2px}nav a{justify-content:center;padding:10px 0;font-size:12px}nav svg{display:none}main{margin:0;padding:18px 14px}section{padding:18px}.hero .art{display:none}.grid{grid-template-columns:1fr}.spec{grid-template-columns:1fr 1fr}.spec div:nth-child(3){padding:0;border:0}h1{font-size:22px}header{margin-bottom:14px}.hero h2{font-size:30px}.hero{padding:20px}.row{gap:8px}}
+.guide{display:grid;grid-template-columns:repeat(3,1fr);gap:12px;margin-top:17px}.guide a{background:#f2f6ff;padding:16px;border-radius:12px}.guide a:hover{background:#e5eeff}.guide small{display:block;margin-top:6px}@media(max-width:760px){.guide{grid-template-columns:1fr}}
 </style></head><body>
 <aside><div class="logo"><svg viewBox="0 0 36 36"><rect width="36" height="36" rx="11" fill="#305ee5"/><path d="M7 13 18 7l11 6-11 6z" fill="white"/><path d="m7 18 11 6 11-6M7 23l11 6 11-6" fill="none" stroke="#b4ddff" stroke-width="2.3"/></svg>GBOS Launcher</div>
 <nav>
@@ -20,23 +21,32 @@ section{border:1px solid #e0e6f0;background:white;border-radius:19px;padding:23p
 <a class="{{if eq .Tab "storage"}}on{{end}}" href="{{.Path}}?tab=storage"><svg viewBox="0 0 24 24"><path d="M2 14 6 4h12l4 10v5q0 2-2 2H4q-2 0-2-2zM2 14h20M6 17h1m3 0h1"/></svg>存储位置</a>
 <a class="{{if eq .Tab "maintenance"}}on{{end}}" href="{{.Path}}?tab=maintenance"><svg viewBox="0 0 24 24"><path d="M3 10a9 9 0 0 1 16-4l2 3m0-6v6h-6M21 14a9 9 0 0 1-16 4l-2-3m0 6v-6h6"/></svg>更新与测速{{if .Next}} ●{{end}}</a>
 </nav>
-<form method="post" action="{{.Path}}"><button name="act" value="exit" {{if .Busy}}disabled{{end}}><svg viewBox="0 0 24 24"><path d="M12 2v10M6 5a9 9 0 1 0 12 0"/></svg>退出启动器</button></form><small>v0.5.0　·　Windows x64</small></aside>
+<form method="post" action="{{.Path}}"><button name="act" value="exit" {{if .Busy}}disabled{{end}}><svg viewBox="0 0 24 24"><path d="M12 2v10M6 5a9 9 0 1 0 12 0"/></svg>退出启动器</button></form><small>v0.6.0　·　Windows x64</small></aside>
 <main><div class="wrap">
-<header><h1>{{if eq .Tab "tasks"}}任务中心{{else if eq .Tab "settings"}}运行设置{{else if eq .Tab "tools"}}环境检查{{else if eq .Tab "storage"}}存储位置{{else if eq .Tab "maintenance"}}更新与测速{{else}}我的虚拟机{{end}}</h1><span class="pill {{if .Busy}}wait{{else}}ok{{end}}">{{if .Busy}}任务进行中{{else}}本地服务在线{{end}}</span></header>
+<header><h1>{{if eq .Tab "tasks"}}任务中心{{else if eq .Tab "settings"}}运行设置{{else if eq .Tab "tools"}}环境检查{{else if eq .Tab "storage"}}存储位置{{else if eq .Tab "maintenance"}}更新与测速{{else}}我的虚拟机{{end}}</h1><span class="pill {{if .Busy}}wait{{else}}ok{{end}}">{{if .Task.VM}}QEMU · {{.Task.Stage}}{{else if .Busy}}任务进行中{{else}}本地服务在线{{end}}</span></header>
 {{if not .Tab}}
 <section class="hero">
 <svg class="art" viewBox="0 0 360 250" aria-hidden="true">
 <defs><linearGradient id="bg" x2=".9" y2="1"><stop stop-color="#74d4fb"/><stop offset="1" stop-color="#3d5ce8"/></linearGradient><linearGradient id="wave" x2="1" y2=".3"><stop stop-color="#1943c4"/><stop offset="1" stop-color="#8984fa"/></linearGradient><clipPath id="screen"><rect x="54" y="40" width="252" height="155" rx="7"/></clipPath></defs>
 <ellipse cx="180" cy="217" rx="154" ry="9" fill="#365dbd" opacity=".14"/><rect x="46" y="32" width="268" height="173" rx="13" fill="#192c50"/><g clip-path="url(#screen)"><rect width="320" height="210" fill="url(#bg)"/><circle cx="237" cy="94" r="37" fill="#fdf2cb"/><path fill="#b1edff" d="M35 128Q105 54 163 111T331 83V210H35Z"/><path fill="url(#wave)" d="M30 99Q130 190 211 126T328 110V210H30Z"/><path fill="#183eab" d="M32 162Q124 111 189 160T330 134V210H32Z"/><rect x="138" y="173" width="84" height="16" rx="8" fill="#fff" opacity=".35"/><g fill="white"><circle cx="150" cy="181" r="5"/><circle cx="165" cy="181" r="5" fill="#76ebd2"/><circle cx="180" cy="181" r="5" fill="#ffc790"/><circle cx="195" cy="181" r="5"/><circle cx="210" cy="181" r="5" fill="#9bdcfc"/></g></g><path fill="#8295b7" d="M18 203H342Q341 216 324 216H36Q19 216 18 203"/><path fill="#b8cae3" d="M18 202H342V208H18Z"/><path fill="#8195b9" d="M149 202H211L205 206H155Z"/></svg>
-<div><span class="pill {{if .Installed}}ok{{end}}">{{if .Busy}}正在执行任务{{else if .Installed}}磁盘已就绪{{else if .Cache}}可继续下载{{else if .Version}}待准备磁盘{{else}}尚未安装{{end}}</span>
+<div><span class="pill {{if .Installed}}ok{{end}}">{{if .Task.VM}}{{.Task.Stage}} · {{.Task.Uptime}}{{else if .Busy}}正在执行任务{{else if .Installed}}磁盘已就绪{{else if .Cache}}可继续下载{{else if .Version}}待准备磁盘{{else}}尚未安装{{end}}</span>
 <h2>Googlebook OS</h2><p>Ruby 16452207　·　x86_64　·　WHPX</p>
-{{if .Busy}}<a class="btn" href="{{.Path}}?tab=tasks">查看当前任务 →</a>{{else}}
+{{if .Task.VM}}{{template "power" .}}<small>{{.Task.Boot}}　<a href="{{.Path}}?tab=tasks">运行详情 →</a></small>{{else if .Busy}}<a class="btn" href="{{.Path}}?tab=tasks">查看当前任务 →</a>{{else}}
 <form method="post" action="{{.Path}}">
 {{if .Version}}<input type="hidden" name="trust" value="yes">{{else}}<label class="trust"><input type="checkbox" name="trust" value="yes" required>我信任 <a href="https://github.com/ArtemPozharov/gbos-win-whpx" target="_blank" rel="noreferrer">上游脚本</a>，允许下载便携组件，必要时通过 winget 安装 QEMU。</label>{{end}}
 {{if and .Warning (not .Installed)}}<label class="trust"><input type="checkbox" name="space" value="yes" required>{{.Warning}} <a href="{{.Path}}?tab=storage">更换磁盘</a></label>{{end}}
 <div class="row"><button class="primary" name="act" value="launch"><svg viewBox="0 0 24 24"><path d="M6 4v16l13-8z" style="fill:currentColor"/></svg>{{if .Installed}}启动虚拟机{{else if .Cache}}继续安装并启动{{else}}一键安装并启动{{end}}</button>
 {{if not .Installed}}<button name="act" value="install">仅安装</button>{{end}}
 {{if .Version}}<button name="act" value="update">更新组件</button>{{end}}</div></form>{{end}}</div></section>
+{{if and (not .Installed) (not .Busy)}}
+<section><div class="between"><h2>首次安装准备</h2><small>恢复镜像约 7.8 GB</small></div>
+<div class="guide">
+<a href="{{.Path}}?tab=tools"><b>01　检查虚拟化</b><small>{{.Hypervisor}}</small></a>
+<a href="{{.Path}}?tab=storage"><b>02　选择磁盘</b><small>可用 {{.Space}} · 建议 40 GiB</small></a>
+<a href="{{.Path}}?tab=maintenance"><b>03　检测下载线路</b><small>{{if .Samples}}已测速，查看结果{{else}}可选 · 单线路最多 512 KiB{{end}}</small></a>
+</div><p class="line">确认上方授权后即可安装。首次启动可能短暂黑屏，在任务中心查看启动进度。</p></section>
+{{end}}
+{{if and .Unclean (not .Busy)}}<div class="note">检测到上次会话未正常结束。下次启动前将只读检查虚拟磁盘，检查失败时停止启动并保留原文件。</div>{{end}}
 <section><div class="between"><h2>虚拟硬件</h2><a href="{{.Path}}?tab=settings">修改配置 →</a></div>
 <div class="spec"><div><small>处理器</small><b>{{.Config.CPU}} 核</b></div><div><small>运行内存</small><b>{{.Config.RAM}} GB</b></div><div><small>分辨率</small><b>{{.Config.Screen}}</b></div><div><small>显示模式</small><b>{{if .Config.Full}}全屏{{else}}窗口{{end}}</b></div></div><div class="between line"><span class="muted">存储位置　可用空间 {{.Space}}</span><a href="{{.Path}}?tab=storage">管理位置 →</a></div></section>
 <div class="grid"><section><div class="between"><h2>下载线路</h2><a href="{{.Path}}?tab=maintenance">测速</a></div><p class="line">{{if .Config.China}}中国区加速已开启<br>{{if and .Config.Mirror (not .Routes.DirectRecovery)}}自定义镜像优先{{else}}Google 官方 · 尝试 4 路下载{{end}}{{else}}官方直连<br>单路下载{{end}}</p></section>
@@ -44,7 +54,7 @@ section{border:1px solid #e0e6f0;background:white;border-radius:19px;padding:23p
 <div class="note">{{.Status}}　<a href="{{.Path}}?tab=tasks">查看任务 →</a></div>
 {{if .Log}}<details><summary>最近日志</summary><pre>{{.Log}}</pre></details>{{end}}
 {{else if eq .Tab "maintenance"}}
-<section><div class="between"><h2>GBOS Launcher　v0.5.0</h2><a target="_blank" rel="noreferrer" href="https://github.com/U0Axuan/gbos-launcher/releases">发布记录 ↗</a></div>
+<section><div class="between"><h2>GBOS Launcher　v0.6.0</h2><a target="_blank" rel="noreferrer" href="https://github.com/U0Axuan/gbos-launcher/releases">发布记录 ↗</a></div>
 <p>{{if .UpdateNote}}{{.UpdateNote}}{{else}}检查 Windows x64 测试版和正式版。{{end}}</p>
 <form method="post" action="{{.Path}}" class="row"><button name="act" value="check-release" {{if or .Busy .Checking .Updated}}disabled{{end}}>检查更新</button>
 {{if .Next}}<input type="hidden" name="tag" value="{{.Next}}"><button class="primary" name="act" value="upgrade" {{if or .Busy .Checking}}disabled{{end}}>下载并安装 {{.Next}}</button>{{end}}</form>
@@ -63,6 +73,14 @@ section{border:1px solid #e0e6f0;background:white;border-radius:19px;padding:23p
 {{if .Cache}}<p>已缓存恢复镜像 {{.Cache}}</p>{{end}}
 {{if .Warning}}<div class="note">{{.Warning}}</div>{{end}}
 <p class="line">首次安装建议预留 40 GiB。恢复镜像、虚拟磁盘和便携 Python 都保存在选定位置。配置与日志仍在当前用户目录。</p></section>
+{{if .Installed}}
+<section><h2>迁移当前虚拟机</h2><p>先关闭虚拟机，再选择一个新的父目录。复制虚拟机、用户盘和本地 QEMU 后，逐个文件校验并检查磁盘依赖。校验成功才切换，原目录保留。</p>
+<form method="post" action="{{.Path}}"><fieldset {{if or .Busy .Unclean}}disabled{{end}}>
+<label>迁移到<input type="text" name="base" value="{{.Pending}}" placeholder="E:&#92;VirtualMachines" required></label>
+<label><input type="checkbox" name="copy" value="yes" required>我确认目标目录可信，已关闭其他使用此磁盘的程序。</label>
+<div class="row"><button class="primary" name="act" value="migrate">复制并校验</button><button name="act" value="browse" formnovalidate>浏览文件夹</button></div></fieldset></form>
+<p class="line">{{if .Unclean}}请先启动并正常关机，完成磁盘检查后再迁移。{{else}}目标下的 GBOS Launcher&#92;VM 必须尚不存在。下载缓存、构建文件和历史会话日志留在原处。{{end}}</p></section>
+{{end}}
 <section><h2>选择存放位置</h2><p>可以选择其他磁盘上的文件夹。启动器会在其中使用 GBOS Launcher&#92;VM 子目录。</p>
 <form method="post" action="{{.Path}}"><fieldset {{if .Busy}}disabled{{end}}>
 <label>父目录<input type="text" name="base" value="{{.Pending}}" placeholder="D:&#92;VirtualMachines" required></label>
@@ -82,7 +100,11 @@ section{border:1px solid #e0e6f0;background:white;border-radius:19px;padding:23p
 <div class="row"><button class="primary" name="act" value="save">保存设置</button><a class="btn" href="{{.Path}}">返回主页</a><small>{{if .Busy}}任务结束后可修改{{else}}下次安装或启动生效{{end}}</small></div></fieldset></form>
 {{else if eq .Tab "tasks"}}
 <section><div class="between"><h2>{{.Status}}</h2>{{if .Task.Active}}<b class="big">{{if .Task.Total}}{{.Task.Percent}}%{{else}}连接中{{end}}</b>{{end}}</div>
-{{if .Task.Active}}<progress max="100" {{if .Task.Total}}value="{{.Task.Percent}}"{{end}}></progress>
+{{if .Task.VM}}<div class="spec"><div><small>QEMU 进程</small><b>{{.Task.PID}}</b></div><div><small>运行时长</small><b>{{.Task.Uptime}}</b></div><div><small>处理器</small><b>{{.Config.CPU}} 核</b></div><div><small>内存</small><b>{{.Config.RAM}} GB</b></div></div>
+<div class="note">{{.Task.Boot}}</div>{{template "power" .}}
+<p class="line">请先保存工作。若系统显示电源菜单，请在虚拟机中确认关机。等待 90 秒后仍未退出将取消重启，不会强制断电。</p>
+{{else if .Task.Migration}}<progress max="100" value="{{.Task.Percent}}"></progress><div class="between"><b>{{.Task.Percent}}%　{{.Task.Source}}</b><small>复制和校验合计 {{.Task.Volume}}</small></div>
+{{else if .Task.Active}}<progress max="100" {{if .Task.Total}}value="{{.Task.Percent}}"{{end}}></progress>
 <div class="between"><p>{{.Task.Source}}　·　{{.Task.Volume}}</p><b>{{.Task.Speed}} MiB/s</b></div>
 <form class="row line" method="post" action="{{.Path}}">{{if .Task.Paused}}<button class="primary" name="act" value="resume">继续下载</button>{{else}}<button name="act" value="pause">暂停下载</button>{{end}}<button class="danger" name="act" value="cancel">取消下载</button><small>当前分段结束后生效，保留恢复镜像缓存。</small></form>
 {{else if .Busy}}<progress></progress>{{else}}<p>{{if .Cache}}恢复镜像已缓存 {{.Cache}}，再次安装会尝试续传。{{else}}当前没有正在执行的任务。{{end}}</p><a class="btn" href="{{.Path}}">返回虚拟机</a>{{end}}</section>
@@ -99,3 +121,10 @@ section{border:1px solid #e0e6f0;background:white;border-radius:19px;padding:23p
 {{if .Valid}}<form method="post" action="{{.Path}}"><label><input type="checkbox" name="review" value="yes" required>我已检查并信任本地脚本。</label><div class="row"><button name="act" value="prepare">准备镜像</button><button name="act" value="start" {{if not .Ready}}disabled{{end}}>启动本地项目</button></div></form>{{end}}</fieldset><p class="line">{{.Status}}</p></section>{{end}}
 <small>社区测试版　·　请勿使用主账号或存放敏感资料。</small>
 </div></main></body></html>
+{{define "power"}}
+<form method="post" action="{{.Path}}" class="row">
+<input type="hidden" name="pid" value="{{.Task.PID}}"><input type="hidden" name="power" value="yes">
+<button name="act" value="restart" {{if not .Task.CanPower}}disabled{{end}}>正常重启</button>
+<button class="danger" name="act" value="shutdown" {{if not .Task.CanPower}}disabled{{end}}>请求关机</button>
+</form>
+{{end}}

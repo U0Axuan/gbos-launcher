@@ -16,6 +16,13 @@ import (
 //go:embed manager.py
 var manager string
 
+//go:embed vmops.py
+var vmops string
+
+func workerScript() string {
+	return strings.Replace(manager, "from vmops import launch_vm, migration", vmops, 1)
+}
+
 type settings struct {
 	CPU, RAM               int
 	Screen, Mirror         string
@@ -48,7 +55,20 @@ func (s *server) manage(r *http.Request) {
 		s.status = "请检查硬件参数和 HTTPS 镜像地址。"
 		return
 	}
-	if action != "save" && f("trust") != "yes" {
+	base := strings.Trim(strings.TrimSpace(f("base")), "\"")
+	target := ""
+	if action == "migrate" {
+		if f("copy") != "yes" || !filepath.IsAbs(base) || strings.HasPrefix(base, `\\`) || !filesExist(s.home, ".version", "install.ps1", "launcher/launch_googlebook.py", "prepared/vm.json", "prepared/base.qcow2") {
+			s.status = "请确认迁移并选择有效的本机父目录。"
+			return
+		}
+		target = filepath.Join(base, "GBOS Launcher", "VM")
+		if _, e := os.Stat(target); !os.IsNotExist(e) {
+			s.status = "目标 VM 目录必须不存在，请更换父目录。"
+			return
+		}
+	}
+	if action != "migrate" && action != "save" && f("trust") != "yes" {
 		s.status = "首次使用请确认信任上游组件。"
 		return
 	}
@@ -71,11 +91,11 @@ func (s *server) manage(r *http.Request) {
 		s.status = err.Error()
 		return
 	}
-	if action != "update" && strings.Contains(s.hostInfo, "WHPX 未启用") {
+	if action != "migrate" && action != "update" && strings.Contains(s.hostInfo, "WHPX 未启用") {
 		s.status = "请在 Windows 功能中启用 Windows Hypervisor Platform 并重启。"
 		return
 	}
-	if action != "update" {
+	if action != "migrate" && action != "update" {
 		if n, e := diskAvailable(s.home); e == nil {
 			if msg := diskWarning(n, freshInstall(s.home)); msg != "" && f("space") != "yes" {
 				s.status = msg
@@ -91,7 +111,8 @@ func (s *server) manage(r *http.Request) {
 	b, _ = json.Marshal(struct {
 		settings
 		routing
-	}{c, s.routes})
+		Target string
+	}{c, s.routes, target})
 	s.logfile = file.Name()
 
 	s.busy = true
@@ -99,7 +120,8 @@ func (s *server) manage(r *http.Request) {
 	go func() {
 		py, err := pythonFor(s.home, file)
 		if err == nil {
-			cmd := exec.Command(py, "-I", "-X", "utf8", "-u", "-c", manager, action, string(b), file.Name())
+			cmd := exec.Command(py, "-I", "-X", "utf8", "-u", "-", action, string(b), file.Name())
+			cmd.Stdin = strings.NewReader(workerScript())
 			cmd.Dir = s.home
 			cmd.Env = append(os.Environ(), "PATH="+filepath.Dir(py)+string(os.PathListSeparator)+os.Getenv("PATH"), "PYTHONIOENCODING=utf-8")
 			hide(cmd)
@@ -114,6 +136,7 @@ func (s *server) manage(r *http.Request) {
 		s.mu.Lock()
 		defer s.mu.Unlock()
 		s.busy = false
+		os.Remove(file.Name() + ".power")
 		os.Remove(file.Name() + ".json")
 		os.Remove(file.Name() + ".control")
 		if e, ok := err.(*exec.ExitError); ok && e.ExitCode() == 20 {
@@ -122,6 +145,15 @@ func (s *server) manage(r *http.Request) {
 		}
 		if err != nil {
 			s.status = "任务失败，请查看日志后重试。"
+			return
+		}
+		if action == "migrate" {
+			s.changeLocation(base)
+			if strings.EqualFold(s.home, target) {
+				s.status = "迁移校验完成，已切换到 " + target + "。原目录保留。"
+			} else {
+				s.status = "已复制到 " + target + "，切换失败：" + s.status
+			}
 			return
 		}
 		s.status = map[string]string{"launch": "虚拟机进程已退出。", "install": "虚拟机已就绪。", "update": "运行组件检查更新完成。"}[action]

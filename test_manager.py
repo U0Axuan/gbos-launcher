@@ -47,13 +47,15 @@ class ManagerTest(unittest.TestCase):
     @patch('subprocess.run')
     @patch('manager.install_code')
     @patch('manager.ensure_qemu')
-    def test_launch(self, qemu, install, run):
+    @patch('manager.launch_vm')
+    @patch('manager.find_qemu',return_value=Path('qemu'))
+    def test_launch(self, find, launch, qemu, install, run):
         disk = self.root / 'prepared'
         disk.mkdir()
         for name in m.DISKS:
             (disk / name).touch()
         m.run(self.root,'launch',dict(CPU=4,RAM=6,Screen='1280x800',China=True,Full=True))
-        self.assertEqual(run.call_args.args[0][-7:],['--cpus','4','--memory-mb','6144','--resolution','1280x800','--fullscreen'])
+        self.assertEqual(launch.call_args.args[1][-7:],['--cpus','4','--memory-mb','6144','--resolution','1280x800','--fullscreen'])
 
     @patch('urllib.request.urlopen')
     @patch('manager.download')

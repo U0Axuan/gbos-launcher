@@ -1,0 +1,237 @@
+"""Managed VM control and cold migration. Included in the isolated worker."""
+import json
+import os
+from pathlib import Path
+import queue
+import shutil
+import stat
+import subprocess
+import tempfile
+import threading
+import time
+import hashlib
+
+
+def disk_op(tool, *args):
+    result = subprocess.run([tool, *args], check=True, stdout=subprocess.PIPE, timeout=1800)
+    return result.stdout
+
+
+def check_disks(folder, tool, repair_check=False):
+    base = folder / 'base.qcow2'
+    user = folder / 'userdata.qcow2'
+    for path in (base, user):
+        if not path.exists() and path == user:
+            continue
+        info = json.loads(disk_op(tool, 'info', '--output=json', path))
+        if info['format'] != 'qcow2' or info.get('data-file'):
+            raise ValueError('仅支持标准 QCOW2 磁盘')
+        backing = info.get('backing-filename')
+        if backing and (path == base or (folder / backing).resolve() != base.resolve()):
+            raise ValueError('发现非标准磁盘依赖，已停止，请检查原盘')
+        if repair_check:
+            print('只读检查', path.name)
+            disk_op(tool, 'check', '-f', 'qcow2', path)
+
+
+def request(proc, name):
+    proc.stdin.write((json.dumps({'execute': name, 'id': name})+'\n').encode())
+    proc.stdin.flush()
+
+
+def monitor(proc, control, serial, report):
+    """QMP uses the child pipes only. No TCP listener and no forced shutdown."""
+    messages = queue.Queue()
+    def reader():
+        for line in proc.stdout:
+            try:
+                messages.put(json.loads(line))
+            except ValueError:
+                continue
+    threading.Thread(target=reader, daemon=True).start()
+    start = last = time.monotonic()
+    requested = None
+    pending = ''
+    state = '连接中'
+    stage = '等待串口输出'
+    ready = False
+    accepted = False
+    while proc.poll() is None:
+        now = time.monotonic()
+        try:
+            try:
+                msg = messages.get(timeout=.25)
+            except queue.Empty:
+                msg = {}
+            if 'QMP' in msg:
+                request(proc, 'qmp_capabilities')
+            if msg.get('id') == 'qmp_capabilities' and 'return' in msg:
+                ready = True
+                request(proc, 'query-status')
+            if msg.get('id') == 'query-status' and 'return' in msg:
+                state = msg['return']['status']
+            if msg.get('id') == 'system_powerdown':
+                accepted = 'return' in msg
+                if not accepted:
+                    print('关机请求未被接受', msg)
+                    pending = ''
+            if ready and control.is_file():
+                action = control.read_text().strip()
+                control.unlink(missing_ok=True)
+                if action in ('shutdown','restart') and not pending:
+                    request(proc, 'system_powerdown')
+                    pending, requested, accepted = action, now, False
+                    print('已请求客体正常关机', action)
+            if pending and now-requested > 90:
+                print('等待关机超时，已取消自动重启。请从客体系统中正常关机。')
+                pending, accepted = '', False
+            if now-last >= 1:
+                last = now
+                if ready:
+                    request(proc, 'query-status')
+                try:
+                    with serial.open('rb') as f:
+                        f.seek(max(0,serial.stat().st_size-131072))
+                        log = f.read()
+                    if b'Kernel panic - not syncing' in log:
+                        stage='客体内核异常，请检查串口日志'
+                    elif b'sys.boot_completed=1' in log or b'GBRUNCH_DESKTOP_PROVISION' in log:
+                        stage='已收到桌面启动标记'
+                    elif b'surfaceflinger' in log:
+                        stage='正在启动图形界面'
+                    elif b'Initialized virtio_gpu' in log:
+                        stage='显示驱动已加载'
+                    elif stage=='等待串口输出' and len(log)>0:
+                        stage='内核启动中'
+                except OSError:
+                    pass
+                label={'running':'运行中','paused':'已暂停','shutdown':'关机中'}.get(state,state)
+                if pending:
+                    label='等待正常关机后重启' if pending=='restart' else '等待正常关机'
+                report(label, VM=True, PID=proc.pid, Elapsed=int(now-start), Boot=stage,
+                       CanPower=ready and not pending and state=='running')
+        except (OSError, ValueError) as err:
+            if proc.poll() is None:
+                print('控制通道提示', err)
+                time.sleep(1)
+    if proc.returncode:
+        raise RuntimeError(f'QEMU 异常退出，代码 {proc.returncode}。再次启动前将检查磁盘。')
+    return pending == 'restart' and accepted
+
+
+def launch_vm(root, args, tool, task, report):
+    folder = root/'prepared'
+    marker = folder/'.unclean'
+    user = folder/'userdata.qcow2'
+    check_disks(folder, tool, marker.exists())
+    if not user.exists():
+        subprocess.run([tool,'create','-f','qcow2','-F','qcow2','-b','base.qcow2',user.name],
+                       cwd=folder,check=True)
+    control = Path(task+'.power')
+    while True:
+        control.unlink(missing_ok=True)
+        report('正在读取上游启动参数')
+        dry = subprocess.run([*args, '--adb-port','0','--dry-run'], cwd=root, check=True,
+                             stdout=subprocess.PIPE, encoding='utf-8')
+        # Upstream may print patch notices before emitting its JSON plan.
+        start = dry.stdout.find('{\n  "command"')
+        plan = json.loads(dry.stdout[start:] if start >= 0 else dry.stdout)
+        cmd = plan['command']
+        if Path(plan['disk']).resolve()!=user.resolve() or Path(cmd[0]).name.lower()!='qemu-system-x86_64.exe':
+            raise ValueError('上游命令不兼容，未启动虚拟机')
+        session = folder/'logs'/('gbos-'+str(time.time_ns()))
+        session.mkdir(parents=True)
+        serial = session/'serial.log'
+        cmd[cmd.index('-serial')+1]='file:'+str(serial).replace(',',',,')
+        cmd += ['-qmp','stdio']
+        print('会话日志', session)
+        marker.write_text(session.name)
+        with (session/'qemu.log').open('wb') as log:
+            with subprocess.Popen(cmd,cwd=root,stdin=subprocess.PIPE,stdout=subprocess.PIPE,stderr=log) as proc:
+                restart = monitor(proc,control,serial,report)
+        marker.unlink(missing_ok=True)
+        if not restart:
+            return
+        report('已正常退出，重新启动中')
+
+
+def migration(root, target, tool, report):
+    root = root.resolve()
+    target = target.resolve()
+    if target == root or root in target.parents or target in root.parents or target.exists():
+        raise ValueError('迁移需要不同位置且目标 VM 目录不能已存在')
+    if (root/'prepared/.unclean').exists():
+        raise ValueError('上次运行异常，请先启动完成磁盘检查并正常关机')
+    target.parent.mkdir(parents=True,exist_ok=True)
+    items = []
+    for directory, dirs, files in os.walk(root, onerror=raise_walk):
+        parent = Path(directory)
+        if parent == root:
+            dirs[:] = [d for d in dirs if d not in ('downloads','build','extracted')]
+        if parent == root/'prepared' and 'logs' in dirs:
+            dirs.remove('logs')
+        for name in dirs+files:
+            path=parent/name
+            meta=path.lstat()
+            if stat.S_ISLNK(meta.st_mode) or getattr(meta,'st_file_attributes',0)&0x400:
+                raise ValueError('发现符号链接或目录联接，已停止')
+            if name in files and path != root/'.busy':
+                if not stat.S_ISREG(meta.st_mode):
+                    raise ValueError('存在非普通文件')
+                if path.suffix.lower()=='.qcow2' and path.relative_to(root).as_posix() not in ('prepared/base.qcow2','prepared/userdata.qcow2'):
+                    raise ValueError('附加磁盘暂不支持自动迁移')
+                items.append((path,meta.st_size,meta.st_mtime_ns))
+    total=sum(x[1] for x in items)
+    if shutil.disk_usage(target.parent).free < total+1024**3:
+        raise ValueError('目标空间不足，需要全部文件大小加 1 GiB 余量')
+    report('只读检查源磁盘')
+    check_disks(root/'prepared',tool,True)
+    with tempfile.TemporaryDirectory(dir=target.parent,prefix='.gbos-copy-') as tmp:
+        stage=Path(tmp)/'VM'
+        done=0
+        last=0
+        for src,size,modified in items:
+            dst=stage/src.relative_to(root)
+            dst.parent.mkdir(parents=True,exist_ok=True)
+            source_hash=hashlib.sha256()
+            dest_hash=hashlib.sha256()
+            for check in (False,True):
+                with (dst if check else src).open('rb') as reader:
+                    out=None if check else dst.open('xb')
+                    try:
+                        while chunk:=reader.read(4*1024**2):
+                            if check:
+                                dest_hash.update(chunk)
+                            else:
+                                source_hash.update(chunk)
+                                out.write(chunk)
+                            done+=len(chunk)
+                            if time.monotonic()-last>=.5:
+                                report('迁移中 · 校验副本' if check else '迁移中 · 复制文件',
+                                       Migration=True,Done=done,Total=total*2,Source=src.name)
+                                last=time.monotonic()
+                    finally:
+                        if out:
+                            out.close()
+            if source_hash.digest()!=dest_hash.digest():
+                raise ValueError('校验失败，原数据未修改')
+        user=stage/'prepared/userdata.qcow2'
+        if user.exists():
+            info=json.loads(disk_op(tool,'info','--output=json',user))
+            if info.get('backing-filename') and info['backing-filename']!='base.qcow2':
+                # The copy now has a byte-identical base. Never modify the source overlay.
+                disk_op(tool,'rebase','-u','-f','qcow2','-F','qcow2','-b','base.qcow2',user)
+                disk_op(tool,'compare',root/'prepared/userdata.qcow2',user)
+        report('正在验证目标磁盘依赖')
+        check_disks(stage/'prepared',tool,True)
+        for src,size,modified in items:
+            st=src.stat()
+            if st.st_size!=size or st.st_mtime_ns!=modified:
+                raise ValueError('复制期间源文件发生变化，已停止')
+        if target.exists():
+            raise ValueError('目标目录已被占用')
+        stage.rename(target)
+
+
+def raise_walk(error):
+    raise error

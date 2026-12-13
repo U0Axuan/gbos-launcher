@@ -11,3 +11,6 @@
 
 ## 0.5.0
 基于 1e44ee9。manager.py 增加便携部署，routes.go 测速，update.go 检查 GitHub Releases 和更新主程序。Windows 构建、Go race、11 项 Python 测试及六页 Chromium 检查通过。真实 QEMU 安装包通过上游 SHA-512 核对，使用 Linux 7zz 解包并检查固件、DLL 与主程序。已在云环境试跑测速和版本查询。待实机验证内容见 TASKS.md。尚未创建公开 Release。
+
+## 0.6.0
+基于 7a67c6a。vmops.py 嵌入启动器，沿用上游 dry-run 参数，禁用托管 ADB 转发。Python 3.11+ 满足上游 hashlib.file_digest 需求。Linux QEMU 10.0.13 + 最小 Linux 测试客体通过浏览器重启和关机测试，两次捕获 ACPI power event。使用真实 QCOW2 在迁移后移走源目录，核对基础盘和用户盘内容成功。上游脚本用测试素材验证 dry-run。Windows 交叉编译和 WHPX 实测须区分，尚未启动 Windows Googlebook。测试报告以 TASKS.md 实机清单为准。

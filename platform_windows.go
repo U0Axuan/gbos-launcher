@@ -42,9 +42,9 @@ func hostCheck() string {
 		whpx := map[string]string{"ON": "已启用", "OFF": "未启用", "UNKNOWN": "未确认"}[info[2]]
 		system = fmt.Sprintf("Windows Build %s · 内存 %s GB · WHPX %s", info[0], info[1], whpx)
 	}
-	py := "未找到 Python 3.10+，请检查 PATH"
+	py := "未找到 Python 3.11+，请检查 PATH"
 	if path, err := exec.LookPath("python.exe"); err == nil && !strings.Contains(strings.ToLower(path), "\\windowsapps\\") {
-		pycmd := exec.Command(path, "-c", "import sys; print(sys.version.split()[0]); sys.exit(0 if sys.version_info >= (3,10) else 1)")
+		pycmd := exec.Command(path, "-c", "import sys; print(sys.version.split()[0]); sys.exit(0 if sys.version_info >= (3,11) else 1)")
 		hide(pycmd)
 		if b, e := pycmd.Output(); e == nil {
 			py = "Python " + strings.TrimSpace(string(b))

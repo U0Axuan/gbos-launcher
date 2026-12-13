@@ -9,12 +9,28 @@ import (
 )
 
 type transfer struct {
-	Stage, Source  string
-	Done, Total    int64
-	Speed          float64
-	Active, Paused bool
+	VM, CanPower, Migration bool
+	PID, Elapsed            int
+	Boot                    string
+	Stage, Source           string
+	Done, Total             int64
+	Speed                   float64
+	Active, Paused          bool
 }
 
+func (t transfer) Uptime() string {
+	return fmt.Sprintf("%02d:%02d:%02d", t.Elapsed/3600, t.Elapsed/60%60, t.Elapsed%60)
+}
+func (s *server) power(act, pid string) {
+	t := s.progress()
+	if !t.VM || !t.CanPower || t.PID <= 0 || fmt.Sprint(t.PID) != pid || (act != "shutdown" && act != "restart") {
+		return
+	}
+	path := s.logfile + ".power"
+	if os.WriteFile(path+".tmp", []byte(act), 0600) != nil || os.Rename(path+".tmp", path) != nil {
+		s.status = "未能发送电源请求。"
+	}
+}
 func (t transfer) Percent() int {
 	if t.Total <= 0 {
 		return 0
@@ -62,6 +78,14 @@ func (s *server) decorate(v *view, tab string) {
 	v.Samples = s.samples
 	s.storage(v)
 	v.Task = s.progress()
+	v.Unclean = filesExist(s.home, "prepared/.unclean")
+	v.Hypervisor = "WHPX 未确认，点击检查"
+	if strings.Contains(s.hostInfo, "WHPX 已启用") {
+		v.Hypervisor = "WHPX 已启用"
+	}
+	if strings.Contains(s.hostInfo, "WHPX 未启用") {
+		v.Hypervisor = "WHPX 未启用，请先开启"
+	}
 	if v.Task.Stage != "" {
 		v.Status = v.Task.Stage
 	}

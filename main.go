@@ -24,7 +24,7 @@ import (
 var assets embed.FS
 var page = template.Must(template.ParseFS(assets, "page.html"))
 
-const title = "GBOS Launcher 0.5.0"
+const title = "GBOS Launcher 0.6.0"
 
 var upstreamFiles = []string{"install.ps1", "Start-Googlebook.bat", "launcher/launch_googlebook.py"}
 
@@ -62,6 +62,8 @@ type server struct {
 	command                                             func(string, string) (*exec.Cmd, error)
 }
 type view struct {
+	Unclean                                 bool
+	Hypervisor                              string
 	Checking, Updated, Testing              bool
 	Next, UpdateNote                        string
 	Routes                                  routing
@@ -111,12 +113,15 @@ func (s *server) serve(w http.ResponseWriter, r *http.Request) {
 		}
 		s.mu.Lock()
 		act := r.PostForm.Get("act")
+		if s.busy && (act == "shutdown" || act == "restart") && r.PostForm.Get("power") == "yes" {
+			s.power(act, r.PostForm.Get("pid"))
+		}
 		if s.busy && (act == "pause" || act == "resume" || act == "cancel") {
 			s.control(act)
 		}
 		if !s.busy {
 			switch r.PostForm.Get("act") {
-			case "save", "update", "install", "launch":
+			case "save", "update", "install", "launch", "migrate":
 				s.manage(r)
 			case "check-release":
 				s.checkRelease()
@@ -194,7 +199,7 @@ func (s *server) serve(w http.ResponseWriter, r *http.Request) {
 		s.mu.Unlock()
 		dest := "/" + s.token
 		switch act {
-		case "pause", "resume", "cancel", "install", "launch", "update", "prepare", "start":
+		case "migrate", "shutdown", "restart", "pause", "resume", "cancel", "install", "launch", "update", "prepare", "start":
 			dest += "?tab=tasks"
 		case "check-release", "upgrade", "speed":
 			dest += "?tab=maintenance"
