@@ -46,3 +46,10 @@
 - Linux 下 QEMU_SHARE=/usr/share python3 -B tests/qemu_smoke.py 使用 QEMU 10.0.13、SeaBIOS、TCG、qemu-img 和 qemu-io，覆盖关机来源、锁占用与释放、QCOW2 校验。故障用例会输出预期的锁冲突和磁盘头截断错误。
 - 本地 HTTPS 断流换源和实际 TCP 上传断线重传通过。Chromium 1190/390 px 模拟配置及异常关机提示通过。
 - 后续按 TASKS.md 验证 Windows、真实 Googlebook、大陆线路与完整恢复镜像。强制退出测试不覆盖物理断电。
+
+## 2026-12-14 · v0.13.2（基于 d5b3af0）
+
+- desktop_windows.go、window.go 使用主屏工作区和系统 DPI，接收跨屏缩放通知。winres/build.sh 生成 amd64 资源。page.html 和 workbench.js 分离滚动区，设置模态侧栏及焦点恢复。
+- 读取最终 PE 确认图标组 101 包含 16、32、48、64、256 像素及 permonitorv2 声明。Go 28 项 race、Python 34 项、go vet、Windows 测试编译、EXE 资源和 ZIP 检查通过。
+- Chromium 以模拟数据覆盖 1174×617、974×474、813×378、390×600、1190×800 视口，每组 12 个页面或状态。检查横向溢出、导航位置、主操作可见性、面板关闭和焦点恢复。
+- 尚待 Windows 10/11 复核任务栏、WebView2 字体与跨屏行为。当前测试仅涉及启动器，未修改 Googlebook 客体显示设置。

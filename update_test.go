@@ -4,6 +4,7 @@ import (
 	"archive/zip"
 	"bytes"
 	"crypto/sha256"
+	"debug/pe"
 	"fmt"
 	"net/http"
 	"net/http/httptest"
@@ -40,6 +41,22 @@ func TestUpdateCheck(t *testing.T) {
 	path := os.Getenv("GBOS_TEST_EXE")
 	if path == "" {
 		return
+	}
+	exe, err := pe.Open(path)
+	if err != nil {
+		t.Fatal(err)
+	}
+	defer exe.Close()
+	resources := exe.Section(".rsrc")
+	if resources == nil {
+		t.Fatal("missing Windows resources")
+	}
+	raw, err := resources.Data()
+	if err != nil {
+		t.Fatal(err)
+	}
+	if !bytes.Contains(raw, []byte("permonitorv2")) || bytes.Count(raw, []byte("\x89PNG\r\n\x1a\n")) < 5 {
+		t.Fatal("missing per-monitor DPI manifest or application icons")
 	}
 	if runtime.GOOS == "windows" {
 		if err := probeLauncher(path, currentVersion); err != nil {

@@ -3,15 +3,27 @@
   const byId = id => document.getElementById(id);
   const body = document.body;
   const panels = Array.from(document.querySelectorAll('.panel'));
+  const shade = byId('shade');
+  const bar = document.querySelector('.bar');
+  const main = document.querySelector('main');
+  bar.querySelector('nav .on')?.setAttribute('aria-current','page');
   let opener;
   function show(name) {
     for (const p of panels) p.hidden = p.id !== name;
+    shade.hidden = !name;
+    bar.inert = main.inert = !!name;
     if (name) byId(name).querySelector('[data-close]').focus({preventScroll:true});
     else if (opener?.isConnected) opener.focus({preventScroll:true});
     if (['settings','tasks'].includes(body.dataset.tab)) {
       history.replaceState(null,'',location.pathname);
       body.dataset.tab = '';
     }
+  }
+  shade.addEventListener('click', () => show());
+  const initial = panels.find(p => !p.hidden);
+  if (initial) {
+    opener = bar.querySelector('nav .on');
+    show(initial.id);
   }
   document.addEventListener('click', e => {
     const a = e.target.closest('a[data-panel],a[data-close]');

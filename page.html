@@ -1,6 +1,7 @@
 <!doctype html>
 <html lang="zh-CN"><head><meta charset="utf-8"><meta name="viewport" content="width=device-width, initial-scale=1">
 <title>GBOS Launcher</title>
+<link rel="icon" href="data:image/svg+xml,%3Csvg%20xmlns%3D%22http%3A//www.w3.org/2000/svg%22%20viewBox%3D%220%200%2036%2036%22%3E%3Crect%20width%3D%2236%22%20height%3D%2236%22%20rx%3D%2211%22%20fill%3D%22%23305ee5%22/%3E%3Cpath%20d%3D%22M7%2013%2018%207l11%206-11%206z%22%20fill%3D%22white%22/%3E%3Cpath%20d%3D%22m7%2018%2011%206%2011-6M7%2023l11%206%2011-6%22%20fill%3D%22none%22%20stroke%3D%22%23b4ddff%22%20stroke-width%3D%222.3%22/%3E%3C/svg%3E">
 <style>
 *{box-sizing:border-box}body{margin:0;background:#f4f6fb;color:#19233b;font:14px/1.65 "Segoe UI","Microsoft YaHei",sans-serif}a{color:#2856c6;text-decoration:none}button,input,select{font:inherit;color:inherit}button,a.btn,input,select{background:white;border:1px solid #d6dfea;padding:9px 16px;border-radius:10px}button,a.btn{cursor:pointer;font-weight:600;display:inline-flex;align-items:center;gap:8px}button:hover,a.btn:hover{background:#eff4ff}button:disabled,fieldset:disabled button{opacity:.47;cursor:default}button.primary{background:#305ee5;color:white;border-color:#305ee5;box-shadow:0 4px 10px #214cc921;padding:10px 22px}button.primary:hover{background:#2249bc}button.danger{color:#b33641}
 aside{position:fixed;inset:0 auto 0 0;width:218px;background:white;border-right:1px solid #e4e9f1;padding:30px 16px;display:flex;flex-direction:column;gap:7px}.logo{display:flex;gap:10px;align-items:center;font-size:17px;letter-spacing:-.5px;font-weight:700;margin:0 4px 40px}.logo svg{width:36px;height:36px}nav{display:grid;gap:8px}nav a,aside button{display:flex;align-items:center;gap:14px;color:#53617a;padding:13px 17px;font-weight:500;border-radius:12px}nav a:hover{background:#f5f7fb}nav a.on{background:#eaf0ff;color:#244ecb;font-weight:650}nav svg,button svg{stroke:currentColor;stroke-width:1.7;stroke-linejoin:round;stroke-linecap:round;fill:none;width:20px;height:20px}aside form{margin-top:auto}aside button{border:0;width:100%}aside small{padding:0 17px}
@@ -21,16 +22,74 @@ h1{font-size:27px}h2{overflow-wrap:anywhere}.sub{display:flex;gap:6px;flex-wrap:
 .planline{display:grid;grid-template-columns:130px minmax(0,1fr) auto;align-items:center;gap:15px;border-top:1px solid #edf0f7;padding:13px 0;overflow-wrap:anywhere}.planline:first-of-type{margin-top:14px}.planline b{font-weight:550}.planline a{white-space:nowrap;font-size:14px}.planbox{padding-bottom:10px}.errorbox{border:1px solid #edcea0;background:#fff9ed;border-radius:15px;padding:17px 20px;margin-bottom:16px}.errorbox h3{color:#8c501b}.errorbox p{margin-top:4px}.track{display:grid;grid-template-columns:repeat(5,1fr);gap:12px;margin-top:18px}.track span{padding-top:10px;border-top:4px solid #e4eaf4;color:#71809b}.track .past{border-color:#65c7ac;color:#1c735d}.track .now{border-color:#335fec;color:#204ecb;font-weight:650}.hero .row button[type=submit]{color:#123774}.hero .row a:not(.btn){margin-left:6px}.hero .hint{margin:12px 0;display:block}.hero .plancta{padding:12px 20px;font-size:16px}.hero .mini{margin-top:10px}.hero .mini a{font-size:14px}
 @media(max-width:680px){.planline{grid-template-columns:1fr auto;gap:5px}.planline b{grid-row:2;grid-column:1/-1;font-size:14px}.track{gap:5px;font-size:12px}.track span{text-align:center}.errorbox{padding:15px}}
 .traffic{display:grid;grid-template-columns:1fr 1fr 1.4fr;gap:14px;background:#ffffffcc;border:1px solid #dbe6f6;border-radius:14px;padding:16px 20px;margin:15px 0 7px}.traffic strong{display:block;font-size:16px;margin-top:5px;color:#173e78}.traffic div+div{border-left:1px solid #dce5f3;padding-left:18px}@media(max-width:680px){.traffic{grid-template-columns:1fr 1fr;padding:12px}.traffic div:last-child{grid-column:1/-1;border:0;padding:0}.traffic strong{font-size:14px}}
+/* Desktop chrome stays outside the scrolling workspace. */
+html{height:100%}
+body{height:100%;display:flex;flex-direction:column;overflow:hidden;font:14px/1.55 "Segoe UI","Microsoft YaHei UI","Microsoft YaHei",sans-serif;background:#f3f5f9}
+.bar{flex:none;padding:9px 3%;display:grid;grid-template-columns:1fr auto 1fr;gap:8px;user-select:none}
+.bar .logo{font-size:16px;letter-spacing:0;white-space:nowrap}
+.logo svg{width:30px;height:30px}
+.bar nav{gap:2px;background:#f0f3f8;padding:3px;border-radius:9px}
+.bar nav a{padding:6px 17px;font-size:14px;gap:7px;justify-content:center;border-radius:7px}
+.bar nav svg,.bar .btn svg{width:17px;height:17px;stroke:currentColor;fill:none;stroke-width:1.7;stroke-linecap:round;stroke-linejoin:round}
+.bar nav .on{background:white;box-shadow:0 1px 3px #20365926;color:#204fc6}
+.bar>.btn{justify-self:end;padding:6px 11px}
+#signal:empty{display:none}
+main{flex:1;min-height:0;overflow:auto;scrollbar-gutter:stable both-edges;scroll-padding-block:12px;padding:21px 3% 12px}
+header{margin-bottom:15px}h1{font-size:23px}
+button,a.btn,input,select{border-radius:7px;padding:7px 13px}
+button.primary{padding:8px 18px}
+button,a.btn,summary,.sub{user-select:none}
+button:active:not(:disabled),a.btn:active{box-shadow:inset 0 1px 4px #10245530}
+section,.hero,.planbox{border-radius:13px;box-shadow:none;padding:20px;margin-bottom:14px}
+.hero{padding:26px 30px}.hero h2{font-size:30px;letter-spacing:-.5px;margin-top:8px}
+.hero p{margin:4px 0 14px}.hero .art{max-height:91%}
+.sub{margin-bottom:13px}.sub a{border-radius:7px}
+.foot{padding:8px 0;margin-top:12px}
+.panel{inset:0 0 0 auto;border:0;border-radius:0;padding:0 18px 16px;scroll-padding:68px 0 70px}
+.panel>.between{padding:10px 0;border-bottom:1px solid #dfe5ee;margin-bottom:12px}
+#hardware fieldset>.row{position:sticky;bottom:0;background:#f6f8fd;padding:10px 0;border-top:1px solid #dfe5ee}
+#shade{position:fixed;inset:0;background:#10204245;z-index:9}
+@media(max-height:700px){
+ .bar{padding-block:6px}main{padding-block:12px}
+ header{margin-bottom:10px}h1{font-size:21px}
+ section,.panel section{padding:14px 18px;margin-bottom:10px}
+ .hero{padding:18px 24px;min-height:200px}.hero h2{font-size:26px;margin-top:5px}
+ .hero p,.hero .row,.hero details{margin-block:6px}
+ .hero .row{margin-bottom:0}.line{padding-block:8px}
+ .panel>.between{padding:7px 0}.panel label{margin-block:7px}
+ .sub{margin-bottom:10px}.foot{margin-top:8px}
+}
+@media(max-height:500px) and (min-width:690px){
+ .hero{padding:12px 20px;min-height:150px}.hero h2{font-size:23px}
+ .hero .pill{padding:2px 9px}.hero p{margin:3px 0}
+ .hero .art{max-height:94%}header{margin-bottom:6px}
+ .grid>section{padding:10px 14px}
+ .bar{padding-block:4px}main{padding-top:8px}
+}
+@media(max-width:790px){
+ .bar nav a{padding-inline:10px}.bar .logo{font-size:14px;gap:6px}
+ .bar nav{order:0}.bar>.btn{padding-inline:8px}
+ .bar nav svg{display:none}
+}
+@media(max-width:640px){
+ .bar{grid-template-columns:auto 1fr auto;padding:7px 2%;gap:4px}
+ .bar .logo{font-size:0;gap:0}.bar nav{width:auto;justify-self:center}
+ .bar nav a{white-space:nowrap;padding:6px 9px;flex:auto}
+ .bar>.btn{font-size:13px;gap:4px;padding:6px}
+ .bar>.btn svg{display:none}#signal .pill{font-size:0;padding:3px;gap:0}
+ main{scrollbar-gutter:auto}.panel{width:min(100%,470px);padding-inline:12px}
+ section,.hero{padding:15px}.hero>div{width:100%}
+}
 </style></head><body data-poll="{{if or .Busy .Checking .Testing}}yes{{end}}" data-busy="{{.Busy}}" data-vm="{{.Task.PID}}" data-tab="{{.Tab}}">
 <div class="bar"><div class="logo"><svg viewBox="0 0 36 36"><rect width="36" height="36" rx="11" fill="#305ee5"/><path d="M7 13 18 7l11 6-11 6z" fill="white"/><path d="m7 18 11 6 11-6M7 23l11 6 11-6" fill="none" stroke="#b4ddff" stroke-width="2.3"/></svg>GBOS Launcher</div>
 
 {{$connect:=or (eq .Tab "folders") (eq .Tab "share")}}{{$prefs:=or (eq .Tab "maintenance") (eq .Tab "tools") (eq .Tab "downloads")}}
 <nav aria-label="主导航">
-<a class="{{if not (or $connect $prefs)}}on{{end}}" href="{{.Path}}">虚拟机</a>
-<a class="{{if $connect}}on{{end}}" href="{{.Path}}?tab=folders">连接</a>
-<a class="{{if $prefs}}on{{end}}" href="{{.Path}}?tab=downloads">设置</a>
+<a class="{{if not (or $connect $prefs)}}on{{end}}" href="{{.Path}}"><svg aria-hidden="true" viewBox="0 0 24 24"><path d="M3 4h18v13H3zM8 21h8M12 17v4"/></svg>虚拟机</a>
+<a class="{{if $connect}}on{{end}}" href="{{.Path}}?tab=folders"><svg aria-hidden="true" viewBox="0 0 24 24"><path d="M10 13a5 5 0 0 0 7 0l3-3a5 5 0 0 0-7-7l-2 2M14 11a5 5 0 0 0-7 0l-3 3a5 5 0 0 0 7 7l2-2"/></svg>连接</a>
+<a class="{{if $prefs}}on{{end}}" href="{{.Path}}?tab=downloads"><svg aria-hidden="true" viewBox="0 0 24 24"><path d="M3 7h4m4 0h10M3 17h10m4 0h4M7 5h4v4H7zM13 15h4v4h-4z"/></svg>设置</a>
 </nav>
-<a class="btn" data-panel="activity" href="{{.Path}}?tab=tasks">☷　活动 <span id="signal">{{if .Busy}}<span class="pill wait">进行中</span>{{end}}</span></a></div>
+<a class="btn" data-panel="activity" href="{{.Path}}?tab=tasks"><svg aria-hidden="true" viewBox="0 0 24 24"><path d="M2 12h5l3-9 4 18 3-9h5"/></svg>活动<span id="signal">{{if .Busy}}<span class="pill wait">进行中</span>{{end}}</span></a></div>
 <main><div class="wrap"><div id="offline" class="note" hidden role="alert">暂时无法获取最新状态，正在重试。</div>
 <header><h1>{{if $connect}}连接{{else if $prefs}}设置{{else if or (eq .Tab "storage") (eq .Tab "vault")}}存储与恢复{{else}}我的虚拟机{{end}}</h1>
 {{if or (eq .Tab "storage") (eq .Tab "vault")}}<a href="{{.Path}}">返回总览</a>{{else if not (or $prefs $connect)}}<a data-panel="hardware" href="{{.Path}}?tab=settings">虚拟机配置 →</a>{{end}}</header>
@@ -197,7 +256,7 @@ h1{font-size:27px}h2{overflow-wrap:anywhere}.sub{display:flex;gap:6px;flex-wrap:
 {{if and .Samples .Config.China}}<div class="note">当前策略　{{if .Routes.DirectGit}}GitHub 直连优先{{else}}GitHub 代理优先{{end}} · {{if and .Config.Mirror (not .Routes.DirectRecovery)}}自定义镜像优先{{else}}Google 官方优先{{end}}</div>{{end}}
 </section></div>
 {{else if eq .Tab "maintenance"}}
-<section><div class="between"><h2>GBOS Launcher　v0.13.1</h2><a target="_blank" rel="noreferrer" href="https://github.com/U0Axuan/gbos-launcher/releases">发布记录 ↗</a></div>
+<section><div class="between"><h2>GBOS Launcher　v0.13.2</h2><a target="_blank" rel="noreferrer" href="https://github.com/U0Axuan/gbos-launcher/releases">发布记录 ↗</a></div>
 <p>{{if .UpdateNote}}{{.UpdateNote}}{{else}}检查 Windows x64 测试版和正式版。{{end}}</p>
 <form method="post" action="{{.Path}}" class="row"><button name="act" value="check-release" {{if or .Busy .Checking .Updated}}disabled{{end}}>检查更新</button>
 {{if .Next}}<input type="hidden" name="tag" value="{{.Next}}"><button class="primary" name="act" value="upgrade" {{if or .Busy .Checking}}disabled{{end}}>下载并安装 {{.Next}}</button>{{end}}</form>
@@ -242,9 +301,10 @@ h1{font-size:27px}h2{overflow-wrap:anywhere}.sub{display:flex;gap:6px;flex-wrap:
 {{if .Valid}}<form method="post" action="{{.Path}}"><label><input type="checkbox" name="review" value="yes" required>我已检查并信任本地脚本。</label><div class="row"><button name="act" value="prepare">准备镜像</button><button name="act" value="start" {{if not .Ready}}disabled{{end}}>启动本地项目</button></div></form>{{end}}</fieldset><p class="line">{{.Status}}</p></details></section>{{end}}
 
 </div>
-<div class="foot between"><small>GBOS Launcher　v0.13.1　·　Windows x64 测试版</small><form method="post" action="{{.Path}}"><button id="exit" name="act" value="exit" {{if .Busy}}disabled{{end}}>退出启动器</button></form></div>
+<div class="foot between"><small>GBOS Launcher　v0.13.2　·　Windows x64 测试版</small><form method="post" action="{{.Path}}"><button id="exit" name="act" value="exit" {{if .Busy}}disabled{{end}}>退出启动器</button></form></div>
 </div></main>
-<div class="panel" id="hardware" role="region" aria-label="虚拟机配置" {{if ne .Tab "settings"}}hidden{{end}}><div class="between"><h2>虚拟机配置</h2><a class="btn" data-close href="{{.Path}}">关闭</a></div>
+<div id="shade" hidden></div>
+<div class="panel" id="hardware" role="dialog" aria-modal="true" aria-label="虚拟机配置" {{if ne .Tab "settings"}}hidden{{end}}><div class="between"><h2>虚拟机配置</h2><a class="btn" data-close href="{{.Path}}">关闭</a></div>
 <div id="config">
 <form method="post" action="{{.Path}}"><fieldset {{if .Busy}}disabled{{end}}>
 <input type="hidden" name="scope" value="hardware"><section><h2>虚拟硬件</h2><p>建议为 Windows 保留至少一半的内存和处理器资源。</p>
@@ -257,7 +317,7 @@ h1{font-size:27px}h2{overflow-wrap:anywhere}.sub{display:flex;gap:6px;flex-wrap:
 {{else}}<p>尚未检测到 prepared/base-virgl.qcow2。需要兼容的 QEMU、WSL 和上游镜像构建工具。</p>{{end}}</details></section>{{end}}
 
 </div></div>
-<div class="panel" id="activity" role="region" aria-label="活动" {{if ne .Tab "tasks"}}hidden{{end}}><div class="between"><h2>活动</h2><a class="btn" data-close href="{{.Path}}">关闭</a></div>
+<div class="panel" id="activity" role="dialog" aria-modal="true" aria-label="活动" {{if ne .Tab "tasks"}}hidden{{end}}><div class="between"><h2>活动</h2><a class="btn" data-close href="{{.Path}}">关闭</a></div>
 <div id="progress">{{if .Task.RouteNote}}<div class="note">{{.Task.RouteNote}}</div>{{end}}
 <section><div class="between"><h2>{{if .Status}}{{.Status}}{{else}}{{.State}}{{end}}</h2>{{if .Task.Active}}<b class="big">{{if .Task.Total}}{{.Task.Percent}}%{{else}}连接中{{end}}</b>{{end}}</div>
 {{if .Task.VM}}<div class="spec"><div><small>QEMU 进程</small><b>{{.Task.PID}}</b></div><div><small>运行时长</small><b>{{.Task.Uptime}}</b></div><div><small>处理器</small><b>{{.Config.CPU}} 核</b></div><div><small>内存</small><b>{{.Config.RAM}} GB</b></div></div>
