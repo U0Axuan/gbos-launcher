@@ -27,3 +27,4 @@ func openFeatures() error                                       { return fmt.Err
 func lockInstance(f *os.File) error {
 	return syscall.Flock(int(f.Fd()), syscall.LOCK_EX|syscall.LOCK_NB)
 }
+func activateExisting() bool { return false }

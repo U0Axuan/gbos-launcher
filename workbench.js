@@ -7,11 +7,23 @@
   const bar = document.querySelector('.bar');
   const main = document.querySelector('main');
   bar.querySelector('nav .on')?.setAttribute('aria-current','page');
+  for (const group of document.querySelectorAll('nav,.sub')) {
+    group.addEventListener('keydown', e => {
+      if (e.altKey || e.ctrlKey || e.metaKey || !['ArrowLeft','ArrowRight','Home','End'].includes(e.key)) return;
+      const links = [...group.querySelectorAll('a')];
+      const i = links.indexOf(e.target);
+      if (i < 0) return;
+      e.preventDefault();
+      const next = e.key === 'Home' ? 0 : e.key === 'End' ? links.length-1 :
+        (i + (e.key === 'ArrowRight' ? 1 : -1) + links.length) % links.length;
+      links[next].focus();
+    });
+  }
   let opener;
   function show(name) {
     for (const p of panels) p.hidden = p.id !== name;
     shade.hidden = !name;
-    bar.inert = main.inert = !!name;
+    document.querySelector("footer").inert = bar.inert = main.inert = !!name;
     if (name) byId(name).querySelector('[data-close]').focus({preventScroll:true});
     else if (opener?.isConnected) opener.focus({preventScroll:true});
     if (['settings','tasks'].includes(body.dataset.tab)) {
@@ -81,7 +93,7 @@
       }
       else if (before.busy === 'true') patch(doc,'summary');
       if (change) patch(doc,'config');
-      for (const key of ['traffic','signal','progress','logs','history','routes']) patch(doc,key);
+      for (const key of ['liveState','traffic','signal','progress','logs','history','routes']) patch(doc,key);
       byId('exit').disabled = after.busy === 'true';
       Object.assign(before,after);
       byId('offline').hidden = true;

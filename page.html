@@ -80,6 +80,47 @@ section,.hero,.planbox{border-radius:13px;box-shadow:none;padding:20px;margin-bo
  main{scrollbar-gutter:auto}.panel{width:min(100%,470px);padding-inline:12px}
  section,.hero{padding:15px}.hero>div{width:100%}
 }
+/* The desktop status strip stays visible while the workspace scrolls. */
+footer.foot{margin:0;flex:none;padding:4px 3%;background:#fafbfd;gap:8px;user-select:none}
+footer.foot small,footer.foot button{font-size:12px}
+footer.foot button{padding:2px 9px;border:0;color:#445a78}
+footer.foot form{display:flex;align-items:center;gap:12px}
+#liveState{display:flex;gap:8px;align-items:center;min-width:0}
+#liveState:before{content:"";background:#8d9bb0;width:7px;height:7px;border-radius:50%}
+body[data-busy=true] #liveState:before{background:#2ba97f}
+#liveState a{font-variant-numeric:tabular-nums}
+#liveState:before{flex:none}
+footer.foot form{flex:none}
+@media(max-width:420px){#liveState{font-size:11px;gap:4px}}
+@media(max-width:650px){footer .version{display:none}}
+@media(max-height:500px){footer.foot{padding-block:1px}}
+@media(prefers-color-scheme:dark){
+ :root{color-scheme:dark;--canvas:#10151f;--surface:#1a2230;--raised:#252f41;--edge:#344155;--fg:#edf2fc;--secondary:#b2bfd4;--accent:#9bc1ff}
+ body{background:var(--canvas);color:var(--fg)}
+ section,.bar,footer.foot,.panel,.panel>.between,#hardware fieldset>.row{background:var(--surface);border-color:var(--edge)}
+ .bar nav,textarea,input,select,pre{background:var(--canvas);border-color:var(--edge);color:var(--fg)}
+ button,a.btn,summary.btn,.note,.traffic,.guide a{background:var(--raised);border-color:var(--edge);color:var(--fg)}
+ .bar nav a,.bar>.btn,.sub a,footer.foot button,p,small,.muted,.path,.track span{color:var(--secondary)}
+ a,.panel summary,.linktext,.traffic strong,.linkcard:hover h2,.track .now{color:var(--accent)}
+ .linkcard{color:var(--fg)}
+ .bar nav a:hover,.guide a:hover,button:hover,a.btn:hover{background:#32425c;color:white}
+ .bar nav .on,.sub .on{background:#263d61;color:#bed8ff;box-shadow:none}
+ .shelf{background:linear-gradient(115deg,#1b2432,#192e4c);border-color:#354c6d}
+ .hero{background:linear-gradient(115deg,#182c50,#1e4178)}
+ .hero a.btn,.hero button.primary{background:#e1edff;color:#163560}
+ .hero button:not(.primary):not(.danger){color:#e0eaff}
+ .hero button.primary:hover,.hero a.btn:hover{background:white;color:#163560}
+ button.primary{background:#345fd9;color:white;border-color:#4872f1}
+ button.danger{color:#ffadb2}
+ .errorbox,#offline{background:#392c21;border-color:#79553b;color:#ffdbad}
+ .errorbox h3{color:#ffcea1}.errorbox p{color:#ead4c3}
+ .line,.spec div,.planline,.panel section{border-color:var(--edge)}
+ .pill{color:#c5d5ed;background:#2c3950}
+ .pill.ok{background:#143e38;color:#9eedd4}
+ .pill.wait{background:#49351a;color:#ffda99}
+ .track .past{color:#85dec4}.spark{background:var(--canvas)}
+ :focus-visible{outline-color:#94c2ff}
+}
 </style></head><body data-poll="{{if or .Busy .Checking .Testing}}yes{{end}}" data-busy="{{.Busy}}" data-vm="{{.Task.PID}}" data-tab="{{.Tab}}">
 <div class="bar"><div class="logo"><svg viewBox="0 0 36 36"><rect width="36" height="36" rx="11" fill="#305ee5"/><path d="M7 13 18 7l11 6-11 6z" fill="white"/><path d="m7 18 11 6 11-6M7 23l11 6 11-6" fill="none" stroke="#b4ddff" stroke-width="2.3"/></svg>GBOS Launcher</div>
 
@@ -256,7 +297,7 @@ section,.hero,.planbox{border-radius:13px;box-shadow:none;padding:20px;margin-bo
 {{if and .Samples .Config.China}}<div class="note">当前策略　{{if .Routes.DirectGit}}GitHub 直连优先{{else}}GitHub 代理优先{{end}} · {{if and .Config.Mirror (not .Routes.DirectRecovery)}}自定义镜像优先{{else}}Google 官方优先{{end}}</div>{{end}}
 </section></div>
 {{else if eq .Tab "maintenance"}}
-<section><div class="between"><h2>GBOS Launcher　v0.13.2</h2><a target="_blank" rel="noreferrer" href="https://github.com/U0Axuan/gbos-launcher/releases">发布记录 ↗</a></div>
+<section><div class="between"><h2>GBOS Launcher　v0.13.3</h2><a target="_blank" rel="noreferrer" href="https://github.com/U0Axuan/gbos-launcher/releases">发布记录 ↗</a></div>
 <p>{{if .UpdateNote}}{{.UpdateNote}}{{else}}检查 Windows x64 测试版和正式版。{{end}}</p>
 <form method="post" action="{{.Path}}" class="row"><button name="act" value="check-release" {{if or .Busy .Checking .Updated}}disabled{{end}}>检查更新</button>
 {{if .Next}}<input type="hidden" name="tag" value="{{.Next}}"><button class="primary" name="act" value="upgrade" {{if or .Busy .Checking}}disabled{{end}}>下载并安装 {{.Next}}</button>{{end}}</form>
@@ -301,8 +342,11 @@ section,.hero,.planbox{border-radius:13px;box-shadow:none;padding:20px;margin-bo
 {{if .Valid}}<form method="post" action="{{.Path}}"><label><input type="checkbox" name="review" value="yes" required>我已检查并信任本地脚本。</label><div class="row"><button name="act" value="prepare">准备镜像</button><button name="act" value="start" {{if not .Ready}}disabled{{end}}>启动本地项目</button></div></form>{{end}}</fieldset><p class="line">{{.Status}}</p></details></section>{{end}}
 
 </div>
-<div class="foot between"><small>GBOS Launcher　v0.13.2　·　Windows x64 测试版</small><form method="post" action="{{.Path}}"><button id="exit" name="act" value="exit" {{if .Busy}}disabled{{end}}>退出启动器</button></form></div>
 </div></main>
+<footer class="foot between">
+ <small id="liveState">{{if .Busy}}<a data-panel="activity" href="{{.Path}}?tab=tasks">{{if .Task.VM}}虚拟机运行中　{{.Task.Uptime}}{{else}}{{.State}}{{if and .Task.Active .Task.Total}}　{{.Task.Percent}}%{{end}}{{end}}</a>{{else}}{{.State}}{{end}}</small>
+ <form method="post" action="{{.Path}}"><small class="version">GBOS Launcher　v0.13.3</small><button id="exit" name="act" value="exit" {{if .Busy}}disabled{{end}}>退出启动器</button></form>
+</footer>
 <div id="shade" hidden></div>
 <div class="panel" id="hardware" role="dialog" aria-modal="true" aria-label="虚拟机配置" {{if ne .Tab "settings"}}hidden{{end}}><div class="between"><h2>虚拟机配置</h2><a class="btn" data-close href="{{.Path}}">关闭</a></div>
 <div id="config">

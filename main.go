@@ -27,7 +27,7 @@ var workbench []byte
 var assets embed.FS
 var page = template.Must(template.ParseFS(assets, "page.html"))
 
-const title = "GBOS Launcher 0.13.2"
+const title = "GBOS Launcher 0.13.3"
 
 var upstreamFiles = []string{"install.ps1", "Start-Googlebook.bat", "launcher/launch_googlebook.py"}
 
@@ -134,6 +134,17 @@ func (s *server) serve(w http.ResponseWriter, r *http.Request) {
 	w.Header().Set("Referrer-Policy", "same-origin")
 	w.Header().Set("X-Content-Type-Options", "nosniff")
 	w.Header().Set("Content-Security-Policy", "default-src 'none'; img-src data:; script-src 'self'; connect-src 'self'; style-src 'unsafe-inline'; form-action 'self'; frame-ancestors 'none'; base-uri 'none'")
+	if r.Method == http.MethodGet && r.URL.Query().Get("ui") == "window-state" {
+		s.mu.Lock()
+		busy := s.busy
+		s.mu.Unlock()
+		if busy {
+			w.WriteHeader(http.StatusConflict)
+		} else {
+			w.WriteHeader(http.StatusNoContent)
+		}
+		return
+	}
 	if r.Method == http.MethodGet && r.URL.Query().Get("ui") == "workbench" {
 		w.Header().Set("Content-Type", "text/javascript; charset=utf-8")
 		w.Write(workbench)
@@ -445,6 +456,9 @@ func runMain() error {
 	}
 	lock, err := acquireInstance(filepath.Dir(logDir))
 	if err != nil {
+		if activateExisting() {
+			return nil
+		}
 		return err
 	}
 	defer lock.Close()

@@ -1,13 +1,16 @@
 package main
 
 import (
+	"encoding/json"
 	"fmt"
+	"net/http"
 	"net/url"
 	"os"
 	"os/exec"
 	"path/filepath"
 	"runtime"
 	"syscall"
+	"time"
 	"unsafe"
 
 	webview "github.com/jchv/go-webview2"
@@ -25,14 +28,52 @@ func windowMain(raw string) {
 	if err != nil || version == "" {
 		os.Exit(2)
 	}
-	area, width, height := desktopFrame()
+	windowURL = raw
+	if root, e := os.UserConfigDir(); e == nil {
+		windowPath = filepath.Join(root, "GBOS Launcher", "window.json")
+		if data, e := os.ReadFile(windowPath); e == nil {
+			var prev savedWindow
+			if json.Unmarshal(data, &prev) == nil && prev.valid() {
+				lastWindow = prev
+			}
+		}
+	}
+	area, dpi := desktopFrame()
+	width, height := initialFrame(int(area.right-area.left), int(area.bottom-area.top), dpi)
+	if lastWindow.valid() {
+		// Only restore to a secondary screen that is still connected.
+		rect := frameRect{int32(lastWindow.X), int32(lastWindow.Y), int32(lastWindow.X + lastWindow.W), int32(lastWindow.Y + lastWindow.H)}
+		monitor, _, _ := userUI.NewProc("MonitorFromRect").Call(uintptr(unsafe.Pointer(&rect)), 0)
+		var info struct {
+			Size         uint32
+			Bounds, Work frameRect
+			Flags        uint32
+		}
+		info.Size = uint32(unsafe.Sizeof(info))
+		if monitor != 0 {
+			if ok, _, _ := userUI.NewProc("GetMonitorInfoW").Call(monitor, uintptr(unsafe.Pointer(&info))); ok != 0 {
+				area = info.Work
+				var x, y uint32
+				get := windows.NewLazySystemDLL("shcore.dll").NewProc("GetDpiForMonitor")
+				if get.Find() == nil {
+					if hr, _, _ := get.Call(monitor, 0, uintptr(unsafe.Pointer(&x)), uintptr(unsafe.Pointer(&y))); hr == 0 {
+						dpi = int(x)
+					}
+				}
+			}
+		}
+	}
+	lastWindow = lastWindow.fit(int(area.left), int(area.top), int(area.right-area.left), int(area.bottom-area.top), dpi)
 	w := webview.NewWithOptions(webview.WebViewOptions{AutoFocus: true, DataPath: filepath.Join(os.Getenv("LOCALAPPDATA"), "GBOS Launcher", "WebView"), WindowOptions: webview.WindowOptions{Title: title, Width: uint(width), Height: uint(height), Center: true, IconId: 101}})
 	if w == nil {
 		os.Exit(2)
 	}
 	defer w.Destroy()
 	hwnd := uintptr(w.Window())
-	positionWindow.Call(hwnd, 0, uintptr(int(area.left)+(int(area.right-area.left)-width)/2), uintptr(int(area.top)+(int(area.bottom-area.top)-height)/2), uintptr(width), uintptr(height), 0x14)
+	positionWindow.Call(hwnd, 0, uintptr(lastWindow.X), uintptr(lastWindow.Y), uintptr(lastWindow.W), uintptr(lastWindow.H), 0x14)
+	if lastWindow.Maximized {
+		showNative.Call(hwnd, 3)
+	}
 	// Apply the OS-proposed outer rectangle when moving between displays.
 	commonControls.NewProc("SetWindowSubclass").Call(hwnd, syscall.NewCallback(onScaleChange), 1, 0)
 	w.Navigate(raw)
@@ -98,7 +139,7 @@ var positionWindow = userUI.NewProc("SetWindowPos")
 var commonControls = syscall.NewLazyDLL("comctl32.dll")
 var nextWindowProc = commonControls.NewProc("DefSubclassProc")
 
-func desktopFrame() (frameRect, int, int) {
+func desktopFrame() (frameRect, int) {
 	var r frameRect
 	ok, _, _ := userUI.NewProc("SystemParametersInfoW").Call(0x30, 0, uintptr(unsafe.Pointer(&r)), 0) // SPI_GETWORKAREA
 	if ok == 0 || r.right <= r.left || r.bottom <= r.top {
@@ -111,11 +152,24 @@ func desktopFrame() (frameRect, int, int) {
 	if get := userUI.NewProc("GetDpiForSystem"); get.Find() == nil {
 		dpi, _, _ = get.Call()
 	}
-	w, h := initialFrame(int(r.right-r.left), int(r.bottom-r.top), int(dpi))
-	return r, w, h
+	return r, int(dpi)
 }
 
 func onScaleChange(hwnd, msg, wp, lp, id, data uintptr) uintptr {
+	switch msg {
+	case 0x0232: // WM_EXITSIZEMOVE
+		rememberWindow(hwnd)
+	case 0x0005: // WM_SIZE
+		if wp == 2 || (wp == 0 && lastWindow.Maximized) {
+			rememberWindow(hwnd)
+		}
+	case 0x0010: // WM_CLOSE
+		rememberWindow(hwnd)
+		if runningTask() {
+			showNative.Call(hwnd, 6) // SW_MINIMIZE
+			return 0
+		}
+	}
 	// LPARAM carries integer values for most messages. Only WM_DPICHANGED
 	// supplies a RECT. Copy it before calling back into USER32.
 	var r frameRect
@@ -125,4 +179,69 @@ func onScaleChange(hwnd, msg, wp, lp, id, data uintptr) uintptr {
 	}
 	result, _, _ := nextWindowProc.Call(hwnd, msg, wp, lp)
 	return result
+}
+
+// The native window lives on a single locked UI thread in the --window process.
+var windowURL, windowPath string
+var lastWindow savedWindow
+var showNative = userUI.NewProc("ShowWindow")
+
+func rememberWindow(hwnd uintptr) {
+	if windowPath == "" {
+		return
+	}
+	if minimized, _, _ := userUI.NewProc("IsIconic").Call(hwnd); minimized != 0 {
+		return
+	}
+	zoom, _, _ := userUI.NewProc("IsZoomed").Call(hwnd)
+	state := lastWindow
+	state.Maximized = zoom != 0
+	if !state.Maximized {
+		var r frameRect
+		ok, _, _ := userUI.NewProc("GetWindowRect").Call(hwnd, uintptr(unsafe.Pointer(&r)))
+		if ok == 0 {
+			return
+		}
+		state.X, state.Y, state.W, state.H = int(r.left), int(r.top), int(r.right-r.left), int(r.bottom-r.top)
+		if get := userUI.NewProc("GetDpiForWindow"); get.Find() == nil {
+			d, _, _ := get.Call(hwnd)
+			state.DPI = int(d)
+		}
+	}
+	if !state.valid() {
+		return
+	}
+	lastWindow = state
+	if data, err := json.Marshal(state); err == nil {
+		_ = writeSettings(windowPath, data)
+	}
+}
+
+// Bound the local status check. The parent still protects a running task
+// if the WebView process unexpectedly exits or the check fails.
+func runningTask() bool {
+	client := http.Client{Timeout: 450 * time.Millisecond, CheckRedirect: func(*http.Request, []*http.Request) error { return http.ErrUseLastResponse }}
+	resp, err := client.Get(windowURL + "?ui=window-state")
+	if err != nil {
+		return false
+	}
+	defer resp.Body.Close()
+	return resp.StatusCode == http.StatusConflict
+}
+
+// A second launch should bring the existing WebView back from the taskbar.
+func activateExisting() bool {
+	class, _ := windows.UTF16PtrFromString("webview")
+	caption, _ := windows.UTF16PtrFromString(title)
+	hwnd, _, _ := userUI.NewProc("FindWindowW").Call(uintptr(unsafe.Pointer(class)), uintptr(unsafe.Pointer(caption)))
+	if hwnd == 0 {
+		return false
+	}
+	if minimized, _, _ := userUI.NewProc("IsIconic").Call(hwnd); minimized != 0 {
+		userUI.NewProc("ShowWindowAsync").Call(hwnd, 9) // SW_RESTORE
+	}
+	if ok, _, _ := userUI.NewProc("SetForegroundWindow").Call(hwnd); ok == 0 {
+		userUI.NewProc("FlashWindow").Call(hwnd, 1)
+	}
+	return true
 }
