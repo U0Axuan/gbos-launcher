@@ -209,13 +209,13 @@ def launch_vm(root, args, tool, task, report):
         check_disks(folder, tool, marker.exists())
     if not user.exists():
         subprocess.run([tool,'create','-f','qcow2','-F','qcow2','-b',base.name,user.name],
-                       cwd=folder,check=True)
+                       cwd=folder,check=True,timeout=120)
     control = Path(task+'.power')
     while True:
         control.unlink(missing_ok=True)
         report('正在读取上游启动参数')
         dry = subprocess.run([*args, '--adb-port','0','--dry-run'], cwd=root, check=True,
-                             stdout=subprocess.PIPE, encoding='utf-8')
+                             stdout=subprocess.PIPE, encoding='utf-8', timeout=90)
         # Upstream may print patch notices before emitting its JSON plan.
         start = dry.stdout.find('{\n  "command"')
         plan = json.loads(dry.stdout[start:] if start >= 0 else dry.stdout)

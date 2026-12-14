@@ -51,6 +51,8 @@ class DownloadError(RuntimeError):
 
 
 def failure_code(err):
+    if isinstance(err, DiskUnavailable):
+        return "diskbusy"
     if isinstance(err, UnconfirmedShutdown):
         return 'unclean'
     return local_fault(err) or (err.code if isinstance(err, DownloadError) else phase or 'unknown')
@@ -181,6 +183,61 @@ def download(target, sources, expected):
     raise DownloadError(failure)
 
 
+COMPONENTS = ('assets','launcher','patches','scripts','install.ps1','Start-Googlebook.bat',
+              'Start-Googlebook.ps1','LICENSE','.version')
+PENDING = '.gbos-pending'
+
+
+def recover_components(root):
+    pending = root / PENDING
+    if not pending.exists():
+        return
+    begin('scripts', '正在恢复中断前的运行组件')
+    original = json.loads((pending/'original.json').read_text())
+    if not isinstance(original, list) or any(n not in COMPONENTS for n in original):
+        raise ValueError('组件恢复记录无效，已停止')
+    # A restored entry no longer exists in pending. Recovery can itself be interrupted.
+    for name in COMPONENTS:
+        saved, dst = pending/name, root/name
+        if name in original and not saved.exists():
+            if not dst.exists():
+                raise RuntimeError('找不到原组件：'+name)
+            continue
+        if dst.exists():
+            dst.rename(pending/'discard'/name)
+        if saved.exists():
+            saved.rename(dst)
+    pending.rename(root.parent/('interrupted-'+str(time.time_ns())))
+
+
+def swap_components(root, src, version):
+    pending = root/PENDING
+    original = [name for name in COMPONENTS if (root/name).exists()]
+    with tempfile.TemporaryDirectory(dir=root) as tmp:
+        journal = Path(tmp)/'journal'
+        (journal/'discard').mkdir(parents=True)
+        with (journal/'original.json').open('w') as f:
+            json.dump(original, f)
+            f.flush()
+            os.fsync(f.fileno())
+        journal.rename(pending)
+    try:
+        for name in COMPONENTS:
+            dst = root/name
+            if name in original:
+                dst.rename(pending/name)
+            if name == '.version':
+                stamp = pending/'next'
+                stamp.write_text(version)
+                stamp.replace(dst)
+            elif (src/name).exists():
+                (src/name).rename(dst)
+        pending.rename(root.parent/('backup-'+str(time.time_ns())))
+    except Exception:
+        recover_components(root)
+        raise
+
+
 def install_code(root, update, china, direct=False):
     marker = root / '.version'
     current = marker.read_text().strip() if marker.exists() else ''
@@ -210,28 +267,7 @@ def install_code(root, update, china, direct=False):
         src = stage / ('gbos-win-whpx-' + version)
         if not all((src / name).is_file() for name in CORE):
             raise ValueError('不兼容的上游目录结构')
-        backup = root.parent / ('backup-' + str(time.time_ns()))
-        backup.mkdir()
-        moved, added = [], []
-        try:
-            for name in ('assets','launcher','patches','scripts','install.ps1','Start-Googlebook.bat','Start-Googlebook.ps1','LICENSE'):
-                dst = root / name
-                if dst.exists():
-                    dst.rename(backup / name)
-                    moved.append(name)
-                if (src / name).exists():
-                    (src / name).rename(dst)
-                    added.append(name)
-            (stage / 'version').write_text(version)
-            (stage / 'version').replace(marker)
-        except Exception:
-            for name in reversed(added):
-                (root / name).rename(src / name)
-            for name in moved:
-                (backup / name).rename(root / name)
-            raise
-        if not moved:
-            backup.rmdir()
+        swap_components(root, src, version)
 
 
 def accelerated(target):
@@ -394,7 +430,28 @@ def ensure_qemu(root, china=False, direct=False):
         subprocess.run([folder / name, '--version'], check=True, timeout=15)
 
 
+class DiskUnavailable(RuntimeError):
+    pass
+
+
+def guard_disk(root):
+    disk = root/'prepared/userdata.qcow2'
+    if not (root/'prepared/.unclean').exists() or not disk.exists():
+        return
+    folder = find_qemu(root)
+    if not folder:
+        return  # launch_vm still checks the disk after QEMU installation
+    report('检查上次虚拟机的磁盘占用')
+    try:
+        subprocess.run([folder/'qemu-img.exe','info','--output=json',disk],
+                       check=True, timeout=30, stdout=subprocess.DEVNULL)
+    except (OSError, subprocess.SubprocessError) as err:
+        raise DiskUnavailable('无法读取用户盘，请确认上次虚拟机已退出') from err
+
+
 def run(root, action, cfg):
+    guard_disk(root)
+    recover_components(root)
     if action in ('recycle','purge','undelete','snapshot','verify','backup','restore','import-backup'):
         qemu = find_qemu(root)
         if not qemu:

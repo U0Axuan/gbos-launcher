@@ -197,7 +197,7 @@ h1{font-size:27px}h2{overflow-wrap:anywhere}.sub{display:flex;gap:6px;flex-wrap:
 {{if and .Samples .Config.China}}<div class="note">当前策略　{{if .Routes.DirectGit}}GitHub 直连优先{{else}}GitHub 代理优先{{end}} · {{if and .Config.Mirror (not .Routes.DirectRecovery)}}自定义镜像优先{{else}}Google 官方优先{{end}}</div>{{end}}
 </section></div>
 {{else if eq .Tab "maintenance"}}
-<section><div class="between"><h2>GBOS Launcher　v0.13.0</h2><a target="_blank" rel="noreferrer" href="https://github.com/U0Axuan/gbos-launcher/releases">发布记录 ↗</a></div>
+<section><div class="between"><h2>GBOS Launcher　v0.13.1</h2><a target="_blank" rel="noreferrer" href="https://github.com/U0Axuan/gbos-launcher/releases">发布记录 ↗</a></div>
 <p>{{if .UpdateNote}}{{.UpdateNote}}{{else}}检查 Windows x64 测试版和正式版。{{end}}</p>
 <form method="post" action="{{.Path}}" class="row"><button name="act" value="check-release" {{if or .Busy .Checking .Updated}}disabled{{end}}>检查更新</button>
 {{if .Next}}<input type="hidden" name="tag" value="{{.Next}}"><button class="primary" name="act" value="upgrade" {{if or .Busy .Checking}}disabled{{end}}>下载并安装 {{.Next}}</button>{{end}}</form>
@@ -242,7 +242,7 @@ h1{font-size:27px}h2{overflow-wrap:anywhere}.sub{display:flex;gap:6px;flex-wrap:
 {{if .Valid}}<form method="post" action="{{.Path}}"><label><input type="checkbox" name="review" value="yes" required>我已检查并信任本地脚本。</label><div class="row"><button name="act" value="prepare">准备镜像</button><button name="act" value="start" {{if not .Ready}}disabled{{end}}>启动本地项目</button></div></form>{{end}}</fieldset><p class="line">{{.Status}}</p></details></section>{{end}}
 
 </div>
-<div class="foot between"><small>GBOS Launcher　v0.13.0　·　Windows x64 测试版</small><form method="post" action="{{.Path}}"><button id="exit" name="act" value="exit" {{if .Busy}}disabled{{end}}>退出启动器</button></form></div>
+<div class="foot between"><small>GBOS Launcher　v0.13.1　·　Windows x64 测试版</small><form method="post" action="{{.Path}}"><button id="exit" name="act" value="exit" {{if .Busy}}disabled{{end}}>退出启动器</button></form></div>
 </div></main>
 <div class="panel" id="hardware" role="region" aria-label="虚拟机配置" {{if ne .Tab "settings"}}hidden{{end}}><div class="between"><h2>虚拟机配置</h2><a class="btn" data-close href="{{.Path}}">关闭</a></div>
 <div id="config">

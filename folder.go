@@ -279,6 +279,9 @@ func (m *folderShare) put(w http.ResponseWriter, r *http.Request) {
 	}
 	defer m.root.Remove(tmp)
 	n, err := io.Copy(f, r.Body)
+	if err == nil {
+		err = f.Sync()
+	}
 	closeErr := f.Close()
 	if err != nil || closeErr != nil || r.Context().Err() != nil || r.ContentLength >= 0 && n != r.ContentLength {
 		http.Error(w, "Incomplete upload", 400)

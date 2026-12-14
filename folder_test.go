@@ -1,7 +1,9 @@
 package main
 
 import (
+	"fmt"
 	"io"
+	"net"
 	"net/http"
 	"net/http/httptest"
 	"net/url"
@@ -104,6 +106,49 @@ func TestFolderShare(t *testing.T) {
 	}
 	if data, _ := os.ReadFile(file); string(data) != "edited" {
 		t.Fatal("lost original")
+	}
+	// Drop a live socket after the handler has started writing the temporary file.
+	conn, err := net.DialTimeout("tcp", m.listener.Addr().String(), 2*time.Second)
+	if err != nil {
+		t.Fatal(err)
+	}
+	defer conn.Close()
+	auth := req("PUT", "/hello.txt", "").Header.Get("Authorization")
+	if _, err = fmt.Fprintf(conn, "PUT /hello.txt HTTP/1.1\r\nHost: %s\r\nAuthorization: %s\r\nContent-Length: 9999\r\n\r\npartial", m.Address, auth); err != nil {
+		t.Fatal(err)
+	}
+	waitTemp := func(want bool) {
+		t.Helper()
+		until := time.Now().Add(3 * time.Second)
+		for {
+			entries, e := os.ReadDir(dir)
+			if e != nil {
+				t.Fatal(e)
+			}
+			found := false
+			for _, entry := range entries {
+				if strings.HasPrefix(entry.Name(), ".gbos-upload-") {
+					found = true
+				}
+			}
+			if found == want {
+				return
+			}
+			if time.Now().After(until) {
+				t.Fatalf("temporary upload present=%t", found)
+			}
+			time.Sleep(5 * time.Millisecond)
+		}
+	}
+	waitTemp(true)
+	conn.Close()
+	waitTemp(false)
+	if check(req("GET", "/hello.txt", ""), 200) != "edited" {
+		t.Fatal("truncated after disconnect")
+	}
+	check(req("PUT", "/hello.txt", "retried"), 204)
+	if check(req("GET", "/hello.txt", ""), 200) != "retried" {
+		t.Fatal("retry failed")
 	}
 	move := req("MOVE", "/sub/new.txt", "")
 	move.Header.Set("Destination", "http://"+m.Address+"/sub/renamed.txt")

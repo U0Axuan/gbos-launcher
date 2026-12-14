@@ -38,3 +38,11 @@
 - vmops.py 与 test_shutdown.py 增加关机事件确认及异常恢复测试。Linux QEMU TCG 测试客体关机和宿主 QMP quit 均返回 0，只有前者判为正常。Python 31 项通过。
 - config.go、stability.go、update.go 处理配置备份、单实例、更新前后自检与回退。Go race、两平台 vet、Windows 测试编译、Linux 自检通过，重点测试重复 20 次通过。Chromium 模拟恢复提示，检查桌面和窄屏布局。
 - 下一步按 TASKS.md 实测 Windows 10/11 上的更新和 WHPX 关机恢复。尚未验证真实 Googlebook 客体和大陆网络。
+
+## 2026-12-14 · v0.13.1（基于 b2699a1）
+
+- manager.py 通过 .gbos-pending 恢复中断的组件替换，test_interruption.py 覆盖强制退出和二次回滚中断。vmops.py 限制建盘和读取启动参数的等待时间。folder.go 增加上传同步。
+- python3 -B -m unittest discover -v 通过 34 项。go test -race -count=1 ./... 通过 27 项，设置 GBOS_TEST_NATIVE 和 GBOS_TEST_EXE 分别指定 Linux 和 Windows 构建。5 项重点用例另跑 20 轮。双平台 go vet、Windows 测试编译通过。
+- Linux 下 QEMU_SHARE=/usr/share python3 -B tests/qemu_smoke.py 使用 QEMU 10.0.13、SeaBIOS、TCG、qemu-img 和 qemu-io，覆盖关机来源、锁占用与释放、QCOW2 校验。故障用例会输出预期的锁冲突和磁盘头截断错误。
+- 本地 HTTPS 断流换源和实际 TCP 上传断线重传通过。Chromium 1190/390 px 模拟配置及异常关机提示通过。
+- 后续按 TASKS.md 验证 Windows、真实 Googlebook、大陆线路与完整恢复镜像。强制退出测试不覆盖物理断电。
