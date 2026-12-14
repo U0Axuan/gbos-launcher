@@ -124,3 +124,5 @@ Go race 38 项、Python 58 项、双平台 vet、Windows 交叉编译、原生�
 用户提供的 6.12.74 内核日志显示 XSAVE consistency problem: size 832 != kernel_size 576。旧 BIOS 探针自己设置 XCR0，未覆盖 Linux 初始化。增加关闭压缩格式的实验选项，默认关闭，仅对 WHPX 生效。实际内核加临时 PID 1 先验证 AVX 和 YMM，成功后再验证 GL 初始化。现有磁盘和原 cmdline.txt 不改写。
 
 使用上游固定内核、Linux TCG 四核跑通默认及 noxsaves clearcpuid=321，noxsave 负例复现 init 非法指令。未在 Windows WHPX 重现具体大小差异，仍需实机验证。Go race 38 项及 Python 62 项通过，首次本地 Go 测试两项路径断言因 TMPDIR 含 .. 失败，改用规范绝对路径后通过，未放宽校验。双平台 vet、Windows 交叉编译、自检、ZIP 校验、QEMU 关机及磁盘检查通过。
+
+发布准备：Windows x64 构建 49285181869 通过，发布流程锁定产物 16750918484，发布后回下载校验。

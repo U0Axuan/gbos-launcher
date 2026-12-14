@@ -1,0 +1,64 @@
+name: Publish GBOS v0.15.2 pre-release
+on:
+  push:
+    branches: [main]
+    paths: [.github/workflows/publish-v0.15.2.yml]
+  workflow_dispatch:
+permissions:
+  actions: read
+  contents: write
+concurrency:
+  group: gbos-publish-v0-15-2
+  cancel-in-progress: false
+jobs:
+  publish:
+    if: github.repository == 'U0Axuan/gbos-launcher' && github.ref == 'refs/heads/main'
+    runs-on: ubuntu-latest
+    timeout-minutes: 8
+    env:
+      GH_TOKEN: ${{ github.token }}
+      GH_REPO: U0Axuan/gbos-launcher
+      TARGET_SHA: 3bc328d69661a7d30244cb208aa725f3e0841a77
+      RUN_ID: '49285181869'
+      TAG: v0.15.2
+    steps:
+      - name: Verify Windows CI artifact and publish test release
+        shell: bash
+        run: |
+          set -euo pipefail
+          if gh release view "$TAG" >/dev/null 2>&1; then
+            echo "$TAG already exists; nothing was replaced."
+            exit 0
+          fi
+          [[ "$(gh run view "$RUN_ID" --json headSha,conclusion --jq '.headSha + ":" + .conclusion')" == "$TARGET_SHA:success" ]]
+          [[ "$(gh api "repos/$GH_REPO/actions/artifacts/16750918484" --jq '.name + ":" + (.expired|tostring)')" == "GBOS-Launcher-windows-x64:false" ]]
+          work="$(mktemp -d)"
+          gh run download "$RUN_ID" -n GBOS-Launcher-windows-x64 -D "$work/dist"
+          cd "$work/dist"
+          test -s GBOS-Launcher.exe
+          test -s README.md
+          test -s SHA256SUMS.txt
+          sha256sum --check --strict SHA256SUMS.txt
+          zip -q ../GBOS-Launcher-v0.15.2-windows-x64.zip GBOS-Launcher.exe README.md THIRD_PARTY.txt SHA256SUMS.txt
+          cd ..
+          sha256sum GBOS-Launcher-v0.15.2-windows-x64.zip > SHA256SUMS.txt
+          cat > notes.md <<'NOTES'
+          ## Windows x64 便携测试版
+          - 退出旧版，备份重要数据，解压到新目录运行。保留原虚拟机目录，无需重装。
+          - 如日志出现 XSAVE consistency problem 832 != 576，随后 init 报非法指令，请关闭崩溃的 QEMU，取消「CPU 兼容模式」，勾选「WHPX 标准 XSAVE」并保存，运行「测试 AVX 和 OpenGL」。
+          - 已安装镜像时使用实际 Linux 内核与临时 PID 1 检查用户态 AVX 和 YMM，再测试 OpenGL 初始化。若仍报大小不一致，请保留日志并停止重复启动。
+          - 自 0.15.1 起，VirGL 镜像由临时 QEMU 环境构建，无需 WSL。标准快照不包含独立的 VirGL 用户盘。
+          - XSAVE 选项默认关闭。Linux TCG 对照测试通过，尚未确认 Ryzen 7 PRO 3700U 的 Windows WHPX 故障已解决。初始化通过也不能证明 Intel、AMD 或 NVIDIA GPU 已承担实际渲染。
+          - EXE 未签名。附件 SHA256SUMS.txt 校验 ZIP，包内同名文件校验 EXE。
+          NOTES
+          gh release create "$TAG" GBOS-Launcher-v0.15.2-windows-x64.zip SHA256SUMS.txt \
+            --target "$TARGET_SHA" --title "GBOS Launcher v0.15.2 测试版" --prerelease --latest=false --notes-file notes.md
+
+          [[ "$(gh api "repos/$GH_REPO/git/ref/tags/$TAG" --jq .object.sha)" == "$TARGET_SHA" ]]
+          [[ "$(gh release view "$TAG" --json isDraft,isPrerelease --jq '.isDraft == false and .isPrerelease == true')" == true ]]
+          mkdir verify
+          gh release download "$TAG" -D verify
+          cd verify
+          cmp ../SHA256SUMS.txt SHA256SUMS.txt
+          sha256sum --check --strict SHA256SUMS.txt
+          gh release view "$TAG" --json url,assets --jq '.url, (.assets[] | [.name,.size,.digest] | @tsv)'
