@@ -36,7 +36,7 @@ func fixFor(code string) remedy {
 	case "network":
 		return remedy{"下载未完成", "请检查网络或更换线路。恢复镜像将尝试续传，临时组件包需要重新获取。", "downloads", "检查下载线路"}
 	case "avx_test":
-		return remedy{"客体 AVX 测试未通过", "未收到测试客体的成功标记。查看日志核对 QEMU、CPU 指令和引导环境。", "tasks", "查看日志"}
+		return remedy{"客体 AVX 测试未通过", "查看日志中的 x86/fpu 结果。若出现 XSAVE 大小不一致，请尝试 WHPX 标准 XSAVE。", "tasks", "查看日志"}
 	case "gl_test":
 		return remedy{"OpenGL 初始化测试未通过", "CPU 测试已通过，请检查显卡驱动、QEMU 图形模块与 Windows 图形设置。", "tasks", "查看日志"}
 	case "gpu_device":

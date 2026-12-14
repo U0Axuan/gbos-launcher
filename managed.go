@@ -23,15 +23,15 @@ var vmops string
 var gpuBuilder string
 
 func workerScript() string {
-	src := strings.Replace(manager, "from vmops import disk_op, launch_vm, migration, UnconfirmedShutdown, AcceleratorError, check_accelerator_error", vmops, 1)
+	src := strings.Replace(manager, "from vmops import xsave_cmdline, disk_op, launch_vm, migration, UnconfirmedShutdown, AcceleratorError, check_accelerator_error", vmops, 1)
 	src = strings.Replace(src, "from gpu_builder import GPU_PACKAGES, gpu_build", gpuBuilder, 1)
 	return strings.Replace(src, "from vault import vault_action", strings.Replace(vaultSource, "from vmops import check_disks, disk_op", "", 1), 1)
 }
 
 type settings struct {
-	CPU, RAM                             int
-	Screen, Mirror                       string
-	China, Full, AutoCheck, TCG, NoAudio bool
+	CPU, RAM                                            int
+	Screen, Mirror                                      string
+	China, Full, AutoCheck, TCG, NoAudio, StandardXSAVE bool
 }
 
 func (c settings) valid() bool {
@@ -46,13 +46,14 @@ func (s *server) manage(r *http.Request) {
 	action := f("act")
 	cpu, _ := strconv.Atoi(f("cpu"))
 	ram, _ := strconv.Atoi(f("ram"))
-	c := settings{cpu, ram, f("screen"), strings.TrimSpace(f("mirror")), f("china") == "on", f("full") == "on", f("autocheck") == "on", f("tcg") == "on", f("noaudio") == "on"}
+	c := settings{cpu, ram, f("screen"), strings.TrimSpace(f("mirror")), f("china") == "on", f("full") == "on", f("autocheck") == "on", f("tcg") == "on", f("noaudio") == "on", f("standardxsave") == "on"}
 	if action == "save" {
 		switch f("scope") {
 		case "hardware":
 			c.Mirror, c.China, c.AutoCheck = s.cfg.Mirror, s.cfg.China, s.cfg.AutoCheck
 		case "downloads":
 			c.TCG, c.NoAudio = s.cfg.TCG, s.cfg.NoAudio
+			c.StandardXSAVE = s.cfg.StandardXSAVE
 			c.CPU, c.RAM, c.Screen, c.Full = s.cfg.CPU, s.cfg.RAM, s.cfg.Screen, s.cfg.Full
 		}
 	}
@@ -211,6 +212,6 @@ func (s *server) manage(r *http.Request) {
 			s.status = vaultStatus[action]
 			return
 		}
-		s.status = map[string]string{"gpucheck": "客体 AVX 与 OpenGL 初始化通过，实际渲染器仍需核实。", "virgl": "VirGL 虚拟机已退出。", "launch": "虚拟机进程已退出。", "install": "虚拟机已就绪。", "update": "上游脚本检查更新完成。"}[action]
+		s.status = map[string]string{"gpucheck": "客体内核 AVX 与 OpenGL 初始化通过，实际渲染器仍需核实。", "virgl": "VirGL 虚拟机已退出。", "launch": "虚拟机进程已退出。", "install": "虚拟机已就绪。", "update": "上游脚本检查更新完成。"}[action]
 	}()
 }

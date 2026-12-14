@@ -51,13 +51,13 @@ func TestTCGSettings(t *testing.T) {
 	s := server{host: "localhost", token: "test", logDir: filepath.Join(t.TempDir(), "Logs"), hostInfo: "WHPX 未启用"}
 	s.loadConfig()
 	for _, data := range []url.Values{
-		{"scope": {"hardware"}, "tcg": {"on"}, "noaudio": {"on"}, "cpu": {"2"}, "ram": {"4"}, "screen": {"960x540"}},
+		{"scope": {"hardware"}, "tcg": {"on"}, "standardxsave": {"on"}, "noaudio": {"on"}, "cpu": {"2"}, "ram": {"4"}, "screen": {"960x540"}},
 		{"scope": {"downloads"}, "china": {"on"}},
 	} {
 		data.Set("act", "save")
 		send(&s, "POST", s.host, "/test", "", data)
 		s.loadConfig()
-		if !s.cfg.TCG || !s.cfg.NoAudio || s.cfg.Screen != "960x540" {
+		if !s.cfg.StandardXSAVE || !s.cfg.TCG || !s.cfg.NoAudio || s.cfg.Screen != "960x540" {
 			t.Fatal(s.status)
 		}
 	}

@@ -1,4 +1,4 @@
-# GBOS Launcher 0.15.1 · Windows x64 测试版
+# GBOS Launcher 0.15.2 · Windows x64 测试版
 
 通过 WebView2 独立窗口管理 Googlebook OS 社区虚拟机。基于 [gbos-win-whpx](https://github.com/ArtemPozharov/gbos-win-whpx)，与 Google、Lenovo 无隶属关系。
 
@@ -42,11 +42,11 @@
 
 备份未加密。只导入自己信任的备份，校验值只用于识别损坏。请保留足够空间容纳恢复前快照和新盘副本。标准迁移会复制本地快照，外部备份保留在原位置。
 
-## 0.15.1 图形加速测试版
+## 0.15.2 图形加速测试版
 
 1. 在「虚拟机配置」保存 CPU 模式。取消 CPU 兼容模式使用 WHPX，勾选后使用 TCG。标准启动仍使用 SwiftShader。
 2. 双显卡电脑可打开 Windows 图形设置，为实际使用的 qemu-system-x86_64.exe 指定目标 GPU。显卡列表只表示 Windows 枚举结果。
-3. 点击「测试 AVX 和 OpenGL」。临时客体先执行 AVX 和 YMM 指令，再创建 VirGL 设备和 GL 窗口。不会挂载用户盘。测试退出码 33 对应 tests/avx.S 的成功标记。TCG 下通过不能说明 WHPX 通过。测试不能证明具体渲染器或帧率。
+3. 点击「测试 AVX 和 OpenGL」。先用本机已安装的 Android 内核和临时 PID 1 运行 AVX 与 YMM 指令，通过后再用独立测试客体创建 VirGL 设备和 GL 窗口。两项均不挂载用户盘。TCG 下通过不能说明 WHPX 通过。测试不能证明具体渲染器或帧率。
 4. 在图形加速区确认后点击「构建并启动 VirGL」。v0.15.1 直接使用本机基础盘，不需要 WSL。首次构建适配上游 28a4878357，需要支持 virtio-gpu-gl-pci 和 SDL/GTK OpenGL 的 QEMU。启动器自动获取约 38 MiB 的 Debian 工具包，逐个校验 SHA-256 后用现有 QEMU 临时运行构建环境。构建客体无网卡，仅可访问差分盘的 GBVENDOR 区域和临时工作盘。首次建议预留 5 GiB 空间。
 5. 此后从同一入口启动。独立的 userdata-virgl.qcow2 不与标准用户盘同步，现有快照不保护该盘，含 VirGL 盘暂不支持整机迁移。实际的 GPU 选择请用 Windows 任务管理器核对 QEMU 进程的 GPU 引擎，并对照客体图形渲染器。Intel、AMD、NVIDIA 的 Windows 实机认证尚未完成。
 
@@ -78,12 +78,12 @@
 
 下载运行组件和恢复镜像时可暂停、继续、取消。响应需等待当前网络请求或分段完成。取消后保留恢复镜像 .part，运行组件下次重新下载。安装便携 Python、校验、写入磁盘和运行虚拟机期间不提供这些按钮。下载速度为本次连接平均值，包括暂停时间。任务运行时每两秒检查变化，只更新相关界面区域。
 
-从 0.2.0 至 0.15.0 升级时，先关闭虚拟机并退出旧版，解压到新目录运行。自动沿用原来的托管数据和设置。请勿同时打开两版。
+从 0.2.0 至 0.15.1 升级时，先关闭虚拟机并退出旧版，解压到新目录运行。自动沿用原来的托管数据和设置。请勿同时打开两版。
 
 ## 更新与测速
 
 - 「设置 → 下载与加速」可开启启动时检查更新，默认关闭。也可在「设置 → 版本与组件」手动查询。检查会访问 GitHub 官方 Releases API，包含测试版，仅识别 v主版.次版.修订号 和对应的 GBOS-Launcher-v版本号-windows-x64.zip。仅推送源码不会触发更新。
-- 点击「下载并安装」后，验证 GitHub API 提供的 SHA-256 与 Windows x64 文件格式。只替换当前 EXE，保留同目录 .v0.15.1.bak 文件。退出后重新打开生效。目标不可写时请手动解压新版。需要回退时，退出后将当前 EXE 移到其他目录，再把备份改名为 GBOS-Launcher.exe。EXE 未签名。
+- 点击「下载并安装」后，验证 GitHub API 提供的 SHA-256 与 Windows x64 文件格式。只替换当前 EXE，保留同目录 .v0.15.2.bak 文件。退出后重新打开生效。目标不可写时请手动解压新版。需要回退时，退出后将当前 EXE 移到其他目录，再把备份改名为 GBOS-Launcher.exe。EXE 未签名。
 - 「开始测速」并发访问 GitHub 直连、gh-proxy.org、Google、QEMU 官方站和已填写的镜像。即使关闭加速，主动测速仍会访问这些服务。每条线路最多读取 512 KiB 并检查 ZIP 或 EXE 文件头，速度包含连接耗时。仅在启用加速时，本次会话按两组测试结果调整下载顺序。失败后尝试备选源。更改加速开关、镜像地址或重启会清除测速结果。
 - 便携部署下载 [QEMU Windows 11.1.0](https://qemu.weilnetz.de/w64/2026/) 和 [7-Zip 26.06](https://github.com/ip7z/7zip/releases/tag/26.06)，按内置 SHA-256 校验，在临时目录解压，通过版本命令后移入 VM 下的 qemu 文件夹。不会运行 QEMU 安装器。非空目录不会被覆盖。取消下载将停止操作，不会继续调用 winget。启动器 ZIP 不捆绑这些第三方程序。
 - 通过测试的范围包括实际 Windows 压缩包内容检查、模拟线路回退、下载校验和临时文件替换。Windows 上正在运行的 EXE 更新和完整 WHPX 启动仍需实测。
@@ -199,3 +199,11 @@ Linux 下可运行 sh tests/avx.sh 验证 Q35 与 TCG 执行 AVX 指令。需要
 在「虚拟机配置」中可选 960×540 和关闭虚拟声卡。前者相对 1280×720 减少约 44% 的请求像素数，后者去掉 USB 音频和 DirectSound 设备。默认保持原设置。标准镜像的 SwiftShader 在 CPU 上渲染，TCG 也占用 CPU。低分辨率无法保证流畅，VirGL 另需兼容组件及专用镜像。
 
 关机请求发出后需要客体响应。超时或 QMP 写入断开时，若客体仍可操作，请在系统内关机。未收到客体正常关机确认时不会自动重启，下次启动会只读检查磁盘。任务日志记录加速器、显示设备参数与音频选择。
+
+### 0.15.2 WHPX 标准 XSAVE（实验）
+
+如果日志显示 XSAVE consistency problem，随后 init 执行 AVX 失败，请关闭已崩溃的 QEMU。取消「CPU 兼容模式」，勾选「WHPX 标准 XSAVE」，保存设置，然后运行「测试 AVX 和 OpenGL」。确认日志包含 WHPX、using 'standard' format 和 GBOS_LINUX_AVX_OK 后，再尝试完整启动。
+
+该选项仅在 WHPX 下为 Linux 6.12 客体命令行追加 noxsaves clearcpuid=321，使内核不使用 XSAVES 和 XSAVEC，保留基本 XSAVE 与 AVX。不会修改 Windows、基础盘或原 cmdline.txt。清除内核 CPU 特性可能产生内核配置警告。取消选项即可恢复默认。若测试仍报 832 != 576，保留日志并停止反复启动。通过此测试也不能保证完整系统可运行。
+
+tests/linux_avx.S 是测试用 PID 1 源码。可在 Linux x86-64 下使用 python3 tests/build_linux_avx.py 核对嵌入内容。

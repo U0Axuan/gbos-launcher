@@ -114,7 +114,7 @@ def panic_reason(log):
         return ''
     if b'init[1] trap invalid opcode' in log and b'Attempted to kill init!' in log:
         if b'<c5> f8 57 c0' in log.lower():
-            return 'init 执行 AVX 指令失败，客体已停止。关闭 QEMU 后可在虚拟机配置中尝试 CPU 兼容模式。'
+            return 'init 执行 AVX 指令失败，客体已停止。关闭 QEMU 后请检查内核 AVX 测试结果。'
         return 'init 遇到非法指令，客体已停止。请检查串口日志及 CPU 兼容性。'
     return '客体内核异常，请检查串口日志'
 
@@ -267,7 +267,14 @@ def check_gpu_plan(cmd, tcg):
         raise ValueError('未收到完整 VirGL / OpenGL 参数，停止启动')
 
 
-def launch_vm(root, args, tool, task, report):
+def xsave_cmdline(line):
+    # Linux 6.12 x86 feature 10*32+1 is XSAVEC. Keep XSAVE and AVX enabled.
+    if any(x == 'noxsave' or x.startswith('clearcpuid=') for x in line.split()):
+        raise ValueError('已有冲突的 XSAVE 启动参数，保留原配置')
+    return line.rstrip() + ' noxsaves clearcpuid=321'
+
+
+def launch_vm(root, args, tool, task, report, standard_xsave=False):
     folder = root/'prepared'
     virgl = 'virgl' in args
     marker = folder/('.unclean-virgl' if virgl else '.unclean')
@@ -300,6 +307,12 @@ def launch_vm(root, args, tool, task, report):
         cmd = plan['command']
         if Path(plan['disk']).resolve()!=user.resolve() or Path(cmd[0]).name.lower()!='qemu-system-x86_64.exe':
             raise ValueError('上游命令不兼容，未启动虚拟机')
+        if standard_xsave:
+            if '-accel' not in cmd or cmd[cmd.index('-accel')+1]!='whpx' or cmd.count('-append')!=1:
+                raise ValueError('标准 XSAVE 仅适用于 WHPX 内核启动')
+            pos = cmd.index('-append')+1
+            cmd[pos] = xsave_cmdline(cmd[pos])
+            print('WHPX 标准 XSAVE 已请求，保留 AVX 和硬件加速')
         if virgl:
             check_gpu_plan(cmd, 'tcg' in args)
             print('已请求 VirGL 图形加速，实际 GPU 使用需在宿主机核实。')

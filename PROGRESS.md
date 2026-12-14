@@ -118,3 +118,9 @@ Go race 38 项、Python 58 项、双平台 vet、Windows 交叉编译、原生�
 移除 wsl.exe、发行版发现、apt 安装与重新解压恢复 ZIP 的构建路径。gpu_builder.py 从 Debian 软件包提取内核、BusyBox、erofs-utils 和运行库。共 14 个文件约 38.1 MiB，支持国内镜像和校验缓存。通过已有 QEMU 启动无网络、768 MiB 临时客体，只附加差分盘中受限的 GBVENDOR 区域与临时工作盘，成功后保留独立 overlay。默认启动仍使用原标准盘。
 
 本地 Go race 38 项、Python 60 项、双平台 vet、Windows 交叉编译、启动器自检和 Linux QEMU 测试通过。额外使用上游 28a4878357 的真实 Mesa 与 plat_file_contexts、合成 GPT 和测试 vendor 分区完成临时客体构建。回读 EROFS 验证 EGL 配置、libgallium 文件内容与基础盘哈希。未验证真实完整 Ruby 镜像、Windows VirGL 桌面和显卡负载。
+
+## 0.15.2 · 2026-12-14
+
+用户提供的 6.12.74 内核日志显示 XSAVE consistency problem: size 832 != kernel_size 576。旧 BIOS 探针自己设置 XCR0，未覆盖 Linux 初始化。增加关闭压缩格式的实验选项，默认关闭，仅对 WHPX 生效。实际内核加临时 PID 1 先验证 AVX 和 YMM，成功后再验证 GL 初始化。现有磁盘和原 cmdline.txt 不改写。
+
+使用上游固定内核、Linux TCG 四核跑通默认及 noxsaves clearcpuid=321，noxsave 负例复现 init 非法指令。未在 Windows WHPX 重现具体大小差异，仍需实机验证。Go race 38 项及 Python 62 项通过，首次本地 Go 测试两项路径断言因 TMPDIR 含 .. 失败，改用规范绝对路径后通过，未放宽校验。双平台 vet、Windows 交叉编译、自检、ZIP 校验、QEMU 关机及磁盘检查通过。

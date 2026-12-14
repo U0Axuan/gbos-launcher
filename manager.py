@@ -1,6 +1,6 @@
 """Run in isolated Python, embedded in the launcher."""
 import hashlib
-from vmops import disk_op, launch_vm, migration, UnconfirmedShutdown, AcceleratorError, check_accelerator_error
+from vmops import xsave_cmdline, disk_op, launch_vm, migration, UnconfirmedShutdown, AcceleratorError, check_accelerator_error
 from vault import vault_action
 from gpu_builder import GPU_PACKAGES, gpu_build
 import http.client
@@ -604,15 +604,55 @@ def guest_test(exe, medium, tcg, backend=None):
         raise RuntimeError(f'测试客体没有返回预期标记，退出码 {result.returncode}')
 
 
-def graphics_test(exe, tcg):
+# Rebuild with tests/build_linux_avx.py. Tiny static PID 1 and console nodes.
+LINUX_PROBE = bytes.fromhex('1f8b0800000000000203333037303730348000306d62989a62801d181a90074c608c94d43206060603643b8dc084a1850185769aa2a94f46b2533f393faf383f2715dd6e532ad90d539704a52d91edcece2d4e47b3d7184458101bce86491624868141665e66090343bdab8f1b132323030c3031d8318078150c0e60be0354fc07030238305800d5383030035583d4b23230a0c822d3cfa03c18cd2000a13c9adf381cfd117ee0e81f4116951d4c20915e5b6f20b50f64a2e1257ed6cee33b18c1c2a64a406a971090e067ddb11248ed5f7befe1bf7d9992421abbeefc53747605a9e6e77677f20f8ef7f1f40b8d88770c8b88f7f7e6d24704ad5e7146714951496212835e496a450903c5801b8841ce6383f261e15501e5e7a1a967c4c267c6622e2c9c0409e847492b2644a63d52012cad1a8404397afab806292a2a82ec06005b10475210040000')
+
+
+def kernel_test(exe, medium, kernel, cfg):
+    serial = Path(medium)/'kernel.log'
+    initrd = Path(medium)/'probe.gz'
+    initrd.write_bytes(LINUX_PROBE)
+    tcg = cfg.get('TCG', False)
+    standard = not tcg and cfg.get('StandardXSAVE',False)
+    append = 'console=ttyS0,115200 earlycon=uart8250,io,0x3f8,115200 ignore_loglevel rdinit=/init panic=1 loglevel=8'
+    cmd = [exe]
+    if (exe.parent/'share').is_dir():
+        cmd += ['-L',exe.parent/'share']
+    cmd += ['-machine','q35','-accel','tcg' if tcg else 'whpx',
+            '-cpu','max' if tcg else WHPX_CPU, '-smp',f"sockets=1,cores={cfg['CPU']},threads=1",
+            '-m','768','-nodefaults','-nic','none','-display','none','-no-reboot',
+            '-kernel',kernel.resolve(),'-initrd',initrd,'-serial','file:kernel.log',
+            '-append', xsave_cmdline(append) if standard else append]
+    print('内核测试', 'TCG' if tcg else 'WHPX', cfg['CPU'], '核',
+          '标准 XSAVE' if standard else '默认 CPU 特性')
+    try:
+        result = subprocess.run(cmd,cwd=medium,capture_output=True,timeout=60)
+    finally:
+        data = serial.read_bytes() if serial.exists() else b''
+        for line in data.splitlines():
+            if any(k in line for k in (b'XSAVE consistency',b'Enabled xstate',b'Clearing CPUID',
+                                        b'invalid opcode',b'Kernel panic -',b'GBOS_LINUX_AVX_OK')):
+                print(line.decode('utf-8','replace'))
+    if result.returncode:
+        check_accelerator_error(result.stderr[-4096:])
+    if b'XSAVE consistency problem' in data:
+        raise RuntimeError('内核检测到 XSAVE 状态区大小不一致，AVX 不可用')
+    if result.returncode or b'GBOS_LINUX_AVX_OK' not in data or b'Kernel panic -' in data:
+        raise RuntimeError('客体内核未确认用户态 AVX 与 YMM 指令成功，OpenGL 尚未测试')
+    if standard and b"using 'standard' format" not in data:
+        raise RuntimeError('无法确认内核已采用标准 XSAVE 格式')
+    print('Android 内核用户态 AVX 与 YMM 测试通过')
+
+
+def graphics_test(exe, kernel, cfg):
+    tcg = cfg.get('TCG',False)
     with tempfile.TemporaryDirectory() as tmp:
         boot = Path(tmp)/'avx.img'
         with boot.open('wb') as f:
             f.write(AVX_BOOT)
             f.truncate(4*1024**2)
         begin('avx_test','正在测试客体 AVX 指令')
-        guest_test(exe, tmp, tcg)
-        print('客体 AVX 与 YMM 指令通过', 'TCG' if tcg else 'WHPX')
+        kernel_test(exe, tmp, kernel, cfg)
         begin('gpu_device','正在检查 VirGL 设备')
         backend = gpu_backend(exe)
         begin('gl_test','正在创建 OpenGL 窗口并运行测试客体')
@@ -731,7 +771,7 @@ def run(root, action, cfg):
         folder = find_qemu(root)
         if not folder:
             raise RuntimeError('请先安装 QEMU')
-        return graphics_test(folder/'qemu-system-x86_64.exe', cfg.get('TCG',False))
+        return graphics_test(folder/'qemu-system-x86_64.exe', root/'prepared/kernel', cfg)
     begin('scripts', '正在检查运行组件')
     install_code(root, action == 'update', cfg['China'], bool(cfg.get('DirectGit')))
     if action == 'update':
@@ -775,7 +815,7 @@ def run(root, action, cfg):
             args.extend(['--gpu','virgl','--display-backend',backend])
         if cfg['Full']:
             args.append('--fullscreen')
-        launch_vm(root, args, find_qemu(root)/'qemu-img.exe', task_file, report)
+        launch_vm(root, args, find_qemu(root)/'qemu-img.exe', task_file, report, standard_xsave=bool(cfg.get('StandardXSAVE') and not cfg.get('TCG')))
 
 
 if __name__ == '__main__':

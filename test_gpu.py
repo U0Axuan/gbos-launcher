@@ -27,8 +27,15 @@ class TestGPU(unittest.TestCase):
     def test_guest_probe(self):
         self.assertEqual(m.AVX_BOOT[-2:],b'\x55\xaa')
         self.assertEqual(len(m.AVX_BOOT),512)
-        with patch('subprocess.run',return_value=Mock(returncode=33)) as run, patch.object(m,'gpu_backend',return_value='sdl'):
-            m.graphics_test(Path('qemu.exe'),False)
+        def boot(cmd, **kw):
+            if '-kernel' in cmd:
+                self.assertIn('noxsaves clearcpuid=321',cmd[-1])
+                self.assertNotIn('-drive',cmd)
+                (Path(kw['cwd'])/'kernel.log').write_bytes(b"using 'standard' format.\nGBOS_LINUX_AVX_OK")
+                return Mock(returncode=0)
+            return Mock(returncode=33)
+        with patch('subprocess.run',side_effect=boot) as run, patch.object(m,'gpu_backend',return_value='sdl'):
+            m.graphics_test(Path('qemu.exe'), Path('kernel'), dict(CPU=4,StandardXSAVE=True))
             self.assertEqual(run.call_count,2)
             cmd=run.call_args.args[0]
             self.assertIn('whpx',cmd)
@@ -108,3 +115,18 @@ class PortableBuildTests(unittest.TestCase):
             self.assertIn('-nic',args)
             self.assertEqual(args[args.index('-nic')+1],'none')
             self.assertNotIn('userdata',str(args))
+
+class TestLinuxProbe(unittest.TestCase):
+    def test_inconsistent_xsave(self):
+        def boot(cmd,**kw):
+            (Path(kw['cwd'])/'kernel.log').write_bytes(b'XSAVE consistency problem: size 832 != kernel_size 576')
+            return Mock(returncode=0)
+        with patch('subprocess.run',side_effect=boot) as run, self.assertRaisesRegex(RuntimeError,'XSAVE'):
+            m.graphics_test(Path('exe'),Path('kernel'),dict(CPU=4))
+        self.assertEqual(run.call_count,1)
+
+    def test_conflict(self):
+        for arg in ['noxsave','clearcpuid=23']:
+            with self.assertRaises(ValueError):
+                vmops.xsave_cmdline('root=/dev/ram '+arg)
+        self.assertEqual(vmops.xsave_cmdline('rdinit=/preinit'),'rdinit=/preinit noxsaves clearcpuid=321')
