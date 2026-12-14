@@ -63,7 +63,7 @@ def report(stage, source='', done=0, total=0, speed=0, active=False, paused=Fals
     if not task_file:
         return
     state = dict(Phase=phase, RouteNote=route_note, Stage=stage, Source=source, Done=done, Total=total,
-                 Speed=round(speed, 1), Active=active, Paused=paused, **extra)
+                 Speed=round(speed, 4), Active=active, Paused=paused, **extra)
     tmp = Path(task_file + '.tmp')
     try:
         tmp.write_text(json.dumps(state), encoding='utf-8')
@@ -104,7 +104,7 @@ def digest(path):
 
 def download(target, sources, expected):
     global route_note
-    if phase != 'image':
+    if phase != 'image' and expected != QEMU_HASH:
         route_note = ''
     if target.exists() and (not expected or digest(target) == expected):
         print('复用缓存', target.name)
@@ -143,7 +143,7 @@ def download(target, sources, expected):
                     started = time.monotonic()
                     last = 0
                     with output.open('ab' if offset else 'wb') as out:
-                        while data := resp.read(1048576):
+                        while data := resp.read(65536 if expected == QEMU_HASH else 1048576):
                             out.write(data)
                             now = time.monotonic()
                             if now-last >= 1:
@@ -359,6 +359,117 @@ TOOLS = {
 }
 
 
+QEMU_SIZE = 206615928
+QEMU_CHUNK = 2 * 1024 * 1024
+
+
+def parallel_qemu(target):
+    """Keep four bounded reads in flight. Only a contiguous prefix hits disk."""
+    from collections import deque
+    from concurrent.futures import ThreadPoolExecutor, wait
+    from threading import Event, Lock
+    part = target.with_suffix('.part')
+    start = part.stat().st_size if part.exists() else 0
+    if start > QEMU_SIZE:
+        raise ValueError('QEMU 缓存大小异常')
+    stop = Event()
+    source = 'QEMU 11.1.0 · 官方四路'
+    checkpoint(source, start, QEMU_SIZE)
+    print(source, '续传起点', start, '字节')
+
+    # Count unique bytes received, including ranges waiting for their turn
+    # to be written. Retries never count a prefix twice.
+    received = {}
+    lock = Lock()
+
+    def fetch(offset):
+        end = min(offset+QEMU_CHUNK, QEMU_SIZE)-1
+        req = urllib.request.Request(QEMU_URL, headers={
+            'Range': f'bytes={offset}-{end}', 'Accept-Encoding': 'identity'})
+        for attempt in range(2):
+            if stop.is_set():
+                return
+            try:
+                with urllib.request.urlopen(req, timeout=15) as r:
+                    if (r.status != 206 or not r.geturl().startswith('https://') or
+                            r.headers.get('Content-Range') != f'bytes {offset}-{end}/{QEMU_SIZE}'):
+                        raise ValueError('QEMU 分段响应无效')
+                    buf = bytearray()
+                    while len(buf) < end-offset+1:
+                        if stop.is_set():
+                            return
+                        data = r.read(min(65536, end-offset+1-len(buf)))
+                        if not data:
+                            raise EOFError('分段接收不完整')
+                        buf.extend(data)
+                        with lock:
+                            received[offset] = max(len(buf), received.get(offset, 0))
+                    return buf
+            except (OSError, EOFError, http.client.HTTPException):
+                if attempt:
+                    raise
+
+    pool = ThreadPoolExecutor(4)
+    pending = deque()
+    offsets = iter(range(start, QEMU_SIZE, QEMU_CHUNK))
+
+    def enqueue():
+        offset = next(offsets, None)
+        if offset is not None:
+            pending.append(pool.submit(fetch, offset))
+
+    try:
+        with part.open('ab') as out:
+            for _ in range(4):
+                enqueue()
+            begin = last = time.monotonic()
+            while pending:
+                job = pending[0]
+                wait([job], timeout=.5)
+                if job.done():
+                    out.write(job.result())
+                    out.flush()
+                    pending.popleft()
+                now = time.monotonic()
+                with lock:
+                    done = start + sum(received.values())
+                speed = (done-start)/1048576/max(.01,now-begin)
+                if (now-last >= 4 and done > start) or not pending:
+                    print(f'{done >> 20} / {QEMU_SIZE >> 20} MiB · {speed:.2f} MiB/s')
+                    last = now
+                before = time.monotonic()
+                checkpoint(source, done, QEMU_SIZE, speed)
+                begin += time.monotonic()-before
+                if len(pending) < 4:
+                    enqueue()
+    finally:
+        stop.set()
+        pool.shutdown(wait=True, cancel_futures=True)
+    report('正在校验 QEMU 安装包', source)
+    if part.stat().st_size != QEMU_SIZE or digest(part) != QEMU_HASH:
+        part.unlink()
+        raise DownloadError('checksum')
+    part.replace(target)
+
+
+def download_qemu(target, china):
+    global route_note
+    route_note = ''
+    part = target.with_suffix('.part')
+    if target.exists() and digest(target) == QEMU_HASH:
+        print('复用已校验的 QEMU 安装包')
+        return
+    if china or (part.exists() and part.stat().st_size == QEMU_SIZE):
+        try:
+            return parallel_qemu(target)
+        except (OSError, EOFError, ValueError, http.client.HTTPException, DownloadError) as err:
+            if local_fault(err):
+                raise
+            print('QEMU 分段下载失败，回退单路', err)
+            route_note = 'QEMU 分段请求未完成，已切换官方单路下载。'
+    download(target, [('QEMU 11.1.0 · 官方单路', QEMU_URL)], QEMU_HASH)
+
+
 def validate_bundle(folder):
     required = ('qemu-system-x86_64.exe', 'qemu-img.exe', 'SDL2.dll',
                 'libglib-2.0-0.dll', 'share/bios-256k.bin', 'VERSION')
@@ -383,7 +494,7 @@ def portable_qemu(root, china, direct=False):
                 sources.insert(int(direct), ('7-Zip 加速', 'https://gh-proxy.org/' + url))
             download(stage / name, sources, checksum)
         installer = cache / 'qemu-20260811.exe'
-        download(installer, [('QEMU 11.1.0', QEMU_URL)], QEMU_HASH)
+        download_qemu(installer, china)
         report('正在提取便携 QEMU 11.1.0')
         bundle = stage / 'runtime'
         subprocess.run([stage/'7zr.exe', 'x', stage/'7z2606-x64.exe', '7z.exe', '7z.dll',

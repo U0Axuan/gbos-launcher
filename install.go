@@ -35,7 +35,7 @@ func fixFor(code string) remedy {
 	case "scripts":
 		return remedy{"运行组件准备失败", "请展开任务日志，核对上游脚本下载和解压结果。", "tasks", "查看日志"}
 	case "cancel":
-		return remedy{"下载已取消", "下次安装将检查已有的镜像分片。临时组件包可能需要重新下载。", "downloads", "查看下载设置"}
+		return remedy{"下载已取消", "下次安装将检查已有的 QEMU 和恢复镜像分片。临时组件包可能需要重新下载。", "downloads", "查看下载设置"}
 	case "unknown":
 		return remedy{"任务未完成", "请查看活动日志中的最后一条错误，再决定是否重试。", "tasks", "查看日志"}
 	}

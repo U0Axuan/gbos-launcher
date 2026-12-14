@@ -146,9 +146,10 @@ class ManagerTest(unittest.TestCase):
         with self.assertRaises(ValueError):
             m.validate_bundle(self.root)
 
+    @patch('manager.download_qemu')
     @patch('manager.download')
     @patch('subprocess.run')
-    def test_portable_install(self, run, download):
+    def test_portable_install(self, run, download, qemu):
         def extract(args, **opts):
             if '7z.exe' == args[0].name:
                 target = Path(next(v[2:] for v in args if str(v).startswith('-o')))
@@ -161,7 +162,8 @@ class ManagerTest(unittest.TestCase):
         dest = m.portable_qemu(self.root,True)
         self.assertEqual(dest,self.root/'qemu')
         self.assertFalse((dest/'qemu-system-arm.exe').exists())
-        self.assertEqual(download.call_count,3)
+        self.assertEqual(download.call_count,2)
+        qemu.assert_called_once_with(self.root/'downloads/qemu-20260811.exe', True)
         with self.assertRaises(ValueError):
             m.portable_qemu(self.root,True)
 

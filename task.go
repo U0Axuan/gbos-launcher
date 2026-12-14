@@ -37,6 +37,33 @@ func (s *server) power(act, pid string) {
 		s.status = "未能发送电源请求。"
 	}
 }
+func (t transfer) Rate() string {
+	if t.Paused {
+		return "已暂停"
+	}
+	if t.Speed <= 0 {
+		return "测速中…"
+	}
+	if t.Speed < 1 {
+		return fmt.Sprintf("%.0f KiB/s", t.Speed*1024)
+	}
+	return fmt.Sprintf("%.1f MiB/s", t.Speed)
+}
+
+func (t transfer) ETA() string {
+	if !t.Active || t.Paused || t.Speed <= 0 || t.Total <= t.Done || t.Done <= 0 {
+		return ""
+	}
+	sec := int(float64(t.Total-t.Done) / 1048576 / t.Speed)
+	if sec < 60 {
+		return "当前文件预计不到 1 分钟"
+	}
+	if sec >= 3600 {
+		return fmt.Sprintf("当前文件预计还需 %d 小时 %d 分钟", sec/3600, sec/60%60)
+	}
+	return fmt.Sprintf("当前文件预计还需 %d 分钟", (sec+30)/60)
+}
+
 func (t transfer) Percent() int {
 	if t.Total <= 0 {
 		return 0
@@ -184,4 +211,8 @@ func (v view) stateLabel() string {
 	default:
 		return "首次安装"
 	}
+}
+
+func (t transfer) QEMUDownload() bool {
+	return t.Phase == "qemu" && strings.HasPrefix(t.Source, "QEMU ")
 }

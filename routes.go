@@ -10,6 +10,9 @@ import (
 
 const upstreamSHA = "28a4878357c62684fe716f3c8a00c7fdc4025ac9"
 
+const qemuSetupURL = "https://qemu.weilnetz.de/w64/2026/qemu-w64-setup-20260811.exe"
+const qemuRoute = "QEMU 官方（单路）"
+
 type sample struct {
 	Label, Result string
 	Rate          float64
@@ -34,7 +37,14 @@ func measure(i int, label, url string, client *http.Client) sample {
 		return result
 	}
 	var head [4]byte
-	if _, e = io.ReadFull(r.Body, head[:]); e != nil || string(head[:]) != "PK\x03\x04" {
+	if _, e = io.ReadFull(r.Body, head[:]); e != nil {
+		return result
+	}
+	if label == qemuRoute {
+		if string(head[:2]) != "MZ" {
+			return result
+		}
+	} else if string(head[:]) != "PK\x03\x04" {
 		return result
 	}
 	if _, e = io.CopyN(io.Discard, r.Body, 524288-4); e != nil {
@@ -46,7 +56,7 @@ func measure(i int, label, url string, client *http.Client) sample {
 	return result
 }
 func prefer(rows []sample) routing {
-	return routing{len(rows) > 1 && rows[0].Rate > rows[1].Rate, len(rows) > 3 && rows[2].Rate > rows[3].Rate}
+	return routing{len(rows) > 1 && rows[0].Rate > rows[1].Rate, len(rows) > 3 && rows[3].Label != qemuRoute && rows[2].Rate > rows[3].Rate}
 }
 func (s *server) testRoutes() {
 	urls := []string{"https://codeload.github.com/ArtemPozharov/gbos-win-whpx/zip/" + upstreamSHA, "https://gh-proxy.org/https://github.com/ArtemPozharov/gbos-win-whpx/archive/" + upstreamSHA + ".zip", "https://dl.google.com/device/recovery/ruby-user/16452207/recovery.zip"}
@@ -54,6 +64,8 @@ func (s *server) testRoutes() {
 	if s.cfg.Mirror != "" {
 		urls = append(urls, s.cfg.Mirror)
 	}
+	labels = append(labels[:len(urls)], qemuRoute)
+	urls = append(urls, qemuSetupURL)
 	s.busy = true
 	s.testing = true
 	s.status = "正在检测下载线路。"

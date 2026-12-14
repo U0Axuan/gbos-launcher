@@ -66,3 +66,10 @@
 - Linux 下 Go race 33 项及 Python 34 项通过。Windows x64 EXE 与测试程序编译、双平台 go vet、Linux 自检、PE 资源检查、Linux QEMU TCG 关机及磁盘验证通过。
 - Chromium 模拟 5 种视口 × 12 个状态，验证导航、面板、窗口和全屏分辨率预览。模拟挂起 2.4 秒无 fetch，恢复 500 毫秒内一次 fetch。没有测量 Windows 内存、CPU 或启动耗时。
 - 未完成 Windows 原生集成验收。下一步按 TASKS.md 验证 Windows 10/11、Explorer 重启和 Googlebook 实际显示模式。
+
+## 2026-12-14 · v0.14.1（基于 366faf1）
+
+- 用户实测 QEMU 11.1.0 仅 0.1 MiB/s。原版本 QEMU 只走单路，线路测速未覆盖。manager.py 新增四路分段、连续写入、校验及单路回退，保留旧 .part 名称。routes.go 追加 QEMU 直连测速，task.go 及 page.html 展示文件级估时。
+- 从 qemu.weilnetz.de 实际下载 206615928 字节，四路测试约 204.25 秒，完整 SHA-256 与 QEMU_HASH 一致。追加分段接收统计后，使用最终代码从 202421501 字节位置续传，重新核验成功。网络环境不同，不与用户速度直接比较。
+- Go race 35 项和 Python 41 项通过，Windows x64 构建与测试编译、双平台 vet、自检、PE 与压缩包校验通过。模拟 9 MiB、0.1 MiB/s 在 5 种布局检查当前文件约 31 分钟，页面和后台轮询回归通过。
+- 待 Windows 大陆线路、WHPX 与完整镜像的首次安装验收。没有新增第三方 QEMU 镜像。

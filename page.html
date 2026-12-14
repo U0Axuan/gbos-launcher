@@ -195,7 +195,7 @@ footer.foot form{flex:none}
 <details><summary>电源操作</summary>{{template "power" .}}</details>
 {{else if .Busy}}<p>{{.Status}}</p>
 {{if .Task.RouteNote}}<small class="hint">{{.Task.RouteNote}}</small>{{end}}
-</div><div class="operations">{{if .Task.Active}}<small>{{if .Task.Total}}{{.Task.Percent}}%　·　{{end}}{{.Task.Source}}　·　{{.Task.Volume}}　·　{{.Task.Speed}} MiB/s</small>
+</div><div class="operations">{{if .Task.Active}}<small>{{if .Task.Total}}{{.Task.Percent}}%　·　{{end}}{{.Task.Source}}　·　{{.Task.Volume}}　·　{{.Task.Rate}}</small>
 <progress {{if .Task.Total}}max="100" value="{{.Task.Percent}}"{{end}}></progress>{{end}}
 <a data-panel="activity" class="btn" href="{{.Path}}?tab=tasks">{{if .Task.Active}}管理下载{{else}}查看当前活动{{end}}</a>
 {{else if .Probing}}<p>正在检查虚拟化和运行环境…</p></div><div class="operations"><progress aria-label="正在检查本机环境"></progress>
@@ -219,7 +219,7 @@ footer.foot form{flex:none}
 {{if and .Busy (not .Task.VM) .Task.Phase}}
 <section><div class="between"><h2>安装进度</h2><small>当前阶段 {{.InstallStep}} / 5</small></div>
 <div class="track">{{range $i,$item:=.Steps}}<span class="{{$item.Class}}">{{$item.Name}}</span>{{end}}</div>
-{{if .Task.Active}}<form class="row line" method="post" action="{{.Path}}"><input type="hidden" name="inline" value="yes">{{if .Task.Paused}}<button name="act" value="resume">继续下载</button>{{else}}<button name="act" value="pause">暂停下载</button>{{end}}<button name="act" value="cancel" class="danger">取消下载</button><small>当前请求结束后生效</small></form>{{end}}</section>
+{{if .Task.Active}}<form class="row line" method="post" action="{{.Path}}"><input type="hidden" name="inline" value="yes">{{if .Task.Paused}}<button name="act" value="resume">继续下载</button>{{else}}<button name="act" value="pause">暂停下载</button>{{end}}<button name="act" value="cancel" class="danger">取消下载</button><small>已发出的请求可能稍后结束</small></form>{{end}}</section>
 {{end}}
 {{if .Task.VM}}
 <div class="grid"><section><div class="between"><h2>连接</h2><a href="{{.Path}}?tab=folders">管理 →</a></div>
@@ -323,20 +323,20 @@ footer.foot form{flex:none}
 
 {{else if eq .Tab "downloads"}}
 <form method="post" action="{{.Path}}"><fieldset {{if .Busy}}disabled{{end}}>
-<input type="hidden" name="scope" value="downloads"><section><h2>下载与加速</h2><label><input type="checkbox" name="autocheck" {{if .Config.AutoCheck}}checked{{end}}>启动时自动检查启动器新版（确认后安装）</label><label><input type="checkbox" name="china" {{if .Config.China}}checked{{end}}>启用中国区加速</label><p>首次下载组件优先使用 gh-proxy.org，失败后直连 GitHub。恢复镜像默认尝试 Google 官方四路下载。</p>
+<input type="hidden" name="scope" value="downloads"><section><h2>下载与加速</h2><label><input type="checkbox" name="autocheck" {{if .Config.AutoCheck}}checked{{end}}>启动时自动检查启动器新版（确认后安装）</label><label><input type="checkbox" name="china" {{if .Config.China}}checked{{end}}>启用中国区加速</label><p>首次下载组件优先使用 gh-proxy.org，失败后直连 GitHub。QEMU 安装包和 Google 恢复镜像分别尝试从官方站点四路并行下载，分段失败时回退单路。</p>
 <label class="line">自定义恢复镜像（可选）<input type="url" placeholder="https://…/recovery.zip" name="mirror" value="{{.Config.Mirror}}"></label><small>启用加速时优先使用此地址。仅支持 Ruby 16452207，校验失败自动回退。地址明文保存，请勿填写密钥。</small></section>
 <div class="row"><button class="primary" name="act" value="save">保存设置</button><a class="btn" href="{{.Path}}">返回主页</a><small>{{if .Busy}}任务结束后可修改{{else}}下次安装或启动生效{{end}}</small></div></fieldset></form>
 
 {{if .Status}}<div class="note">{{.Status}}</div>{{end}}<div id="routes">
 <section><div class="between"><h2>下载线路测速</h2>
 <form method="post" action="{{.Path}}"><button class="primary" name="act" value="speed" {{if .Busy}}disabled{{end}}>{{if .Testing}}测速中…{{else if .Samples}}重新测速{{else}}开始测速{{end}}</button></form></div>
-<p>并行读取各线路的前 512 KiB，耗时包含连接时间。{{if .Config.China}}本次运行优先使用同类中更快的线路。{{else}}中国区加速已关闭，测速不会改变官方直连设置。{{end}}</p>
+<p>并行读取各线路的前 512 KiB，耗时包含连接时间。QEMU 测速显示官方单路速度。{{if .Config.China}}本次运行优先使用同类中更快的线路。{{else}}中国区加速已关闭，测速不会改变官方直连设置。{{end}}</p>
 {{if .Testing}}<progress></progress>{{end}}
 {{range .Samples}}<div class="between line"><b>{{.Label}}</b><span class="pill {{if .Rate}}ok{{else}}wait{{end}}">{{.Result}}</span></div>{{end}}
-{{if and .Samples .Config.China}}<div class="note">当前策略　{{if .Routes.DirectGit}}GitHub 直连优先{{else}}GitHub 代理优先{{end}} · {{if and .Config.Mirror (not .Routes.DirectRecovery)}}自定义镜像优先{{else}}Google 官方优先{{end}}</div>{{end}}
+{{if and .Samples .Config.China}}<div class="note">当前策略　{{if .Routes.DirectGit}}GitHub 直连优先{{else}}GitHub 代理优先{{end}} · {{if and .Config.Mirror (not .Routes.DirectRecovery)}}自定义镜像优先{{else}}Google 官方优先{{end}} · QEMU 官方四路优先</div>{{end}}
 </section></div>
 {{else if eq .Tab "maintenance"}}
-<section><div class="between"><h2>GBOS Launcher　v0.14.0</h2><a target="_blank" rel="noreferrer" href="https://github.com/U0Axuan/gbos-launcher/releases">发布记录 ↗</a></div>
+<section><div class="between"><h2>GBOS Launcher　v0.14.1</h2><a target="_blank" rel="noreferrer" href="https://github.com/U0Axuan/gbos-launcher/releases">发布记录 ↗</a></div>
 <p>{{if .UpdateNote}}{{.UpdateNote}}{{else}}检查 Windows x64 测试版和正式版。{{end}}</p>
 <form method="post" action="{{.Path}}" class="row"><button name="act" value="check-release" {{if or .Busy .Checking .Updated}}disabled{{end}}>检查更新</button>
 {{if .Next}}<input type="hidden" name="tag" value="{{.Next}}"><button class="primary" name="act" value="upgrade" {{if or .Busy .Checking}}disabled{{end}}>下载并安装 {{.Next}}</button>{{end}}</form>
@@ -384,7 +384,7 @@ footer.foot form{flex:none}
 </div></main>
 <footer class="foot between">
  <small id="liveState">{{if .Busy}}<a data-panel="activity" href="{{.Path}}?tab=tasks">{{if .Task.VM}}虚拟机运行中　{{.Task.Uptime}}{{else}}{{.State}}{{if and .Task.Active .Task.Total}}　{{.Task.Percent}}%{{end}}{{end}}</a>{{else}}{{.State}}{{end}}</small>
- <form method="post" action="{{.Path}}"><small class="version">GBOS Launcher　v0.14.0</small><button id="exit" name="act" value="exit" {{if .Busy}}disabled{{end}}>退出启动器</button></form>
+ <form method="post" action="{{.Path}}"><small class="version">GBOS Launcher　v0.14.1</small><button id="exit" name="act" value="exit" {{if .Busy}}disabled{{end}}>退出启动器</button></form>
 </footer>
 <div id="shade" hidden></div>
 <div class="panel" id="hardware" role="dialog" aria-modal="true" aria-label="虚拟机配置" {{if ne .Tab "settings"}}hidden{{end}}><div class="between"><h2>虚拟机配置</h2><a class="btn" data-close href="{{.Path}}">关闭</a></div>
@@ -412,8 +412,10 @@ footer.foot form{flex:none}
 <p class="line">请先保存工作。若系统显示电源菜单，请在虚拟机中确认关机。等待 90 秒后仍未退出将取消重启，不会强制断电。</p>
 {{else if .Task.Migration}}<progress max="100" value="{{.Task.Percent}}"></progress><div class="between"><b>{{.Task.Percent}}%　{{.Task.Source}}</b><small>复制和校验合计 {{.Task.Volume}}</small></div>
 {{else if .Task.Active}}<progress max="100" {{if .Task.Total}}value="{{.Task.Percent}}"{{end}}></progress>
-<div class="between"><p>{{.Task.Source}}　·　{{.Task.Volume}}</p><b>{{.Task.Speed}} MiB/s</b></div>
-<form class="row line" method="post" action="{{.Path}}">{{if .Task.Paused}}<button class="primary" name="act" value="resume">继续下载</button>{{else}}<button name="act" value="pause">暂停下载</button>{{end}}<button class="danger" name="act" value="cancel">取消下载</button><small>当前分段结束后生效，保留恢复镜像缓存。</small></form>
+<div class="between"><p>{{.Task.Source}}　·　{{.Task.Volume}}</p><b>{{.Task.Rate}}</b></div>
+{{if .Task.ETA}}<small>{{.Task.ETA}}</small>{{end}}
+{{if eq .Task.Phase "qemu"}}<div class="note">正在准备运行环境（第 2 / 5 步）。百分比仅代表当前文件，下一步将检查系统镜像。</div>{{end}}
+<form class="row line" method="post" action="{{.Path}}">{{if .Task.Paused}}<button class="primary" name="act" value="resume">继续下载</button>{{else}}<button name="act" value="pause">暂停下载</button>{{end}}<button class="danger" name="act" value="cancel">取消下载</button><small>{{if .Task.QEMUDownload}}取消后保留连续分片，重试时从已写入的位置继续。{{else if eq .Task.Phase "image"}}保留恢复镜像缓存，重试可续传。{{else}}临时组件中断后可能需要重新下载。{{end}}</small></form>
 {{else if .Busy}}<progress></progress>{{else}}<p>{{if .Cache}}恢复镜像分片已保留 {{.Cache}}，再次安装会尝试续传。{{else}}当前没有正在执行的任务。{{end}}</p><a class="btn" href="{{.Path}}">返回虚拟机</a>{{end}}</section>
 </div>
 <div id="history">{{if .Events}}<section><h3>本次会话</h3>{{range .Events}}<div class="line"><small>{{.Time}}</small>　{{.Text}}</div>{{end}}</section>{{end}}</div><details id="journal"><summary>任务日志</summary><div id="logs"><section><h2>任务日志</h2><p class="path">{{.LogDir}}</p>{{if .Log}}<pre>{{.Log}}</pre>{{else}}<p>安装、更新或启动后，此处将显示执行记录。</p>{{end}}</section>
