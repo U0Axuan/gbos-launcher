@@ -35,7 +35,12 @@ def check_disks(folder, tool, repair_check=False):
 
 
 def request(proc, name):
-    proc.stdin.write((json.dumps({'execute': name, 'id': name})+'\n').encode())
+    data = (json.dumps({'execute': name, 'id': name})+'\n').encode()
+    while data:
+        n = proc.stdin.write(data)
+        if not n:
+            raise BrokenPipeError('QMP 管道已关闭')
+        data = data[n:]
     proc.stdin.flush()
 
 
@@ -147,6 +152,22 @@ def monitor(proc, control, serial, report):
     panic = ''
     stage = '等待串口输出'
     ready = False
+    disconnected = False
+    timed_out = False
+
+    def send(name):
+        nonlocal ready, disconnected, pending
+        if disconnected:
+            return False
+        try:
+            request(proc, name)
+            return True
+        except (OSError, ValueError) as err:
+            disconnected, ready, pending = True, False, ''
+            if proc.poll() is None:
+                print('QMP 写入已断开，继续监测虚拟机，请从客体内关机。', err)
+            return False
+
     while proc.poll() is None:
         now = time.monotonic()
         try:
@@ -155,10 +176,10 @@ def monitor(proc, control, serial, report):
             except queue.Empty:
                 msg = {}
             if 'QMP' in msg:
-                request(proc, 'qmp_capabilities')
+                send('qmp_capabilities')
             if msg.get('id') == 'qmp_capabilities' and 'return' in msg:
-                ready = True
-                request(proc, 'query-status')
+                ready = not disconnected
+                send('query-status')
             if msg.get('id') == 'query-status' and 'return' in msg:
                 state = msg['return']['status']
             if msg.get('id') == 'system_powerdown':
@@ -170,16 +191,18 @@ def monitor(proc, control, serial, report):
                 control.unlink(missing_ok=True)
                 if action in ('shutdown','restart') and not pending:
                     acknowledged.clear()
-                    request(proc, 'system_powerdown')
-                    pending, requested = action, now
-                    print('已请求客体正常关机', action)
+                    if send('system_powerdown'):
+                        pending, requested, timed_out = action, now, False
+                        print('已请求客体正常关机', action)
             if pending and now-requested > 90:
-                print('等待关机超时，已取消自动重启。请从客体系统中正常关机。')
+                timed_out = True
+                print('等待关机超时，请从客体系统中正常关机。' +
+                      ('已取消自动重启。' if pending == 'restart' else ''))
                 pending = ''
             if now-last >= 1:
                 last = now
                 if ready:
-                    request(proc, 'query-status')
+                    send('query-status')
                 try:
                     with serial.open('rb') as f:
                         f.seek(max(0,serial.stat().st_size-131072))
@@ -205,7 +228,11 @@ def monitor(proc, control, serial, report):
                     label='等待正常关机后重启' if pending=='restart' else '等待正常关机'
                 if panic:
                     label='客体内核崩溃'
-                report(label, VM=True, PID=proc.pid, Elapsed=int(now-start), Boot=stage,
+                note = stage
+                if not panic and (timed_out or disconnected):
+                    label = '控制通道断开' if disconnected else '等待关机超时'
+                    note = stage + '。请在客体系统内关机，未强制结束进程。'
+                report(label, VM=True, PID=proc.pid, Elapsed=int(now-start), Boot=note,
                        CanPower=ready and not panic and not pending and state=='running', **meter.sample(proc,now))
         except (OSError, ValueError) as err:
             if proc.poll() is None:
@@ -270,8 +297,13 @@ def launch_vm(root, args, tool, task, report):
             dirty.write(session.name)
             dirty.flush()
             os.fsync(dirty.fileno())
+        print('CPU 加速器', cmd[cmd.index('-accel')+1] if '-accel' in cmd else '默认',
+              '显示设备', next((x for x in cmd if x.startswith('virtio-gpu')), '默认'),
+              '音频', '开启' if '-audiodev' in cmd else '关闭')
         with (session/'qemu.log').open('wb') as log:
-            with subprocess.Popen(cmd,cwd=root,stdin=subprocess.PIPE,stdout=subprocess.PIPE,stderr=log) as proc:
+            # Windows buffered stdin can re-flush a failed write during __exit__.
+            with subprocess.Popen(cmd,cwd=root,stdin=subprocess.PIPE,stdout=subprocess.PIPE,
+                                  stderr=log,bufsize=0) as proc:
                 restart = monitor(proc,control,serial,report)
         marker.unlink(missing_ok=True)
         if not restart:

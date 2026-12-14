@@ -127,6 +127,7 @@ func (s *server) diagnose() {
 	summary["qemu_img_local"] = filesExist(s.home, "qemu/qemu-img.exe")
 	summary["disk_check_pending"] = filesExist(s.home, "prepared/.unclean")
 	summary["tcg"] = s.cfg.TCG
+	summary["audio_disabled"] = s.cfg.NoAudio
 	if fix := fixFor(s.installFault); fix.Title != "" {
 		summary["failure"] = s.installFault
 		summary["failure_title"] = fix.Title

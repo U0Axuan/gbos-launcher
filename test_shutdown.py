@@ -55,6 +55,7 @@ class ShutdownTests(unittest.TestCase):
                     launch()
                 check.assert_called_with(folder,None,True)
                 self.assertEqual(popen.call_count,1)
+                self.assertEqual(popen.call_args.kwargs["bufsize"],0)
                 self.assertTrue(marker.exists())
                 check.side_effect=None
                 popen.return_value=FinishedProcess('guest-shutdown')
@@ -68,3 +69,26 @@ class PanicTest(unittest.TestCase):
         self.assertIn('AVX',vmops.panic_reason(msg))
         self.assertNotIn('AVX',vmops.panic_reason(msg.replace(b'<c5>',b'<ff>')))
         self.assertFalse(vmops.panic_reason(b'Code: <c5> f8 57 c0'))
+
+class ControlPipeTests(unittest.TestCase):
+    def test_windows_invalid_argument_preserves_unclean(self):
+        from unittest.mock import Mock
+        proc = Mock()
+        proc.stdout = io.BytesIO(b'{"QMP":{}}\n{"QMP":{}}\n')
+        proc.stdin.write.side_effect = OSError(22, 'Invalid argument')
+        proc.poll.side_effect = [None, None, None, 0]
+        proc.returncode = 0
+        with self.assertRaises(vmops.UnconfirmedShutdown):
+            vmops.monitor(proc, None, None, print)
+        self.assertEqual(proc.stdin.write.call_count, 1)
+
+    def test_short_write(self):
+        from unittest.mock import Mock
+        proc = Mock()
+        data = bytearray()
+        def write(b):
+            data.extend(b[:3])
+            return len(b[:3])
+        proc.stdin.write.side_effect = write
+        vmops.request(proc, 'system_powerdown')
+        self.assertEqual(json.loads(data)['execute'], 'system_powerdown')

@@ -25,15 +25,15 @@ func workerScript() string {
 }
 
 type settings struct {
-	CPU, RAM                    int
-	Screen, Mirror              string
-	China, Full, AutoCheck, TCG bool
+	CPU, RAM                             int
+	Screen, Mirror                       string
+	China, Full, AutoCheck, TCG, NoAudio bool
 }
 
 func (c settings) valid() bool {
 	u, e := url.Parse(c.Mirror)
 	return c.CPU >= 1 && c.CPU <= 32 && c.RAM >= 2 && c.RAM <= 64 &&
-		(c.Screen == "auto" || c.Screen == "1280x720" || c.Screen == "1280x800" || c.Screen == "1600x900" || c.Screen == "1920x1080") &&
+		(c.Screen == "auto" || c.Screen == "960x540" || c.Screen == "1280x720" || c.Screen == "1280x800" || c.Screen == "1600x900" || c.Screen == "1920x1080") &&
 		(c.Mirror == "" || (e == nil && u.Scheme == "https" && u.Hostname() != "" && u.User == nil && len(c.Mirror) <= 2048))
 }
 func (s *server) configPath() string { return filepath.Join(filepath.Dir(s.logDir), "settings.json") }
@@ -42,13 +42,13 @@ func (s *server) manage(r *http.Request) {
 	action := f("act")
 	cpu, _ := strconv.Atoi(f("cpu"))
 	ram, _ := strconv.Atoi(f("ram"))
-	c := settings{cpu, ram, f("screen"), strings.TrimSpace(f("mirror")), f("china") == "on", f("full") == "on", f("autocheck") == "on", f("tcg") == "on"}
+	c := settings{cpu, ram, f("screen"), strings.TrimSpace(f("mirror")), f("china") == "on", f("full") == "on", f("autocheck") == "on", f("tcg") == "on", f("noaudio") == "on"}
 	if action == "save" {
 		switch f("scope") {
 		case "hardware":
 			c.Mirror, c.China, c.AutoCheck = s.cfg.Mirror, s.cfg.China, s.cfg.AutoCheck
 		case "downloads":
-			c.TCG = s.cfg.TCG
+			c.TCG, c.NoAudio = s.cfg.TCG, s.cfg.NoAudio
 			c.CPU, c.RAM, c.Screen, c.Full = s.cfg.CPU, s.cfg.RAM, s.cfg.Screen, s.cfg.Full
 		}
 	}

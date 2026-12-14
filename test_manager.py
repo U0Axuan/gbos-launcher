@@ -59,6 +59,9 @@ class ManagerTest(unittest.TestCase):
         self.assertNotIn("--accel", launch.call_args.args[1])
         m.run(self.root,"launch",dict(CPU=2,RAM=4,Screen="auto",China=True,Full=False,TCG=True))
         self.assertEqual(launch.call_args.args[1][-4:],["--accel","tcg","--cpu","max"])
+        m.run(self.root,"launch",dict(CPU=2,RAM=4,Screen="960x540",China=True,Full=False,TCG=True,NoAudio=True))
+        self.assertIn("--no-audio",launch.call_args.args[1])
+        self.assertIn("960x540",launch.call_args.args[1])
 
     @patch('urllib.request.urlopen')
     @patch('manager.download')

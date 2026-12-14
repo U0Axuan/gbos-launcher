@@ -22,7 +22,7 @@ with tempfile.TemporaryDirectory() as tmp:
   cmd=['qemu-system-x86_64','-L',str(q/'qemu'),'-bios',str(q/'seabios/bios-256k.bin'),'-accel','tcg','-machine','pc','-nodefaults','-display','none','-m','64','-qmp','stdio','-no-reboot']
   if mode=='guest':cmd+=['-drive','file='+str(image)+',format=raw,if=ide']
   else:cmd+=['-S']
-  with subprocess.Popen(cmd,stdin=subprocess.PIPE,stdout=subprocess.PIPE) as proc:
+  with subprocess.Popen(cmd,stdin=subprocess.PIPE,stdout=subprocess.PIPE,bufsize=0) as proc:
    timer=threading.Timer(7,proc.kill)
    timer.start()
    def report(*args,**kw):

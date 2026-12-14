@@ -665,6 +665,8 @@ def run(root, action, cfg):
         args = [sys.executable,'-u','launcher/launch_googlebook.py',
                 '--qemu',str(find_qemu(root)/'qemu-system-x86_64.exe'),'--cpus',str(cfg['CPU']),
                 '--memory-mb',str(cfg['RAM']*1024),'--resolution',cfg['Screen']]
+        if cfg.get("NoAudio"):
+            args.append("--no-audio")
         if cfg.get('TCG'):
             args.extend(['--accel','tcg','--cpu','max'])
             print('已选择 TCG 软件模拟，启动可能需要较长时间。')
@@ -698,4 +700,6 @@ if __name__ == '__main__':
                 # The progress file itself may be on the volume that filled up.
                 if code == 'space':
                     raise SystemExit(21) from err
+            if isinstance(err, UnconfirmedShutdown):
+                raise SystemExit(str(err)) from None
             raise
