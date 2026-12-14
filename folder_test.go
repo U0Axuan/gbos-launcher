@@ -15,7 +15,10 @@ import (
 )
 
 func TestFolderShare(t *testing.T) {
-	base := t.TempDir()
+	base, pathErr := filepath.EvalSymlinks(t.TempDir())
+	if pathErr != nil {
+		t.Fatal(pathErr)
+	}
 	dir := filepath.Join(base, "资料")
 	os.Mkdir(dir, 0700)
 	file := filepath.Join(dir, "hello.txt")

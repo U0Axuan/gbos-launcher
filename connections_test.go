@@ -11,7 +11,10 @@ import (
 )
 
 func TestRememberAndReconnect(t *testing.T) {
-	base := t.TempDir()
+	base, pathErr := filepath.EvalSymlinks(t.TempDir())
+	if pathErr != nil {
+		t.Fatal(pathErr)
+	}
 	dir := filepath.Join(base, "共享")
 	os.Mkdir(dir, 0700)
 	s := &server{busy: true, host: "localhost", token: "test", logDir: filepath.Join(base, "config", "Logs"), home: filepath.Join(base, "VM"), logfile: filepath.Join(base, "progress")}

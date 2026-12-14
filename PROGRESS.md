@@ -109,3 +109,6 @@ Go race 38 项、Python 52 项、双平台 vet、Windows amd64 交叉编译、�
 增加 WHPX / TCG 小客体 AVX 与 OpenGL 初始化测试、Windows 适配器枚举和图形设置入口。托管 VirGL 路径检查 QEMU 设备、显示及 GL 参数，确认后使用 WSL 从已校验恢复包生成独立差分盘。脚本限定上游版本及构建步骤摘要。标准启动行为保持不变。
 
 Go race 38 项、Python 58 项、双平台 vet、Windows 交叉编译、原生自检、Linux QEMU TCG AVX、关机和磁盘测试通过。使用固定上游脚本和模拟 WSL 产物进行差分盘集成测试，真实 qemu-img 检查和 qemu-io 回读通过，基础盘哈希不变。尚未实测 WSL EROFS 构建、Windows OpenGL 窗口、Android Mesa 和各厂商 GPU，3700U WHPX 客体 AVX 问题仍待验证。
+
+## v0.15.0 测试版发布检查
+原提交的 Windows CI 在两项目录共享测试中拒绝了临时路径。两项测试统一先解析临时目录的实际路径，保留生产环境的目录校验。Windows 附件必须通过本次 CI 和自检后方可发布。
