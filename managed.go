@@ -33,7 +33,7 @@ type settings struct {
 func (c settings) valid() bool {
 	u, e := url.Parse(c.Mirror)
 	return c.CPU >= 1 && c.CPU <= 32 && c.RAM >= 2 && c.RAM <= 64 &&
-		(c.Screen == "1280x800" || c.Screen == "1600x900" || c.Screen == "1920x1080") &&
+		(c.Screen == "auto" || c.Screen == "1280x720" || c.Screen == "1280x800" || c.Screen == "1600x900" || c.Screen == "1920x1080") &&
 		(c.Mirror == "" || (e == nil && u.Scheme == "https" && u.Hostname() != "" && u.User == nil && len(c.Mirror) <= 2048))
 }
 func (s *server) configPath() string { return filepath.Join(filepath.Dir(s.logDir), "settings.json") }
@@ -120,6 +120,10 @@ func (s *server) manage(r *http.Request) {
 		s.status = err.Error()
 		return
 	}
+	c.Screen = c.resolved()
+	if action == "launch" || action == "virgl" {
+		s.activeScreen = c.Screen
+	}
 	b, _ := json.Marshal(struct {
 		settings
 		routing
@@ -153,6 +157,8 @@ func (s *server) manage(r *http.Request) {
 		last := s.progress()
 		setup := action == "install" || action == "launch" || action == "virgl"
 		s.busy = false
+		s.activeScreen = ""
+		defer notifyTask(err != nil)
 		defer func() { s.record(actionName(action) + " · " + s.status) }()
 		s.link = nil
 		if s.mount != nil {

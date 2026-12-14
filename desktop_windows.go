@@ -75,7 +75,26 @@ func windowMain(raw string) {
 		showNative.Call(hwnd, 3)
 	}
 	// Apply the OS-proposed outer rectangle when moving between displays.
-	commonControls.NewProc("SetWindowSubclass").Call(hwnd, syscall.NewCallback(onScaleChange), 1, 0)
+	ok, _, _ := commonControls.NewProc("SetWindowSubclass").Call(hwnd, syscall.NewCallback(onScaleChange), 1, 0)
+	if ok != 0 {
+		msg, _ := windows.UTF16PtrFromString("TaskbarCreated")
+		taskbarCreated, _, _ = userUI.NewProc("RegisterWindowMessageW").Call(uintptr(unsafe.Pointer(msg)))
+		showActivity = func() { w.Dispatch(func() { w.Eval("document.querySelector('.bar [data-panel=activity]')?.click()") }) }
+		paused := false
+		setSuspended = func(value bool) {
+			if paused == value {
+				return
+			}
+			paused = value
+			w.Dispatch(func() {
+				w.Eval(fmt.Sprintf("window.dispatchEvent(new CustomEvent('gbos-visibility',{detail:%t}))", value))
+			})
+		}
+		addTray(hwnd)
+		captionMenu(hwnd)
+		captionTheme(hwnd)
+		w.Init("window.gbosDesktop=true")
+	}
 	w.Navigate(raw)
 	w.Run()
 }
@@ -89,11 +108,21 @@ func desktop(raw string, s *server, done <-chan struct{}) error {
 	if cmd.Start() != nil {
 		return openUI(raw)
 	}
+	s.desktopDone = make(chan struct{})
 	go func() {
+		defer close(s.desktopDone)
 		stopped := make(chan error, 1)
 		go func() { stopped <- cmd.Wait() }()
 		select {
 		case <-done:
+			if h := launcherWindow(); h != 0 {
+				userUI.NewProc("PostMessageW").Call(h, shellExit, 0, 0)
+				select {
+				case <-stopped:
+					return
+				case <-time.After(700 * time.Millisecond):
+				}
+			}
 			_ = cmd.Process.Kill()
 		case err := <-stopped:
 			s.mu.Lock()
@@ -156,6 +185,9 @@ func desktopFrame() (frameRect, int) {
 }
 
 func onScaleChange(hwnd, msg, wp, lp, id, data uintptr) uintptr {
+	if handleShell(hwnd, msg, wp, lp) {
+		return 0
+	}
 	switch msg {
 	case 0x0232: // WM_EXITSIZEMOVE
 		rememberWindow(hwnd)
@@ -166,7 +198,8 @@ func onScaleChange(hwnd, msg, wp, lp, id, data uintptr) uintptr {
 	case 0x0010: // WM_CLOSE
 		rememberWindow(hwnd)
 		if runningTask() {
-			showNative.Call(hwnd, 6) // SW_MINIMIZE
+			hideToTray(hwnd)
+			balloon(hwnd, "任务仍在运行。点击托盘图标可返回启动器。", 1)
 			return 0
 		}
 	}
@@ -230,12 +263,19 @@ func runningTask() bool {
 }
 
 // A second launch should bring the existing WebView back from the taskbar.
-func activateExisting() bool {
+func launcherWindow() uintptr {
 	class, _ := windows.UTF16PtrFromString("webview")
 	caption, _ := windows.UTF16PtrFromString(title)
 	hwnd, _, _ := userUI.NewProc("FindWindowW").Call(uintptr(unsafe.Pointer(class)), uintptr(unsafe.Pointer(caption)))
+	return hwnd
+}
+func activateExisting() bool {
+	hwnd := launcherWindow()
 	if hwnd == 0 {
 		return false
+	}
+	if visible, _, _ := userUI.NewProc("IsWindowVisible").Call(hwnd); visible == 0 {
+		userUI.NewProc("ShowWindowAsync").Call(hwnd, 5)
 	}
 	if minimized, _, _ := userUI.NewProc("IsIconic").Call(hwnd); minimized != 0 {
 		userUI.NewProc("ShowWindowAsync").Call(hwnd, 9) // SW_RESTORE
@@ -244,4 +284,15 @@ func activateExisting() bool {
 		userUI.NewProc("FlashWindow").Call(hwnd, 1)
 	}
 	return true
+}
+
+func hostResolution(full bool) string {
+	work, dpi := desktopFrame()
+	if full {
+		metrics := userUI.NewProc("GetSystemMetrics")
+		w, _, _ := metrics.Call(0)
+		h, _, _ := metrics.Call(1)
+		return fitGuest(int(w), int(h), dpi, true)
+	}
+	return fitGuest(int(work.right-work.left), int(work.bottom-work.top), dpi, false)
 }

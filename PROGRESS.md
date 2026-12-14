@@ -59,3 +59,10 @@
 - desktop_windows.go 和 window.go 保存并约束窗口位置，关闭时查询任务状态，双开时尝试恢复已有窗口。page.html 和 workbench.js 增加系统深色模式、底栏与导航键盘操作。
 - 31 项 Go race 测试和 34 项 Python 测试通过。Windows x64 交叉编译、测试编译、资源检查、双平台 vet、Linux 自检通过。窗口测试覆盖副屏负坐标、屏幕断开、DPI 变化、损坏记录与状态接口。
 - Chromium 模拟任务，5 种视口各 12 个页面或状态，检查深浅模式、方向键、顶栏定位、操作区溢出和面板焦点。未连接 Windows 桌面，下一步按 TASKS.md 验证原生窗口消息和系统主题。
+
+## 2026-12-14 · v0.14.0（基于 85ed121）
+
+- tray_windows.go 与 desktop_windows.go 接入 Windows 托盘、标题栏系统菜单和后台通知。保留系统窗口边框与独立导航。前端压缩首页，切换后台暂停状态轮询。main.go 异步检测本机环境。resolution.go 只在传入管理脚本前解析自动分辨率，不改写配置。
+- Linux 下 Go race 33 项及 Python 34 项通过。Windows x64 EXE 与测试程序编译、双平台 go vet、Linux 自检、PE 资源检查、Linux QEMU TCG 关机及磁盘验证通过。
+- Chromium 模拟 5 种视口 × 12 个状态，验证导航、面板、窗口和全屏分辨率预览。模拟挂起 2.4 秒无 fetch，恢复 500 毫秒内一次 fetch。没有测量 Windows 内存、CPU 或启动耗时。
+- 未完成 Windows 原生集成验收。下一步按 TASKS.md 验证 Windows 10/11、Explorer 重启和 Googlebook 实际显示模式。

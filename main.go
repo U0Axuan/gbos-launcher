@@ -2,6 +2,7 @@ package main
 
 import (
 	"bytes"
+	"context"
 	"crypto/rand"
 	"crypto/subtle"
 	"embed"
@@ -27,7 +28,7 @@ var workbench []byte
 var assets embed.FS
 var page = template.Must(template.ParseFS(assets, "page.html"))
 
-const title = "GBOS Launcher 0.13.3"
+const title = "GBOS Launcher 0.14.0"
 
 var upstreamFiles = []string{"install.ps1", "Start-Googlebook.bat", "launcher/launch_googlebook.py"}
 
@@ -48,6 +49,10 @@ func prepared(dir string) bool {
 }
 
 type server struct {
+	hostCtx                                             context.Context
+	probing                                             bool
+	desktopDone                                         chan struct{}
+	activeScreen                                        string
 	configNotice                                        string
 	installFault                                        string
 	events                                              []event
@@ -71,6 +76,9 @@ type server struct {
 	command                                             func(string, string) (*exec.Cmd, error)
 }
 type view struct {
+	Probing                                 bool
+	Display                                 string
+	WindowResolution, FullResolution        string
 	ConfigNotice                            string
 	Plan                                    bool
 	Archived                                string
@@ -240,7 +248,9 @@ func (s *server) serve(w http.ResponseWriter, r *http.Request) {
 		if s.busy && (act == "pause" || act == "resume" || act == "cancel") {
 			s.control(act)
 		}
-		if !s.busy {
+		if s.probing && (act == "launch" || act == "install" || act == "virgl" || act == "prepare" || act == "start") {
+			s.status = "正在检查本机环境，请稍后重试。"
+		} else if !s.busy {
 			switch r.PostForm.Get("act") {
 			case "recycle", "purge", "undelete", "snapshot", "backup", "verify", "restore", "import-backup", "virgl", "save", "update", "install", "launch", "migrate":
 				s.manage(r)
@@ -295,8 +305,7 @@ func (s *server) serve(w http.ResponseWriter, r *http.Request) {
 					s.status = "请在 Windows 功能窗口勾选 Windows 虚拟机监控程序平台。确认后按系统提示重启。"
 				}
 			case "recheck", "check":
-				s.hostInfo = hostCheck()
-				s.status = "环境检查已刷新。"
+				s.probeHost(hostCheck)
 			case "prepare":
 				if r.PostForm.Get("review") != "yes" {
 					s.status = "请先确认你已检查所选目录中的上游脚本。"
@@ -360,6 +369,12 @@ func (s *server) serve(w http.ResponseWriter, r *http.Request) {
 		version = version[:10]
 	}
 	v := view{ConfigNotice: s.configNotice, Pending: s.pending, Report: s.report, Config: s.cfg, Home: s.home, Version: string(version), Installed: prepared(s.home) && filesExist(s.home, "prepared/kernel", "prepared/initrd.gz", "prepared/cmdline.txt", "launcher/launch_googlebook.py"), Path: "/" + s.token, Folder: s.dir, Info: s.hostInfo, Status: s.status, LogDir: s.logDir, Log: tail(s.logfile), Valid: filesExist(s.dir, upstreamFiles...), Ready: prepared(s.dir), Busy: s.busy}
+	v.Probing = s.probing
+	v.WindowResolution, v.FullResolution = hostResolution(false), hostResolution(true)
+	v.Display = s.cfg.resolved()
+	if s.activeScreen != "" {
+		v.Display = s.activeScreen
+	}
 	v.Plan = r.URL.Query().Get("plan") == "1"
 	s.decorate(&v, r.URL.Query().Get("tab"))
 	s.mu.Unlock()
@@ -473,7 +488,9 @@ func runMain() error {
 	}
 	done := make(chan struct{})
 	var closeOnce sync.Once
-	sv := &server{token: token, host: ln.Addr().String(), logDir: logDir, hostInfo: hostCheck(), status: "", command: platformCommand, exit: func() { closeOnce.Do(func() { close(done) }) }}
+	ctx, cancel := context.WithCancel(context.Background())
+	defer cancel()
+	sv := &server{token: token, host: ln.Addr().String(), logDir: logDir, hostCtx: ctx, status: "", command: platformCommand, exit: func() { closeOnce.Do(func() { close(done) }) }}
 	sv.loadConfig()
 	local := os.Getenv("LOCALAPPDATA")
 	if local == "" {
@@ -488,6 +505,9 @@ func runMain() error {
 			sv.status = "已找到同目录下的 gbos-win-whpx。"
 		}
 	}
+	sv.mu.Lock()
+	sv.probeHost(hostCheck)
+	sv.mu.Unlock()
 	if sv.cfg.AutoCheck {
 		sv.checkRelease()
 	}
@@ -499,8 +519,34 @@ func runMain() error {
 	}
 	select {
 	case <-done:
+		if sv.desktopDone != nil {
+			select {
+			case <-sv.desktopDone:
+			case <-time.After(time.Second):
+			}
+		}
 		return httpd.Close()
 	case err := <-errs:
 		return err
 	}
+}
+
+// Called with s.mu held. Slow PowerShell and Python queries run outside the
+// request lock, so a diagnostic refresh never blocks the close-state endpoint.
+func (s *server) probeHost(probe func(context.Context) string) {
+	if s.probing {
+		return
+	}
+	s.probing = true
+	ctx := s.hostCtx
+	if ctx == nil {
+		ctx = context.Background()
+	}
+	go func() {
+		info := probe(ctx)
+		s.mu.Lock()
+		defer s.mu.Unlock()
+		s.hostInfo = info
+		s.probing = false
+	}()
 }

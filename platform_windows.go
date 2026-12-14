@@ -35,8 +35,8 @@ func reportFatal(err error) {
 	msg, _ := syscall.UTF16PtrFromString(err.Error())
 	f.Call(0, uintptr(unsafe.Pointer(msg)), uintptr(unsafe.Pointer(caption)), 0x10)
 }
-func hostCheck() string {
-	ctx, cancel := context.WithTimeout(context.Background(), 12*time.Second)
+func hostCheck(parent context.Context) string {
+	ctx, cancel := context.WithTimeout(parent, 12*time.Second)
 	defer cancel()
 	p := exec.CommandContext(ctx, shell(), "-NoProfile", "-NonInteractive", "-Command",
 		"$f=Get-CimInstance Win32_OptionalFeature -Filter \"Name='HypervisorPlatform'\" -ErrorAction SilentlyContinue; $m=Get-CimInstance Win32_ComputerSystem -ErrorAction SilentlyContinue; Write-Output ([Environment]::OSVersion.Version.Build); Write-Output (\"{0:0}\" -f ($m.TotalPhysicalMemory/1GB)); if($f.InstallState -eq 1){'ON'} elseif($f.InstallState -in 2,3){'OFF'} else {'UNKNOWN'}")

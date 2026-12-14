@@ -121,7 +121,48 @@ footer.foot form{flex:none}
  .track .past{color:#85dec4}.spark{background:var(--canvas)}
  :focus-visible{outline-color:#94c2ff}
 }
-</style></head><body data-poll="{{if or .Busy .Checking .Testing}}yes{{end}}" data-busy="{{.Busy}}" data-vm="{{.Task.PID}}" data-tab="{{.Tab}}">
+/* The system caption supplies the app name in the standalone window. */
+.native .bar{display:flex;justify-content:space-between;padding:5px 3%;gap:12px}
+.native .logo{display:none}
+.native .bar nav{background:none;gap:4px;padding:0;width:auto}
+.native .bar nav a{flex:none;border-radius:6px;padding:8px 16px}
+.native .bar nav .on{box-shadow:inset 0 -3px #4774ee;background:#eaf0ff}
+.native .bar>.btn{border-color:transparent;background:none}
+.native .bar>.btn:hover{background:#ecf1fa}
+.machine{min-height:128px;display:flex;align-items:center;gap:16px;margin-bottom:14px;padding:18px 22px;background:linear-gradient(110deg,#163061,#20498b);color:#fff}
+.machine .device{flex:none;width:54px;height:54px;border-radius:14px;background:#ffffff14;display:grid;place-items:center}
+.device svg{width:32px;height:32px;stroke:#c4ddff;fill:none;stroke-width:1.6;stroke-linejoin:round}
+.machine .identity{flex:1;min-width:0}
+.machine .identity h2{font-size:20px;letter-spacing:0;margin:0}
+.machine .identity .row{margin:0;gap:10px}
+.machine .identity p{margin:5px 0 0}
+.machine .identity .pill{padding:3px 10px;font-size:12px}
+.machine .operations{max-width:46%;width:auto;flex:none}
+.machine .operations .row,.machine .operations details{margin:0}
+.machine .operations details{margin-top:8px}
+.machine:has(details[open]){align-items:flex-start}
+.machine:has(details[open]) .operations{width:52%}
+.machine .operations button,.machine .operations a.btn{white-space:nowrap}
+.machine .operations .trust{margin:5px 0}
+.machine .operations small{display:block;overflow-wrap:anywhere}
+.machine .operations progress{width:100%;display:block;margin:6px 0}
+.machine .operations summary{color:#e4efff}
+.machine .operations .row{justify-content:flex-end}
+.native main{padding-top:16px}
+@media(max-height:520px){.native main{padding-top:7px}.machine{min-height:104px;padding:12px 16px}.native .bar nav a{padding-block:5px}}
+@media(max-width:850px){.machine .device{display:none}.machine .operations{max-width:43%}.machine .identity h2{font-size:18px}}
+@media(max-width:700px){
+ .machine{display:block;padding:16px}
+ .machine .operations,.machine:has(details[open]) .operations{max-width:none;width:100%;margin-top:12px}
+ .machine .operations .row{justify-content:flex-start}
+ .native .bar nav a{padding:7px 9px}
+}
+@media(prefers-color-scheme:dark){
+ .native .bar nav .on{background:#233959;box-shadow:inset 0 -3px #89b5ff}
+ .native .bar>.btn:hover{background:#28374c}
+ .machine{background:linear-gradient(105deg,#182f51,#204577)}
+}
+</style></head><body data-probing="{{.Probing}}" data-poll="{{if or .Probing .Busy .Checking .Testing}}yes{{end}}" data-busy="{{.Busy}}" data-vm="{{.Task.PID}}" data-tab="{{.Tab}}">
 <div class="bar"><div class="logo"><svg viewBox="0 0 36 36"><rect width="36" height="36" rx="11" fill="#305ee5"/><path d="M7 13 18 7l11 6-11 6z" fill="white"/><path d="m7 18 11 6 11-6M7 23l11 6 11-6" fill="none" stroke="#b4ddff" stroke-width="2.3"/></svg>GBOS Launcher</div>
 
 {{$connect:=or (eq .Tab "folders") (eq .Tab "share")}}{{$prefs:=or (eq .Tab "maintenance") (eq .Tab "tools") (eq .Tab "downloads")}}
@@ -144,33 +185,31 @@ footer.foot form{flex:none}
 {{if and .Help.Title (not .Busy) (not .Blocked)}}<div class="errorbox between" role="alert"><div><h3>{{.Help.Title}}</h3><p>{{.Help.Detail}}</p></div>
 <a class="btn" {{if eq .Help.Tab "tasks"}}data-panel="activity"{{end}} href="{{.Path}}?tab={{.Help.Tab}}">{{.Help.Link}} →</a></div>{{end}}
 <div id="summary">
-<section class="hero">
-<svg class="art" viewBox="0 0 360 250" aria-hidden="true">
-<defs><linearGradient id="bg" x2=".9" y2="1"><stop stop-color="#74d4fb"/><stop offset="1" stop-color="#3d5ce8"/></linearGradient><linearGradient id="wave" x2="1" y2=".3"><stop stop-color="#1943c4"/><stop offset="1" stop-color="#8984fa"/></linearGradient><clipPath id="monitorClip"><rect x="54" y="40" width="252" height="155" rx="7"/></clipPath></defs>
-<ellipse cx="180" cy="217" rx="154" ry="9" fill="#365dbd" opacity=".14"/><rect x="46" y="32" width="268" height="173" rx="13" fill="#192c50"/><g clip-path="url(#monitorClip)"><rect width="320" height="210" fill="url(#bg)"/><circle cx="237" cy="94" r="37" fill="#fdf2cb"/><path fill="#b1edff" d="M35 128Q105 54 163 111T331 83V210H35Z"/><path fill="url(#wave)" d="M30 99Q130 190 211 126T328 110V210H30Z"/><path fill="#183eab" d="M32 162Q124 111 189 160T330 134V210H32Z"/><rect x="138" y="173" width="84" height="16" rx="8" fill="#fff" opacity=".35"/><g fill="white"><circle cx="150" cy="181" r="5"/><circle cx="165" cy="181" r="5" fill="#76ebd2"/><circle cx="180" cy="181" r="5" fill="#ffc790"/><circle cx="195" cy="181" r="5"/><circle cx="210" cy="181" r="5" fill="#9bdcfc"/></g></g><path fill="#8295b7" d="M18 203H342Q341 216 324 216H36Q19 216 18 203"/><path fill="#b8cae3" d="M18 202H342V208H18Z"/><path fill="#8195b9" d="M149 202H211L205 206H155Z"/></svg>
-
-<div><span class="pill {{if .Task.VM}}ok{{end}}">{{if and (not .Busy) (not .Installed) (not .Blocked)}}{{if $review}}02 / 02　确认方案{{else}}01 / 02　安装准备{{end}}{{else}}{{.State}}{{end}}</span>
-<h2>Googlebook OS</h2>
+<section class="hero machine">
+<div class="device"><svg aria-hidden="true" viewBox="0 0 32 32"><rect x="2" y="4" width="28" height="19" rx="3"/><path d="M16 23v5m-7 0h14M7 10l4 4-4 4m7 0h7"/></svg></div>
+<div class="identity"><div class="row"><h2>Googlebook OS</h2><span class="pill {{if .Task.VM}}ok{{end}}">{{if and .Probing (not .Busy)}}环境检测{{else if and (not .Busy) (not .Installed) (not .Blocked)}}{{if $review}}02 / 02　确认方案{{else}}01 / 02　安装准备{{end}}{{else}}{{.State}}{{end}}</span>
+</div>
 {{if .Task.VM}}
-<p>{{.Config.CPU}} 核　·　{{.Config.RAM}} GB　·　{{.Config.Screen}}　·　{{.Task.Uptime}}</p>
-<div class="row"><a class="btn" href="{{.Path}}?tab=folders">打开连接</a><a data-panel="activity" href="{{.Path}}?tab=tasks">运行详情与电源 →</a></div>
+<p>{{.Config.CPU}} 核　·　{{.Config.RAM}} GB　·　{{.Display}}　·　{{.Task.Uptime}}</p>
+</div><div class="operations"><div class="row"><a class="btn" href="{{.Path}}?tab=folders">打开连接</a><a data-panel="activity" href="{{.Path}}?tab=tasks">运行详情与电源 →</a></div>
 <details><summary>电源操作</summary>{{template "power" .}}</details>
 {{else if .Busy}}<p>{{.Status}}</p>
 {{if .Task.RouteNote}}<small class="hint">{{.Task.RouteNote}}</small>{{end}}
-{{if .Task.Active}}<small>{{if .Task.Total}}{{.Task.Percent}}%　·　{{end}}{{.Task.Source}}　·　{{.Task.Volume}}　·　{{.Task.Speed}} MiB/s</small>
+</div><div class="operations">{{if .Task.Active}}<small>{{if .Task.Total}}{{.Task.Percent}}%　·　{{end}}{{.Task.Source}}　·　{{.Task.Volume}}　·　{{.Task.Speed}} MiB/s</small>
 <progress {{if .Task.Total}}max="100" value="{{.Task.Percent}}"{{end}}></progress>{{end}}
 <a data-panel="activity" class="btn" href="{{.Path}}?tab=tasks">{{if .Task.Active}}管理下载{{else}}查看当前活动{{end}}</a>
+{{else if .Probing}}<p>正在检查虚拟化和运行环境…</p></div><div class="operations"><progress aria-label="正在检查本机环境"></progress>
 {{else if .Blocked}}<p>需要启用 Windows 虚拟机监控程序平台（WHPX）。启用后请按系统提示重启电脑。</p>
-<form method="post" class="row" action="{{.Path}}"><button class="primary" name="act" value="features">打开 Windows 功能</button><button name="act" value="recheck">重新检测</button></form>
+</div><div class="operations"><form method="post" class="row" action="{{.Path}}"><button class="primary" name="act" value="features">打开 Windows 功能</button><button name="act" value="recheck">重新检测</button></form>
 <div class="mini"><a href="{{.Path}}?tab=tools">查看环境与修复步骤 →</a></div>
 {{else if and (not .Installed) (not $review)}}
 <p>首次下载约 7.8 GB。确认安装位置和下载方式后，启动器将自动准备虚拟机。</p>
-<a class="btn plancta" href="{{.Path}}?plan=1">下一步 · 确认方案 →</a>
+</div><div class="operations"><a class="btn plancta" href="{{.Path}}?plan=1">下一步 · 确认方案 →</a>
 {{else}}
-<p>{{.Config.CPU}} 核　·　{{.Config.RAM}} GB　·　{{.Config.Screen}}{{if .Config.Full}}　·　全屏{{end}}</p>
+<p>{{.Config.CPU}} 核　·　{{.Config.RAM}} GB　·　{{.Display}}{{if .Config.Full}}　·　全屏{{end}}</p>
 {{if .Archived}}<small class="hint">本地镜像 {{.Archived}}，通过 SHA-256 校验后可直接复用。</small>
 {{else if .Cache}}<small class="hint">已保留 {{.Cache}} 镜像分片。将尝试续传，不支持时重新下载。</small>{{end}}
-<form method="post" action="{{.Path}}">
+</div><div class="operations"><form method="post" action="{{.Path}}">
 {{if .Version}}<input type="hidden" name="trust" value="yes">{{else}}<label class="trust"><input type="checkbox" name="trust" value="yes" required>我信任 <a href="https://github.com/ArtemPozharov/gbos-win-whpx" target="_blank" rel="noreferrer">上游脚本</a>，允许下载便携组件，必要时通过 winget 安装 QEMU。</label>{{end}}
 {{if .Warning}}<label class="trust"><input type="checkbox" name="space" value="yes" required>{{.Warning}} <a href="{{.Path}}?tab=storage">更换磁盘</a></label>{{end}}
 <div class="row"><button class="primary" name="act" value="launch"><svg viewBox="0 0 24 24"><path d="M6 4v16l13-8z" style="fill:currentColor"/></svg>{{if .Unclean}}检查磁盘并启动{{else if .Installed}}启动虚拟机{{else if .Archived}}校验镜像并启动{{else if .Cache}}继续安装并启动{{else}}一键安装并启动{{end}}</button>
@@ -196,9 +235,9 @@ footer.foot form{flex:none}
 {{if and (not .Installed) (not .Busy)}}
 <section class="planbox">
 <h2>{{if .Blocked}}安装前检查{{else if $review}}本次安装方案{{else}}准备情况{{end}}</h2>
-<div class="planline"><small>虚拟化</small><b>{{.Hypervisor}}</b><a href="{{.Path}}?tab=tools">本机与诊断 →</a></div>
+<div class="planline"><small>虚拟化</small><b>{{if .Probing}}正在检测…{{else}}{{.Hypervisor}}{{end}}</b><a href="{{.Path}}?tab=tools">本机与诊断 →</a></div>
 <div class="planline"><small>安装位置</small><b>{{.Home}}<br><small>可用 {{.Space}}　·　建议预留 40 GiB</small></b><a href="{{.Path}}?tab=storage">更换位置 →</a></div>
-<div class="planline"><small>虚拟硬件</small><b>{{.Config.CPU}} 核　·　{{.Config.RAM}} GB　·　{{.Config.Screen}}</b><a data-panel="hardware" href="{{.Path}}?tab=settings">修改配置 →</a></div>
+<div class="planline"><small>虚拟硬件</small><b>{{.Config.CPU}} 核　·　{{.Config.RAM}} GB　·　{{.Display}}</b><a data-panel="hardware" href="{{.Path}}?tab=settings">修改配置 →</a></div>
 <div class="planline"><small>下载策略</small><b>{{if .Config.China}}中国区加速已开启{{else}}中国区加速已关闭{{end}}<br><small>恢复镜像　·　{{.RoutePlan}}</small></b><a href="{{.Path}}?tab=downloads">选源与测速 →</a></div>
 {{if $review}}<div class="planline"><small>运行环境</small><b>{{.Qemu}}<br><small>启动器按需准备 Python 3.11+、QEMU 和上游脚本。</small></b><a href="{{.Path}}?tab=maintenance">查看组件 →</a></div>{{end}}
 </section>
@@ -297,7 +336,7 @@ footer.foot form{flex:none}
 {{if and .Samples .Config.China}}<div class="note">当前策略　{{if .Routes.DirectGit}}GitHub 直连优先{{else}}GitHub 代理优先{{end}} · {{if and .Config.Mirror (not .Routes.DirectRecovery)}}自定义镜像优先{{else}}Google 官方优先{{end}}</div>{{end}}
 </section></div>
 {{else if eq .Tab "maintenance"}}
-<section><div class="between"><h2>GBOS Launcher　v0.13.3</h2><a target="_blank" rel="noreferrer" href="https://github.com/U0Axuan/gbos-launcher/releases">发布记录 ↗</a></div>
+<section><div class="between"><h2>GBOS Launcher　v0.14.0</h2><a target="_blank" rel="noreferrer" href="https://github.com/U0Axuan/gbos-launcher/releases">发布记录 ↗</a></div>
 <p>{{if .UpdateNote}}{{.UpdateNote}}{{else}}检查 Windows x64 测试版和正式版。{{end}}</p>
 <form method="post" action="{{.Path}}" class="row"><button name="act" value="check-release" {{if or .Busy .Checking .Updated}}disabled{{end}}>检查更新</button>
 {{if .Next}}<input type="hidden" name="tag" value="{{.Next}}"><button class="primary" name="act" value="upgrade" {{if or .Busy .Checking}}disabled{{end}}>下载并安装 {{.Next}}</button>{{end}}</form>
@@ -332,7 +371,7 @@ footer.foot form{flex:none}
 {{if .Status}}<div class="note">{{.Status}}</div>{{end}}
 {{else}}
 <section><div class="between"><h2>Windows 环境</h2><form method="post" action="{{.Path}}"><button name="act" value="check" {{if .Busy}}disabled{{end}}>重新检查</button></form></div>
-<div class="note">{{.Info}}</div><p>{{.Qemu}}。首次安装建议预留 40 GiB。若 WHPX 未启用，请在 Windows 功能中勾选 Windows Hypervisor Platform 并重启。缺少 QEMU 时优先尝试便携部署。</p>
+<div id="probeResult" class="note">{{if .Probing}}正在检查本机环境…{{else}}{{.Info}}{{end}}</div><p>{{.Qemu}}。首次安装建议预留 40 GiB。若 WHPX 未启用，请在 Windows 功能中勾选 Windows Hypervisor Platform 并重启。缺少 QEMU 时优先尝试便携部署。</p>
 <h3 class="line">托管虚拟机目录</h3><p class="path">{{.Home}}</p>{{if .Version}}<small>上游版本 {{.Version}}</small>{{end}}
 <div class="between line"><div><h3>本地诊断报告</h3><small>包含版本、配置和环境摘要，排除原始日志、用户名路径和镜像地址。</small></div>
 <form method="post" action="{{.Path}}"><button name="act" value="diagnose" {{if .Busy}}disabled{{end}}>生成诊断报告</button></form></div>
@@ -345,7 +384,7 @@ footer.foot form{flex:none}
 </div></main>
 <footer class="foot between">
  <small id="liveState">{{if .Busy}}<a data-panel="activity" href="{{.Path}}?tab=tasks">{{if .Task.VM}}虚拟机运行中　{{.Task.Uptime}}{{else}}{{.State}}{{if and .Task.Active .Task.Total}}　{{.Task.Percent}}%{{end}}{{end}}</a>{{else}}{{.State}}{{end}}</small>
- <form method="post" action="{{.Path}}"><small class="version">GBOS Launcher　v0.13.3</small><button id="exit" name="act" value="exit" {{if .Busy}}disabled{{end}}>退出启动器</button></form>
+ <form method="post" action="{{.Path}}"><small class="version">GBOS Launcher　v0.14.0</small><button id="exit" name="act" value="exit" {{if .Busy}}disabled{{end}}>退出启动器</button></form>
 </footer>
 <div id="shade" hidden></div>
 <div class="panel" id="hardware" role="dialog" aria-modal="true" aria-label="虚拟机配置" {{if ne .Tab "settings"}}hidden{{end}}><div class="between"><h2>虚拟机配置</h2><a class="btn" data-close href="{{.Path}}">关闭</a></div>
@@ -353,8 +392,8 @@ footer.foot form{flex:none}
 <form method="post" action="{{.Path}}"><fieldset {{if .Busy}}disabled{{end}}>
 <input type="hidden" name="scope" value="hardware"><section><h2>虚拟硬件</h2><p>建议为 Windows 保留至少一半的内存和处理器资源。</p>
 <div class="grid"><label>处理器核心数<input type="number" min="1" max="32" name="cpu" value="{{.Config.CPU}}" required></label><label>内存大小（GB）<input type="number" min="2" max="64" name="ram" value="{{.Config.RAM}}" required></label></div>
-<label>屏幕分辨率<select name="screen"><option>1280x800</option><option {{if eq .Config.Screen "1600x900"}}selected{{end}}>1600x900</option><option {{if eq .Config.Screen "1920x1080"}}selected{{end}}>1920x1080</option></select></label>
-<label><input type="checkbox" name="full" {{if .Config.Full}}checked{{end}}>启动时进入全屏</label></section>
+<label>屏幕分辨率<select name="screen"><option value="auto" {{if eq .Config.Screen "auto"}}selected{{end}}>自动适配主屏</option><option {{if eq .Config.Screen "1280x720"}}selected{{end}}>1280x720</option><option {{if eq .Config.Screen "1280x800"}}selected{{end}}>1280x800</option><option {{if eq .Config.Screen "1600x900"}}selected{{end}}>1600x900</option><option {{if eq .Config.Screen "1920x1080"}}selected{{end}}>1920x1080</option></select></label>
+<label><input type="checkbox" name="full" {{if .Config.Full}}checked{{end}}>启动时进入全屏</label><small id="resolution" data-window="{{.WindowResolution}}" data-full="{{.FullResolution}}">下次启动预计使用 {{.Display}}</small></section>
 <div class="row"><button class="primary" name="act" value="save">保存设置</button><small>{{if .Busy}}任务结束后可修改{{else}}下次安装或启动生效{{end}}</small></div></fieldset></form>
 {{if and .Installed (not .Busy)}}<section><details class="line"><summary>实验性图形加速 · VirGL</summary><p>使用独立用户盘，标准虚拟机中的应用和数据不会同步。请先确认已通过上游工具准备 VirGL 镜像。</p>
 {{if .VirGL}}<form method="post" action="{{.Path}}"><input type="hidden" name="trust" value="yes"><label><input type="checkbox" name="confirm" value="yes" required>确认使用独立 VirGL 用户盘，本页快照仅保护标准盘。</label><button name="act" value="virgl">使用 VirGL 启动</button></form>

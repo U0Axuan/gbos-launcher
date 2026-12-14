@@ -21,7 +21,7 @@ func (s *server) loadConfig() {
 		s.cfg = cfg
 		return
 	}
-	s.cfg = settings{CPU: 4, RAM: 6, Screen: "1280x800", China: true}
+	s.cfg = settings{CPU: 4, RAM: 6, Screen: "auto", China: true}
 	if os.IsNotExist(err) {
 		return
 	}
