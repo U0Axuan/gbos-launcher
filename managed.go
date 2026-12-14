@@ -20,7 +20,7 @@ var manager string
 var vmops string
 
 func workerScript() string {
-	src := strings.Replace(manager, "from vmops import launch_vm, migration, UnconfirmedShutdown", vmops, 1)
+	src := strings.Replace(manager, "from vmops import launch_vm, migration, UnconfirmedShutdown, AcceleratorError, check_accelerator_error", vmops, 1)
 	return strings.Replace(src, "from vault import vault_action", strings.Replace(vaultSource, "from vmops import check_disks, disk_op", "", 1), 1)
 }
 
@@ -103,8 +103,8 @@ func (s *server) manage(r *http.Request) {
 		s.status = err.Error()
 		return
 	}
-	if !vault && action != "migrate" && action != "update" && strings.Contains(s.hostInfo, "WHPX 未启用") {
-		s.status = "请在 Windows 功能中启用 Windows Hypervisor Platform 并重启。"
+	if !vault && action != "migrate" && action != "update" && hostBlock(s.hostInfo) != "" {
+		s.status = hostBlock(s.hostInfo)
 		return
 	}
 	if !vault && action != "migrate" && action != "update" {

@@ -79,3 +79,9 @@
 - 用户实机在 ZIP 校验完成后因 install.ps1 执行策略失败。manager.py 改用已验证缓存、Python 隔离进程调用上游 prepare_image.py 和显示补丁、qemu-img 转换和比对。不会修改执行策略。非空的不完整 prepared 会中止。修正下载末尾四舍五入提前显示 100%。
 - 新增 test_disk_install.py 验证缓存命中零下载、歧义归档、已有用户盘保护和补丁失败清理。Go race 35 项、Python 45 项通过。Linux 下以小型合成数据测试上游 28a4878 写盘函数、真实显示补丁和 qemu-img 独立转换，删除临时 RAW 后逐字节读回通过。QEMU TCG 回归、Windows 测试编译和构建、双平台 vet、ZIP 摘要与嵌入脚本检查通过。
 - 下一步验证 Windows 10 19045 完整 Ruby 镜像和 WHPX 桌面启动。旧项目手工准备流程仍依赖 PowerShell。
+
+## 0.14.3 · 2026-12-14
+
+用户反馈 QEMU 11.1.0 创建用户盘后报 WHPX No accelerator found，随后出现 No space left on device。已在 platform_windows.go 增加 WHvGetCapability 运行状态查询，manager.py 在下载恢复镜像与托管启动前用同一个 QEMU 执行无盘预检，vmops.py 回传退出日志末尾并识别加速器错误。没有自动修改 BCD 或删除磁盘。
+
+通过 Go 36 项、Python 48 项、双平台 vet、Windows amd64 交叉编译、原生自检及 ZIP 校验。Linux QEMU 验证 TCG 暂停退出、不可用 WHPX 错误分类、关机和磁盘检查。待 Windows 10 实测 WHPX 可用及不可用两种环境、重启后启动原用户盘。

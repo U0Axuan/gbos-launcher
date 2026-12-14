@@ -4,10 +4,23 @@ import (
 	"fmt"
 	"os"
 	"path/filepath"
+	"strings"
 )
 
 type remedy struct {
 	Title, Detail, Tab, Link string
+}
+
+const whpxAdvice = "请先重启电脑。若仍未运行，请检查 BIOS 虚拟化、Windows 虚拟机监控程序平台和 hypervisorlaunchtype 启动项。无需重建磁盘。"
+
+func hostBlock(info string) string {
+	if strings.Contains(info, "WHPX 未启用") {
+		return "请在 Windows 功能中启用 Windows Hypervisor Platform 并重启。"
+	}
+	if strings.Contains(info, "监控程序未运行") {
+		return whpxAdvice
+	}
+	return ""
 }
 
 func fixFor(code string) remedy {
@@ -30,6 +43,8 @@ func fixFor(code string) remedy {
 		return remedy{"无法确认用户盘可用", "请确认上次虚拟机已退出，检查磁盘权限和任务日志后重试。未强制结束任何进程。", "tasks", "查看日志"}
 	case "unclean":
 		return remedy{"未确认正常关机", "已取消自动重启。再次启动相应磁盘时会先只读检查，检查失败将停止。", "tasks", "查看活动"}
+	case "whpx":
+		return remedy{"QEMU 无法使用 WHPX", whpxAdvice, "tools", "检查本机环境"}
 	case "boot":
 		return remedy{"虚拟机进程异常结束", "检查虚拟化状态和日志，保留现有用户盘。", "tasks", "查看日志"}
 	case "scripts":

@@ -1,6 +1,6 @@
 """Run in isolated Python, embedded in the launcher."""
 import hashlib
-from vmops import launch_vm, migration, UnconfirmedShutdown
+from vmops import launch_vm, migration, UnconfirmedShutdown, AcceleratorError, check_accelerator_error
 from vault import vault_action
 import http.client
 import errno
@@ -51,6 +51,8 @@ class DownloadError(RuntimeError):
 
 
 def failure_code(err):
+    if isinstance(err, AcceleratorError):
+        return 'whpx'
     if isinstance(err, DiskUnavailable):
         return "diskbusy"
     if isinstance(err, UnconfirmedShutdown):
@@ -514,6 +516,17 @@ def portable_qemu(root, china, direct=False):
         return dest
 
 
+def probe_whpx(exe):
+    # Paused Q35 with no disk or network. Quit over the same QMP transport as launch.
+    result = subprocess.run([exe, '-machine', 'q35', '-accel', 'whpx', '-nodefaults',
+                             '-display', 'none', '-nic', 'none', '-S', '-qmp', 'stdio'],
+                            input=b'{"execute":"qmp_capabilities"}\n{"execute":"quit"}\n',
+                            capture_output=True, timeout=15)
+    if result.returncode:
+        check_accelerator_error(result.stderr[-4096:])
+        raise RuntimeError(f'QEMU 启动预检失败，代码 {result.returncode}')
+
+
 def ensure_qemu(root, china=False, direct=False):
     report('检查 QEMU 和磁盘工具')
     folder = find_qemu(root)
@@ -539,6 +552,10 @@ def ensure_qemu(root, china=False, direct=False):
     os.environ['PATH'] = str(folder) + os.pathsep + os.environ.get('PATH', '')
     for name in ('qemu-system-x86_64.exe', 'qemu-img.exe'):
         subprocess.run([folder / name, '--version'], check=True, timeout=15)
+
+    if os.name == 'nt':
+        report('正在验证 QEMU 的 WHPX 加速能力')
+        probe_whpx(folder / 'qemu-system-x86_64.exe')
 
 
 class DiskUnavailable(RuntimeError):
@@ -659,7 +676,8 @@ def run(root, action, cfg):
     if action in ('launch','virgl'):
         print('启动 Googlebook，关闭虚拟机后可更新组件。')
         begin('boot', '已调用启动程序，请查看 QEMU 窗口')
-        args = [sys.executable,'-u','launcher/launch_googlebook.py','--cpus',str(cfg['CPU']),
+        args = [sys.executable,'-u','launcher/launch_googlebook.py',
+                '--qemu',str(find_qemu(root)/'qemu-system-x86_64.exe'),'--cpus',str(cfg['CPU']),
                 '--memory-mb',str(cfg['RAM']*1024),'--resolution',cfg['Screen']]
         if action == 'virgl':
             args.extend(['--gpu','virgl'])

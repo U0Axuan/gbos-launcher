@@ -86,6 +86,20 @@ class ProcessMeter:
                     Writes=round(max(0,wr-old[3])/seconds/1048576,2),History=self.history)
 
 
+class AcceleratorError(RuntimeError):
+    pass
+
+
+def check_accelerator_error(data):
+    text = data.decode('utf-8', errors='replace').strip()
+    if text:
+        print(text, flush=True)
+    if any(token in text.lower() for token in (
+            'whpx: no accelerator found', 'failed to initialize whpx',
+            'invalid accelerator whpx', 'whpx is not supported')):
+        raise AcceleratorError('WHPX 初始化失败，请检查 Windows 监控程序运行状态。')
+
+
 class UnconfirmedShutdown(RuntimeError):
     pass
 
@@ -183,6 +197,13 @@ def monitor(proc, control, serial, report):
     # A QMP event may be queued just before exit. Let the pipe drain first.
     channel.join(timeout=2)
     if proc.returncode:
+        if serial is not None:
+            try:
+                with (serial.parent/'qemu.log').open('rb') as log:
+                    log.seek(max(0, os.fstat(log.fileno()).st_size - 4096))
+                    check_accelerator_error(log.read(4096))
+            except OSError:
+                pass
         raise RuntimeError(f'QEMU 异常退出，代码 {proc.returncode}。再次启动前将检查磁盘。')
     if channel.is_alive() or not clean.is_set():
         raise UnconfirmedShutdown('未收到客体正常关机确认，保留磁盘检查标记，取消自动重启。')

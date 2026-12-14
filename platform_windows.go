@@ -35,6 +35,24 @@ func reportFatal(err error) {
 	msg, _ := syscall.UTF16PtrFromString(err.Error())
 	f.Call(0, uintptr(unsafe.Pointer(msg)), uintptr(unsafe.Pointer(caption)), 0x10)
 }
+
+// WHvCapabilityCodeHypervisorPresent reports runtime state, unlike InstallState.
+func hypervisorState() string {
+	f := windows.NewLazySystemDLL("WinHvPlatform.dll").NewProc("WHvGetCapability")
+	if f.Find() != nil {
+		return "运行状态未知"
+	}
+	var present, written uint32
+	hr, _, _ := f.Call(0, uintptr(unsafe.Pointer(&present)), unsafe.Sizeof(present), uintptr(unsafe.Pointer(&written)))
+	if uint32(hr) != 0 || written != 4 {
+		return "运行状态未知"
+	}
+	if present == 0 {
+		return "监控程序未运行"
+	}
+	return "监控程序运行中"
+}
+
 func hostCheck(parent context.Context) string {
 	ctx, cancel := context.WithTimeout(parent, 12*time.Second)
 	defer cancel()
@@ -47,6 +65,7 @@ func hostCheck(parent context.Context) string {
 		whpx := map[string]string{"ON": "已启用", "OFF": "未启用", "UNKNOWN": "未确认"}[info[2]]
 		system = fmt.Sprintf("Windows Build %s · 内存 %s GB · WHPX %s", info[0], info[1], whpx)
 	}
+	system += " · " + hypervisorState()
 	py := "未找到 Python 3.11+，请检查 PATH"
 	if path, err := exec.LookPath("python.exe"); err == nil && !strings.Contains(strings.ToLower(path), "\\windowsapps\\") {
 		pycmd := exec.CommandContext(ctx, path, "-I", "-c", "import sys; print(sys.version.split()[0]); sys.exit(0 if sys.version_info >= (3,11) else 1)")

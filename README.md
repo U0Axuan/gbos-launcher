@@ -1,4 +1,4 @@
-# GBOS Launcher 0.14.2 · Windows x64 测试版
+# GBOS Launcher 0.14.3 · Windows x64 测试版
 
 通过 WebView2 独立窗口管理 Googlebook OS 社区虚拟机。基于 [gbos-win-whpx](https://github.com/ArtemPozharov/gbos-win-whpx)，与 Google、Lenovo 无隶属关系。
 
@@ -73,12 +73,12 @@
 
 下载运行组件和恢复镜像时可暂停、继续、取消。响应需等待当前网络请求或分段完成。取消后保留恢复镜像 .part，运行组件下次重新下载。安装便携 Python、校验、写入磁盘和运行虚拟机期间不提供这些按钮。下载速度为本次连接平均值，包括暂停时间。任务运行时每两秒检查变化，只更新相关界面区域。
 
-从 0.2.0 至 0.14.1 升级时，先关闭虚拟机并退出旧版，解压到新目录运行。自动沿用原来的托管数据和设置。请勿同时打开两版。
+从 0.2.0 至 0.14.2 升级时，先关闭虚拟机并退出旧版，解压到新目录运行。自动沿用原来的托管数据和设置。请勿同时打开两版。
 
 ## 更新与测速
 
 - 「设置 → 下载与加速」可开启启动时检查更新，默认关闭。也可在「设置 → 版本与组件」手动查询。检查会访问 GitHub 官方 Releases API，包含测试版，仅识别 v主版.次版.修订号 和对应的 GBOS-Launcher-v版本号-windows-x64.zip。仅推送源码不会触发更新。
-- 点击「下载并安装」后，验证 GitHub API 提供的 SHA-256 与 Windows x64 文件格式。只替换当前 EXE，保留同目录 .v0.14.2.bak 文件。退出后重新打开生效。目标不可写时请手动解压新版。需要回退时，退出后将当前 EXE 移到其他目录，再把备份改名为 GBOS-Launcher.exe。EXE 未签名。
+- 点击「下载并安装」后，验证 GitHub API 提供的 SHA-256 与 Windows x64 文件格式。只替换当前 EXE，保留同目录 .v0.14.3.bak 文件。退出后重新打开生效。目标不可写时请手动解压新版。需要回退时，退出后将当前 EXE 移到其他目录，再把备份改名为 GBOS-Launcher.exe。EXE 未签名。
 - 「开始测速」并发访问 GitHub 直连、gh-proxy.org、Google、QEMU 官方站和已填写的镜像。即使关闭加速，主动测速仍会访问这些服务。每条线路最多读取 512 KiB 并检查 ZIP 或 EXE 文件头，速度包含连接耗时。仅在启用加速时，本次会话按两组测试结果调整下载顺序。失败后尝试备选源。更改加速开关、镜像地址或重启会清除测速结果。
 - 便携部署下载 [QEMU Windows 11.1.0](https://qemu.weilnetz.de/w64/2026/) 和 [7-Zip 26.06](https://github.com/ip7z/7zip/releases/tag/26.06)，按内置 SHA-256 校验，在临时目录解压，通过版本命令后移入 VM 下的 qemu 文件夹。不会运行 QEMU 安装器。非空目录不会被覆盖。取消下载将停止操作，不会继续调用 winget。启动器 ZIP 不捆绑这些第三方程序。
 - 通过测试的范围包括实际 Windows 压缩包内容检查、模拟线路回退、下载校验和临时文件替换。Windows 上正在运行的 EXE 更新和完整 WHPX 启动仍需实测。
@@ -172,3 +172,9 @@ go build -trimpath -ldflags '-s -w -H=windowsgui' -o GBOS-Launcher.exe .
 - 托管建盘直接使用已选 Python、上游镜像组装与显示补丁脚本及 qemu-img，不再运行 install.ps1，不修改 Windows 执行策略。旧项目手动准备入口不在此次改动范围内。
 - 临时目录需要同时容纳解压镜像、转换中的独立基础盘和构建文件。建议 VM 所在分区再留 40 GiB。转换后先比对内容、检查磁盘和启动文件，全部通过再启用 prepared 目录。对于已有非空但不完整的 prepared 目录会停止，不要直接删除可能包含用户数据的磁盘。首次启动时创建用户盘。
 - 标准安装不自动构建可选 VirGL 变体。若上游脚本版本或资产布局改变，需重新验证兼容性。
+
+### 0.14.3 WHPX 运行检查
+
+Windows 功能已勾选时，监控程序仍可能没有运行。启动器通过 WHvGetCapability 查询实际状态，并在托管安装或启动时使用选定的 QEMU 做无盘预检。预检使用暂停的 Q35，不挂载用户磁盘，不启动客体。预检通过不代表客体一定能启动。
+
+若日志同时出现 WHPX: No accelerator found 和 failed to initialize whpx: No space left on device，请先排查 Windows 监控程序。保留原有 VM 目录，确认 Windows 虚拟机监控程序平台已启用后重启电脑。若仍异常，核对任务管理器 CPU 页虚拟化状态及当前启动项 hypervisorlaunchtype。启动器不修改系统启动配置。恢复后点「检查磁盘并启动」。

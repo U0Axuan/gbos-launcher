@@ -51,3 +51,12 @@ func TestInstallSteps(t *testing.T) {
 		}
 	}
 }
+
+func TestWhpxRuntime(t *testing.T) {
+	if hostBlock("WHPX 已启用 · 监控程序未运行") == "" || hostBlock("WHPX 已启用 · 监控程序运行中") != "" || hostBlock("运行状态未知") != "" {
+		t.Fatal("incorrect runtime gate")
+	}
+	if fixFor("whpx").Tab != "tools" {
+		t.Fatal("missing WHPX remedy")
+	}
+}

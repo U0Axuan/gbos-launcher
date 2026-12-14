@@ -199,7 +199,7 @@ footer.foot form{flex:none}
 <progress {{if .Task.Total}}max="100" value="{{.Task.Percent}}"{{end}}></progress>{{end}}
 <a data-panel="activity" class="btn" href="{{.Path}}?tab=tasks">{{if .Task.Active}}管理下载{{else}}查看当前活动{{end}}</a>
 {{else if .Probing}}<p>正在检查虚拟化和运行环境…</p></div><div class="operations"><progress aria-label="正在检查本机环境"></progress>
-{{else if .Blocked}}<p>需要启用 Windows 虚拟机监控程序平台（WHPX）。启用后请按系统提示重启电脑。</p>
+{{else if .Blocked}}<p>{{if eq .Hypervisor "Windows 监控程序未运行"}}Windows 监控程序未运行。请先重启电脑，再检查 BIOS 虚拟化和 Windows 启动项。磁盘已保留。{{else}}需要启用 Windows 虚拟机监控程序平台（WHPX）。启用后请按系统提示重启电脑。{{end}}</p>
 </div><div class="operations"><form method="post" class="row" action="{{.Path}}"><button class="primary" name="act" value="features">打开 Windows 功能</button><button name="act" value="recheck">重新检测</button></form>
 <div class="mini"><a href="{{.Path}}?tab=tools">查看环境与修复步骤 →</a></div>
 {{else if and (not .Installed) (not $review)}}
@@ -336,7 +336,7 @@ footer.foot form{flex:none}
 {{if and .Samples .Config.China}}<div class="note">当前策略　{{if .Routes.DirectGit}}GitHub 直连优先{{else}}GitHub 代理优先{{end}} · {{if and .Config.Mirror (not .Routes.DirectRecovery)}}自定义镜像优先{{else}}Google 官方优先{{end}} · QEMU 官方四路优先</div>{{end}}
 </section></div>
 {{else if eq .Tab "maintenance"}}
-<section><div class="between"><h2>GBOS Launcher　v0.14.2</h2><a target="_blank" rel="noreferrer" href="https://github.com/U0Axuan/gbos-launcher/releases">发布记录 ↗</a></div>
+<section><div class="between"><h2>GBOS Launcher　v0.14.3</h2><a target="_blank" rel="noreferrer" href="https://github.com/U0Axuan/gbos-launcher/releases">发布记录 ↗</a></div>
 <p>{{if .UpdateNote}}{{.UpdateNote}}{{else}}检查 Windows x64 测试版和正式版。{{end}}</p>
 <form method="post" action="{{.Path}}" class="row"><button name="act" value="check-release" {{if or .Busy .Checking .Updated}}disabled{{end}}>检查更新</button>
 {{if .Next}}<input type="hidden" name="tag" value="{{.Next}}"><button class="primary" name="act" value="upgrade" {{if or .Busy .Checking}}disabled{{end}}>下载并安装 {{.Next}}</button>{{end}}</form>
@@ -384,7 +384,7 @@ footer.foot form{flex:none}
 </div></main>
 <footer class="foot between">
  <small id="liveState">{{if .Busy}}<a data-panel="activity" href="{{.Path}}?tab=tasks">{{if .Task.VM}}虚拟机运行中　{{.Task.Uptime}}{{else}}{{.State}}{{if and .Task.Active .Task.Total}}　{{.Task.Percent}}%{{end}}{{end}}</a>{{else}}{{.State}}{{end}}</small>
- <form method="post" action="{{.Path}}"><small class="version">GBOS Launcher　v0.14.2</small><button id="exit" name="act" value="exit" {{if .Busy}}disabled{{end}}>退出启动器</button></form>
+ <form method="post" action="{{.Path}}"><small class="version">GBOS Launcher　v0.14.3</small><button id="exit" name="act" value="exit" {{if .Busy}}disabled{{end}}>退出启动器</button></form>
 </footer>
 <div id="shade" hidden></div>
 <div class="panel" id="hardware" role="dialog" aria-modal="true" aria-label="虚拟机配置" {{if ne .Tab "settings"}}hidden{{end}}><div class="between"><h2>虚拟机配置</h2><a class="btn" data-close href="{{.Path}}">关闭</a></div>
@@ -416,7 +416,7 @@ footer.foot form{flex:none}
 {{if .Task.ETA}}<small>{{.Task.ETA}}</small>{{end}}
 {{if eq .Task.Phase "qemu"}}<div class="note">正在准备运行环境（第 2 / 5 步）。百分比仅代表当前文件，下一步将检查系统镜像。</div>{{end}}
 <form class="row line" method="post" action="{{.Path}}">{{if .Task.Paused}}<button class="primary" name="act" value="resume">继续下载</button>{{else}}<button name="act" value="pause">暂停下载</button>{{end}}<button class="danger" name="act" value="cancel">取消下载</button><small>{{if .Task.QEMUDownload}}取消后保留连续分片，重试时从已写入的位置继续。{{else if eq .Task.Phase "image"}}保留恢复镜像缓存，重试可续传。{{else}}临时组件中断后可能需要重新下载。{{end}}</small></form>
-{{else if .Busy}}<progress></progress>{{else}}<p>{{if .Cache}}恢复镜像分片已保留 {{.Cache}}，再次安装会尝试续传。{{else}}当前没有正在执行的任务。{{end}}</p><a class="btn" href="{{.Path}}">返回虚拟机</a>{{end}}</section>
+{{else if .Busy}}<progress></progress>{{else if .Blocked}}<p>{{.Hypervisor}}。请检查 Windows 功能并重启电脑。</p>{{else if .Help.Title}}<p>{{.Help.Detail}}</p>{{else}}<p>{{if .Cache}}恢复镜像分片已保留 {{.Cache}}，再次安装会尝试续传。{{else}}当前没有正在执行的任务。{{end}}</p><a class="btn" href="{{.Path}}">返回虚拟机</a>{{end}}</section>
 </div>
 <div id="history">{{if .Events}}<section><h3>本次会话</h3>{{range .Events}}<div class="line"><small>{{.Time}}</small>　{{.Text}}</div>{{end}}</section>{{end}}</div><details id="journal"><summary>任务日志</summary><div id="logs"><section><h2>任务日志</h2><p class="path">{{.LogDir}}</p>{{if .Log}}<pre>{{.Log}}</pre>{{else}}<p>安装、更新或启动后，此处将显示执行记录。</p>{{end}}</section>
 </div></details></div>

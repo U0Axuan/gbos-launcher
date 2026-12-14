@@ -119,7 +119,7 @@ func (s *server) decorate(v *view, tab string) {
 	v.Task = s.progress()
 	v.Events = append([]event(nil), s.events...)
 	v.Sharing = s.link != nil && time.Now().Before(s.link.expires) && s.link.pid == v.Task.PID && v.Task.VM
-	v.Blocked = strings.Contains(s.hostInfo, "WHPX 未启用")
+	v.Blocked = hostBlock(s.hostInfo) != ""
 	if s.mount != nil && v.Task.PID > 0 && v.Task.PID != s.mount.pid {
 		s.unmount()
 		s.folderNote = "虚拟机进程已更换，原共享已停止。"
@@ -140,10 +140,13 @@ func (s *server) decorate(v *view, tab string) {
 	v.Unclean = filesExist(s.home, "prepared/.unclean")
 	v.Hypervisor = "WHPX 未确认，点击检查"
 	if strings.Contains(s.hostInfo, "WHPX 已启用") {
-		v.Hypervisor = "WHPX 已启用"
+		v.Hypervisor = "WHPX 功能已启用"
 	}
 	if strings.Contains(s.hostInfo, "WHPX 未启用") {
 		v.Hypervisor = "WHPX 未启用，请先开启"
+	}
+	if strings.Contains(s.hostInfo, "监控程序未运行") {
+		v.Hypervisor = "Windows 监控程序未运行"
 	}
 	if v.Task.Stage != "" {
 		v.Status = v.Task.Stage
@@ -197,7 +200,7 @@ func (v view) stateLabel() string {
 	case v.Busy:
 		return "任务进行中"
 	case v.Blocked:
-		return "请先启用 WHPX"
+		return "WHPX 未就绪"
 	case v.Unclean:
 		return "磁盘待检查"
 	case v.Installed:
