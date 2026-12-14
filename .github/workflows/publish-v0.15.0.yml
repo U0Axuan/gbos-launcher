@@ -1,0 +1,64 @@
+name: Publish GBOS v0.15.0 pre-release
+on:
+  push:
+    branches: [main]
+    paths: [.github/workflows/publish-v0.15.0.yml]
+  workflow_dispatch:
+permissions:
+  actions: read
+  contents: write
+concurrency:
+  group: gbos-publish-v0-15-0
+  cancel-in-progress: false
+jobs:
+  publish:
+    if: github.repository == 'U0Axuan/gbos-launcher' && github.ref == 'refs/heads/main'
+    runs-on: ubuntu-latest
+    timeout-minutes: 8
+    env:
+      GH_TOKEN: ${{ github.token }}
+      GH_REPO: U0Axuan/gbos-launcher
+      TARGET_SHA: ee7e8d85306e7ca90bfa94ba384b4315991b854f
+      RUN_ID: '49249023564'
+      TAG: v0.15.0
+    steps:
+      - name: Verify Windows CI artifact and publish test release
+        shell: bash
+        run: |
+          set -euo pipefail
+          if gh release view "$TAG" >/dev/null 2>&1; then
+            echo "$TAG already exists; nothing was replaced."
+            exit 0
+          fi
+          [[ "$(gh run view "$RUN_ID" --json headSha,conclusion --jq '.headSha + ":" + .conclusion')" == "$TARGET_SHA:success" ]]
+          [[ "$(gh api "repos/$GH_REPO/actions/artifacts/16731299433" --jq '.name + ":" + (.expired|tostring)')" == "GBOS-Launcher-windows-x64:false" ]]
+          work="$(mktemp -d)"
+          gh run download "$RUN_ID" -n GBOS-Launcher-windows-x64 -D "$work/dist"
+          cd "$work/dist"
+          test -s GBOS-Launcher.exe
+          test -s README.md
+          test -s SHA256SUMS.txt
+          sha256sum --check --strict SHA256SUMS.txt
+          zip -q ../GBOS-Launcher-v0.15.0-windows-x64.zip GBOS-Launcher.exe README.md THIRD_PARTY.txt SHA256SUMS.txt
+          cd ..
+          sha256sum GBOS-Launcher-v0.15.0-windows-x64.zip > SHA256SUMS.txt
+          cat > notes.md <<'NOTES'
+          ## v0.15.0 图形加速测试版
+          - Windows x64 便携版。请先退出旧版，解压至新目录运行，保留原虚拟机目录。
+          - 在「虚拟机配置」中测试客体 AVX 与 OpenGL 初始化。测试使用临时小客体，不挂载用户盘。
+          - 新增 VirGL 图形镜像构建入口和 Windows 双显卡设置入口。标准启动仍使用软件渲染。
+          - 首次构建需已初始化的 WSL Ubuntu 或 Debian。确认后使用 WSL root，必要时安装 erofs-utils。VirGL 使用独立用户盘，不与标准盘同步，标准快照不包含它。
+          - 尚未完成 Intel、AMD、NVIDIA 的实机图形加速验证。Ryzen 3700U 上 WHPX 客体可能发生 AVX 非法指令，TCG 兼容模式较慢。测试通过不代表 Android 桌面或 GPU 性能已验证。
+          - EXE 未签名。请先备份重要数据。附件 SHA256SUMS.txt 校验 ZIP，压缩包内同名文件校验 EXE。
+          NOTES
+          gh release create "$TAG" GBOS-Launcher-v0.15.0-windows-x64.zip SHA256SUMS.txt \
+            --target "$TARGET_SHA" --title "GBOS Launcher v0.15.0 测试版" --prerelease --latest=false --notes-file notes.md
+
+          [[ "$(gh api "repos/$GH_REPO/git/ref/tags/$TAG" --jq .object.sha)" == "$TARGET_SHA" ]]
+          [[ "$(gh release view "$TAG" --json isDraft,isPrerelease --jq '.isDraft == false and .isPrerelease == true')" == true ]]
+          mkdir verify
+          gh release download "$TAG" -D verify
+          cd verify
+          cmp ../SHA256SUMS.txt SHA256SUMS.txt
+          sha256sum --check --strict SHA256SUMS.txt
+          gh release view "$TAG" --json url,assets --jq '.url, (.assets[] | [.name,.size,.digest] | @tsv)'
