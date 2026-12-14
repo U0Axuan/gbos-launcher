@@ -91,3 +91,9 @@
 Windows 19045 实机日志显示 WHPX 运行中，两个 QEMU 11.1.0 版本检查均成功，额外的 probe_whpx 在 communicate 等待 15 秒超时。manager.py 移除这次无盘进程，保留原生 WHPX 检查、组件版本检查及实际启动监控。storage.go 增加故障分类、本地磁盘工具和待检查状态，识别便携 Python。未采集原始日志及主机路径。
 
 通过 Go race 37 项、Python 49 项、双平台 vet、Windows amd64 交叉编译、自检、Linux QEMU 关机及磁盘集成测试。已核对 Windows ZIP 内 EXE 哈希、版本与预检函数移除。待 Windows 10 使用原有用户盘验证启动及 QMP 关机。
+
+## 0.14.5 · 2026-12-14
+
+实机串口日志显示 init 在约 4.8 秒执行 c5 f8 57 c0 时触发非法指令和内核崩溃。该指令解码为 vxorps。尚未确认是宿主 CPU、虚拟化层还是客体扩展状态导致。新增可选 TCG max 模式，默认沿用 WHPX。活动面板识别此类崩溃并停止展示正常运行状态。测试覆盖设置持久化及两种启动参数。
+
+Go race 38 项、Python 50 项、双平台 vet、Windows amd64 交叉构建、原生自检和 ZIP 校验通过。Linux QEMU Q35 小型客体执行 AVX 及 YMM 写入通过，关机及磁盘集成通过。Windows TCG 实机及 Android 桌面尚未验证。

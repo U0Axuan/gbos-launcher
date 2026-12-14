@@ -665,6 +665,9 @@ def run(root, action, cfg):
         args = [sys.executable,'-u','launcher/launch_googlebook.py',
                 '--qemu',str(find_qemu(root)/'qemu-system-x86_64.exe'),'--cpus',str(cfg['CPU']),
                 '--memory-mb',str(cfg['RAM']*1024),'--resolution',cfg['Screen']]
+        if cfg.get('TCG'):
+            args.extend(['--accel','tcg','--cpu','max'])
+            print('已选择 TCG 软件模拟，启动可能需要较长时间。')
         if action == 'virgl':
             args.extend(['--gpu','virgl'])
         if cfg['Full']:

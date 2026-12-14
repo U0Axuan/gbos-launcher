@@ -61,3 +61,10 @@ class ShutdownTests(unittest.TestCase):
                 launch()
                 self.assertFalse(marker.exists())
                 self.assertEqual(disk.read_bytes(),b'keep user disk')
+
+class PanicTest(unittest.TestCase):
+    def test_init_avx(self):
+        msg = b'init[1] trap invalid opcode\nKernel panic - not syncing: Attempted to kill init!\nCode: <c5> f8 57 c0'
+        self.assertIn('AVX',vmops.panic_reason(msg))
+        self.assertNotIn('AVX',vmops.panic_reason(msg.replace(b'<c5>',b'<ff>')))
+        self.assertFalse(vmops.panic_reason(b'Code: <c5> f8 57 c0'))

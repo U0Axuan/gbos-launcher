@@ -119,7 +119,7 @@ func (s *server) decorate(v *view, tab string) {
 	v.Task = s.progress()
 	v.Events = append([]event(nil), s.events...)
 	v.Sharing = s.link != nil && time.Now().Before(s.link.expires) && s.link.pid == v.Task.PID && v.Task.VM
-	v.Blocked = hostBlock(s.hostInfo) != ""
+	v.Blocked = !s.cfg.TCG && hostBlock(s.hostInfo) != ""
 	if s.mount != nil && v.Task.PID > 0 && v.Task.PID != s.mount.pid {
 		s.unmount()
 		s.folderNote = "虚拟机进程已更换，原共享已停止。"

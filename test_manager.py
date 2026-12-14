@@ -56,6 +56,9 @@ class ManagerTest(unittest.TestCase):
             (disk / name).touch()
         m.run(self.root,'launch',dict(CPU=4,RAM=6,Screen='1280x800',China=True,Full=True))
         self.assertEqual(launch.call_args.args[1][-7:],['--cpus','4','--memory-mb','6144','--resolution','1280x800','--fullscreen'])
+        self.assertNotIn("--accel", launch.call_args.args[1])
+        m.run(self.root,"launch",dict(CPU=2,RAM=4,Screen="auto",China=True,Full=False,TCG=True))
+        self.assertEqual(launch.call_args.args[1][-4:],["--accel","tcg","--cpu","max"])
 
     @patch('urllib.request.urlopen')
     @patch('manager.download')

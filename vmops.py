@@ -104,6 +104,16 @@ class UnconfirmedShutdown(RuntimeError):
     pass
 
 
+def panic_reason(log):
+    if b'Kernel panic - not syncing' not in log:
+        return ''
+    if b'init[1] trap invalid opcode' in log and b'Attempted to kill init!' in log:
+        if b'<c5> f8 57 c0' in log.lower():
+            return 'init 执行 AVX 指令失败，客体已停止。关闭 QEMU 后可在虚拟机配置中尝试 CPU 兼容模式。'
+        return 'init 遇到非法指令，客体已停止。请检查串口日志及 CPU 兼容性。'
+    return '客体内核异常，请检查串口日志'
+
+
 def monitor(proc, control, serial, report):
     """QMP uses the child pipes only. No TCP listener and no forced shutdown."""
     meter = ProcessMeter()
@@ -134,6 +144,7 @@ def monitor(proc, control, serial, report):
     requested = None
     pending = ''
     state = '连接中'
+    panic = ''
     stage = '等待串口输出'
     ready = False
     while proc.poll() is None:
@@ -173,8 +184,12 @@ def monitor(proc, control, serial, report):
                     with serial.open('rb') as f:
                         f.seek(max(0,serial.stat().st_size-131072))
                         log = f.read()
-                    if b'Kernel panic - not syncing' in log:
-                        stage='客体内核异常，请检查串口日志'
+                    reason = panic_reason(log)
+                    if reason and reason != panic:
+                        panic = reason
+                        print(reason, flush=True)
+                    if panic:
+                        stage = panic
                     elif b'sys.boot_completed=1' in log or b'GBRUNCH_DESKTOP_PROVISION' in log:
                         stage='已收到桌面启动标记'
                     elif b'surfaceflinger' in log:
@@ -188,8 +203,10 @@ def monitor(proc, control, serial, report):
                 label={'running':'运行中','paused':'已暂停','shutdown':'关机中'}.get(state,state)
                 if pending:
                     label='等待正常关机后重启' if pending=='restart' else '等待正常关机'
+                if panic:
+                    label='客体内核崩溃'
                 report(label, VM=True, PID=proc.pid, Elapsed=int(now-start), Boot=stage,
-                       CanPower=ready and not pending and state=='running', **meter.sample(proc,now))
+                       CanPower=ready and not panic and not pending and state=='running', **meter.sample(proc,now))
         except (OSError, ValueError) as err:
             if proc.poll() is None:
                 print('控制通道提示', err)

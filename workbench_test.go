@@ -46,3 +46,19 @@ func TestIndependentSettings(t *testing.T) {
 		t.Fatal(s.cfg)
 	}
 }
+
+func TestTCGSettings(t *testing.T) {
+	s := server{host: "localhost", token: "test", logDir: filepath.Join(t.TempDir(), "Logs"), hostInfo: "WHPX 未启用"}
+	s.loadConfig()
+	for _, data := range []url.Values{
+		{"scope": {"hardware"}, "tcg": {"on"}, "cpu": {"2"}, "ram": {"4"}, "screen": {"auto"}},
+		{"scope": {"downloads"}, "china": {"on"}},
+	} {
+		data.Set("act", "save")
+		send(&s, "POST", s.host, "/test", "", data)
+		s.loadConfig()
+		if !s.cfg.TCG {
+			t.Fatal(s.status)
+		}
+	}
+}

@@ -25,9 +25,9 @@ func workerScript() string {
 }
 
 type settings struct {
-	CPU, RAM               int
-	Screen, Mirror         string
-	China, Full, AutoCheck bool
+	CPU, RAM                    int
+	Screen, Mirror              string
+	China, Full, AutoCheck, TCG bool
 }
 
 func (c settings) valid() bool {
@@ -42,12 +42,13 @@ func (s *server) manage(r *http.Request) {
 	action := f("act")
 	cpu, _ := strconv.Atoi(f("cpu"))
 	ram, _ := strconv.Atoi(f("ram"))
-	c := settings{cpu, ram, f("screen"), strings.TrimSpace(f("mirror")), f("china") == "on", f("full") == "on", f("autocheck") == "on"}
+	c := settings{cpu, ram, f("screen"), strings.TrimSpace(f("mirror")), f("china") == "on", f("full") == "on", f("autocheck") == "on", f("tcg") == "on"}
 	if action == "save" {
 		switch f("scope") {
 		case "hardware":
 			c.Mirror, c.China, c.AutoCheck = s.cfg.Mirror, s.cfg.China, s.cfg.AutoCheck
 		case "downloads":
+			c.TCG = s.cfg.TCG
 			c.CPU, c.RAM, c.Screen, c.Full = s.cfg.CPU, s.cfg.RAM, s.cfg.Screen, s.cfg.Full
 		}
 	}
@@ -103,7 +104,7 @@ func (s *server) manage(r *http.Request) {
 		s.status = err.Error()
 		return
 	}
-	if !vault && action != "migrate" && action != "update" && hostBlock(s.hostInfo) != "" {
+	if !vault && action != "migrate" && action != "update" && !c.TCG && hostBlock(s.hostInfo) != "" {
 		s.status = hostBlock(s.hostInfo)
 		return
 	}
