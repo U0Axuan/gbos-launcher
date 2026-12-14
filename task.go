@@ -151,13 +151,7 @@ func (s *server) decorate(v *view, tab string) {
 	if v.Task.Stage != "" {
 		v.Status = v.Task.Stage
 	}
-	if strings.Contains(s.hostInfo, "未找到 Python") {
-		if filesExist(filepath.Dir(portable(s.home)), "python.exe") {
-			v.Info = strings.Split(s.hostInfo, "未找到 Python")[0] + "便携 Python " + pythonVersion
-		} else {
-			v.Info = strings.Split(s.hostInfo, "未找到 Python")[0] + "首次安装将自动获取 Python"
-		}
-	}
+	v.Info = s.runtimeInfo()
 	if !v.Installed {
 		v.Cache = cacheSize(s.home, "ruby-recovery.part")
 		v.Archived = cacheSize(s.home, "ruby-recovery.zip")
@@ -218,4 +212,15 @@ func (v view) stateLabel() string {
 
 func (t transfer) QEMUDownload() bool {
 	return t.Phase == "qemu" && strings.HasPrefix(t.Source, "QEMU ")
+}
+
+func (s *server) runtimeInfo() string {
+	if strings.Contains(s.hostInfo, "未找到 Python") {
+		if filesExist(filepath.Dir(portable(s.home)), "python.exe") {
+			return strings.Split(s.hostInfo, "未找到 Python")[0] + "便携 Python " + pythonVersion
+		} else {
+			return strings.Split(s.hostInfo, "未找到 Python")[0] + "首次安装将自动获取 Python"
+		}
+	}
+	return s.hostInfo
 }

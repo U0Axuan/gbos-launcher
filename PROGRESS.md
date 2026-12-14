@@ -85,3 +85,9 @@
 用户反馈 QEMU 11.1.0 创建用户盘后报 WHPX No accelerator found，随后出现 No space left on device。已在 platform_windows.go 增加 WHvGetCapability 运行状态查询，manager.py 在下载恢复镜像与托管启动前用同一个 QEMU 执行无盘预检，vmops.py 回传退出日志末尾并识别加速器错误。没有自动修改 BCD 或删除磁盘。
 
 通过 Go 36 项、Python 48 项、双平台 vet、Windows amd64 交叉编译、原生自检及 ZIP 校验。Linux QEMU 验证 TCG 暂停退出、不可用 WHPX 错误分类、关机和磁盘检查。待 Windows 10 实测 WHPX 可用及不可用两种环境、重启后启动原用户盘。
+
+## 0.14.4 · 2026-12-14
+
+Windows 19045 实机日志显示 WHPX 运行中，两个 QEMU 11.1.0 版本检查均成功，额外的 probe_whpx 在 communicate 等待 15 秒超时。manager.py 移除这次无盘进程，保留原生 WHPX 检查、组件版本检查及实际启动监控。storage.go 增加故障分类、本地磁盘工具和待检查状态，识别便携 Python。未采集原始日志及主机路径。
+
+通过 Go race 37 项、Python 49 项、双平台 vet、Windows amd64 交叉编译、自检、Linux QEMU 关机及磁盘集成测试。已核对 Windows ZIP 内 EXE 哈希、版本与预检函数移除。待 Windows 10 使用原有用户盘验证启动及 QMP 关机。

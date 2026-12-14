@@ -516,17 +516,6 @@ def portable_qemu(root, china, direct=False):
         return dest
 
 
-def probe_whpx(exe):
-    # Paused Q35 with no disk or network. Quit over the same QMP transport as launch.
-    result = subprocess.run([exe, '-machine', 'q35', '-accel', 'whpx', '-nodefaults',
-                             '-display', 'none', '-nic', 'none', '-S', '-qmp', 'stdio'],
-                            input=b'{"execute":"qmp_capabilities"}\n{"execute":"quit"}\n',
-                            capture_output=True, timeout=15)
-    if result.returncode:
-        check_accelerator_error(result.stderr[-4096:])
-        raise RuntimeError(f'QEMU 启动预检失败，代码 {result.returncode}')
-
-
 def ensure_qemu(root, china=False, direct=False):
     report('检查 QEMU 和磁盘工具')
     folder = find_qemu(root)
@@ -550,12 +539,9 @@ def ensure_qemu(root, china=False, direct=False):
         if folder is None:
             raise RuntimeError(f'QEMU 安装后仍缺少必需文件（winget 返回码 {code}）。请检查安装目录或重启启动器。')
     os.environ['PATH'] = str(folder) + os.pathsep + os.environ.get('PATH', '')
-    for name in ('qemu-system-x86_64.exe', 'qemu-img.exe'):
+    for name, step in [('qemu-system-x86_64.exe', 'emulator'), ('qemu-img.exe', 'image_tool')]:
+        begin(step, '正在检查 ' + name)
         subprocess.run([folder / name, '--version'], check=True, timeout=15)
-
-    if os.name == 'nt':
-        report('正在验证 QEMU 的 WHPX 加速能力')
-        probe_whpx(folder / 'qemu-system-x86_64.exe')
 
 
 class DiskUnavailable(RuntimeError):

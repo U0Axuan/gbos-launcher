@@ -123,7 +123,13 @@ func (s *server) diagnose() {
 	if len(version) > 10 {
 		version = version[:10]
 	}
-	summary := map[string]any{"launcher": title, "host": s.hostInfo, "runtime": string(version), "qemu": v.Qemu, "free": v.Space, "cores": s.cfg.CPU, "memory_GiB": s.cfg.RAM, "screen": s.cfg.Screen, "china": s.cfg.China, "custom_mirror": s.cfg.Mirror != "", "base_disk": prepared(s.home), "kernel": filesExist(s.home, "prepared/kernel"), "initrd": filesExist(s.home, "prepared/initrd.gz"), "userdata": filesExist(s.home, "prepared/userdata.qcow2")}
+	summary := map[string]any{"launcher": title, "host": s.runtimeInfo(), "runtime": string(version), "qemu": v.Qemu, "free": v.Space, "cores": s.cfg.CPU, "memory_GiB": s.cfg.RAM, "screen": s.cfg.Screen, "china": s.cfg.China, "custom_mirror": s.cfg.Mirror != "", "base_disk": prepared(s.home), "kernel": filesExist(s.home, "prepared/kernel"), "initrd": filesExist(s.home, "prepared/initrd.gz"), "userdata": filesExist(s.home, "prepared/userdata.qcow2")}
+	summary["qemu_img_local"] = filesExist(s.home, "qemu/qemu-img.exe")
+	summary["disk_check_pending"] = filesExist(s.home, "prepared/.unclean")
+	if fix := fixFor(s.installFault); fix.Title != "" {
+		summary["failure"] = s.installFault
+		summary["failure_title"] = fix.Title
+	}
 	data, _ := json.MarshalIndent(summary, "", "  ")
 	f, e := os.CreateTemp(s.logDir, "GBOS-diagnostic-*.json")
 	if e == nil {

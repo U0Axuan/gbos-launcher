@@ -48,3 +48,24 @@ func TestSpaceAndReport(t *testing.T) {
 		t.Fatal(s.status)
 	}
 }
+
+func TestRuntimeReport(t *testing.T) {
+	d := filepath.Join(fixture(t, "VM/qemu/qemu-img.exe", "VM/prepared/.unclean"), "VM")
+	s := &server{home: d, logDir: d, hostInfo: "未找到 Python", installFault: "image_tool"}
+	if err := os.MkdirAll(filepath.Dir(portable(d)), 0700); err != nil {
+		t.Fatal(err)
+	}
+	if err := os.WriteFile(portable(d), nil, 0600); err != nil {
+		t.Fatal(err)
+	}
+	s.diagnose()
+	b, err := os.ReadFile(s.report)
+	if err != nil {
+		t.Fatal(err)
+	}
+	for _, key := range []string{"便携 Python", "image_tool", `"disk_check_pending": true`, `"qemu_img_local": true`} {
+		if !strings.Contains(string(b), key) {
+			t.Fatalf("%s missing in %s", key, b)
+		}
+	}
+}

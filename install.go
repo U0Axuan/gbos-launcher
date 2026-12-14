@@ -35,6 +35,10 @@ func fixFor(code string) remedy {
 		return remedy{"下载校验未通过", "未使用校验失败的文件。请核对镜像版本，或关闭自定义镜像后重试。", "downloads", "检查镜像"}
 	case "network":
 		return remedy{"下载未完成", "请检查网络或更换线路。恢复镜像将尝试续传，临时组件包需要重新获取。", "downloads", "检查下载线路"}
+	case "emulator":
+		return remedy{"QEMU 主程序检查失败", "qemu-system-x86_64.exe 未能返回版本，请查看任务日志。", "tasks", "查看日志"}
+	case "image_tool":
+		return remedy{"磁盘工具检查失败", "qemu-img.exe 未能返回版本，请查看任务日志。", "tasks", "查看日志"}
 	case "qemu":
 		return remedy{"QEMU 未就绪", "检查 QEMU、磁盘工具和 Windows 应用安装程序，处理后重试。", "tools", "查看本机环境"}
 	case "disk":
@@ -61,7 +65,7 @@ func (v view) InstallStep() int {
 	switch v.Task.Phase {
 	case "scripts":
 		return 1
-	case "qemu":
+	case "qemu", "emulator", "image_tool":
 		return 2
 	case "image":
 		return 3
