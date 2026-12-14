@@ -20,7 +20,7 @@ var manager string
 var vmops string
 
 func workerScript() string {
-	src := strings.Replace(manager, "from vmops import launch_vm, migration, UnconfirmedShutdown, AcceleratorError, check_accelerator_error", vmops, 1)
+	src := strings.Replace(manager, "from vmops import disk_op, launch_vm, migration, UnconfirmedShutdown, AcceleratorError, check_accelerator_error", vmops, 1)
 	return strings.Replace(src, "from vault import vault_action", strings.Replace(vaultSource, "from vmops import check_disks, disk_op", "", 1), 1)
 }
 
@@ -68,8 +68,8 @@ func (s *server) manage(r *http.Request) {
 		}
 		target = base
 	}
-	if action == "virgl" && (!filesExist(s.home, "prepared/base-virgl.qcow2") || f("confirm") != "yes") {
-		s.status = "请先准备 VirGL 镜像并确认独立用户盘。"
+	if action == "virgl" && (!filesExist(s.home, "prepared/base.qcow2", "prepared/vm.json") || f("confirm") != "yes") {
+		s.status = "请先完成标准安装并确认独立用户盘。"
 		return
 	}
 	if action == "migrate" {
@@ -129,7 +129,8 @@ func (s *server) manage(r *http.Request) {
 		settings
 		routing
 		Target, Label, Point string
-	}{c, s.routes, target, f("label"), f("point")})
+		BuildGPU             bool
+	}{c, s.routes, target, f("label"), f("point"), action == "virgl" && f("buildgpu") == "yes"})
 	s.logfile = file.Name()
 	s.installFault = ""
 
@@ -156,7 +157,7 @@ func (s *server) manage(r *http.Request) {
 		s.mu.Lock()
 		defer s.mu.Unlock()
 		last := s.progress()
-		setup := action == "install" || action == "launch" || action == "virgl"
+		setup := action == "gpucheck" || action == "install" || action == "launch" || action == "virgl"
 		s.busy = false
 		s.activeScreen = ""
 		defer notifyTask(err != nil)
@@ -206,6 +207,6 @@ func (s *server) manage(r *http.Request) {
 			s.status = vaultStatus[action]
 			return
 		}
-		s.status = map[string]string{"virgl": "VirGL 虚拟机已退出。", "launch": "虚拟机进程已退出。", "install": "虚拟机已就绪。", "update": "上游脚本检查更新完成。"}[action]
+		s.status = map[string]string{"gpucheck": "客体 AVX 与 OpenGL 初始化通过，实际渲染器仍需核实。", "virgl": "VirGL 虚拟机已退出。", "launch": "虚拟机进程已退出。", "install": "虚拟机已就绪。", "update": "上游脚本检查更新完成。"}[action]
 	}()
 }

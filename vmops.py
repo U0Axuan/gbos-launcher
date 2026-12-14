@@ -254,6 +254,19 @@ def monitor(proc, control, serial, report):
     return pending == 'restart' and acknowledged.is_set() and time.monotonic()-requested <= 90
 
 
+def check_gpu_plan(cmd, tcg):
+    def values(option):
+        return [cmd[i+1] for i, name in enumerate(cmd[:-1]) if name == option]
+    if values('-accel') != ['tcg' if tcg else 'whpx']:
+        raise ValueError('上游 CPU 加速方式与选择不一致')
+    displays = values('-display')
+    if (len(displays) != 1 or displays[0].split(',')[0] not in ('sdl','gtk')
+            or 'gl=on' not in displays[0].split(',')
+            or not any(d.split(',')[0]=='virtio-gpu-gl-pci' and 'addr=02.0' in d.split(',')
+                       for d in values('-device'))):
+        raise ValueError('未收到完整 VirGL / OpenGL 参数，停止启动')
+
+
 def launch_vm(root, args, tool, task, report):
     folder = root/'prepared'
     virgl = 'virgl' in args
@@ -287,6 +300,9 @@ def launch_vm(root, args, tool, task, report):
         cmd = plan['command']
         if Path(plan['disk']).resolve()!=user.resolve() or Path(cmd[0]).name.lower()!='qemu-system-x86_64.exe':
             raise ValueError('上游命令不兼容，未启动虚拟机')
+        if virgl:
+            check_gpu_plan(cmd, 'tcg' in args)
+            print('已请求 VirGL 图形加速，实际 GPU 使用需在宿主机核实。')
         session = folder/'logs'/('gbos-'+str(time.time_ns()))
         session.mkdir(parents=True)
         serial = session/'serial.log'

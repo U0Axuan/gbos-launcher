@@ -172,7 +172,7 @@ func (s *server) record(label string) {
 	}
 }
 func actionName(action string) string {
-	names := map[string]string{"install": "安装虚拟机", "launch": "安装或启动", "virgl": "实验图形启动", "update": "更新上游脚本", "migrate": "迁移磁盘", "snapshot": "创建快照", "verify": "校验快照", "restore": "恢复快照", "backup": "独立备份", "import-backup": "恢复备份", "recycle": "快照移入回收站", "undelete": "移回快照", "purge": "删除快照"}
+	names := map[string]string{"install": "安装虚拟机", "launch": "安装或启动", "gpucheck": "加速环境实测", "virgl": "VirGL 图形启动", "update": "更新上游脚本", "migrate": "迁移磁盘", "snapshot": "创建快照", "verify": "校验快照", "restore": "恢复快照", "backup": "独立备份", "import-backup": "恢复备份", "recycle": "快照移入回收站", "undelete": "移回快照", "purge": "删除快照"}
 	if n := names[action]; n != "" {
 		return n
 	}

@@ -1,6 +1,6 @@
 """Run in isolated Python, embedded in the launcher."""
 import hashlib
-from vmops import launch_vm, migration, UnconfirmedShutdown, AcceleratorError, check_accelerator_error
+from vmops import disk_op, launch_vm, migration, UnconfirmedShutdown, AcceleratorError, check_accelerator_error
 from vault import vault_action
 import http.client
 import errno
@@ -563,6 +563,171 @@ def guard_disk(root):
         raise DiskUnavailable('无法读取用户盘，请确认上次虚拟机已退出') from err
 
 
+def extract_raw(archive, raw):
+    stage = raw.parent
+    report('正在解压已校验的系统镜像')
+    with zipfile.ZipFile(archive) as z:
+        files = [f for f in z.infolist() if not f.is_dir() and f.filename.lower().endswith('.bin')]
+        candidates = [f for f in files if 'android-desktop' in f.filename.lower()] or [
+            f for f in files if 'recovery' in f.filename.lower()] or files
+        if len(candidates) != 1 or not candidates[0].file_size:
+            raise ValueError('恢复包中未找到唯一系统镜像')
+        entry = candidates[0]
+        if shutil.disk_usage(stage).free < entry.file_size + 2*1024**3:
+            raise OSError(errno.ENOSPC, '解压系统镜像的可用空间不足')
+        with z.open(entry) as src, raw.open('xb') as dst:
+            shutil.copyfileobj(src, dst, 4 * 1024**2)
+
+
+# Built from tests/avx.S. Only the temporary boot medium is attached.
+AVX_BOOT = bytes.fromhex('fa0f0116687c0f20c06683e0fb6683c8030f22c0ea197c080066b810008ed88ed00f20e00d000604000f22e031c931d2b8070000000f01d1c5f857c0c5fc110500800000b810000000e7f4f48d7426000000000000000000ffff0000009acf00ffff00000092cf001700507c').ljust(510, b'\0') + b'\x55\xaa'
+WHPX_CPU = 'max,waitpkg=off,la57=off,pks=off,pku=off,vmx=off,svm=off,pmu=off,arch-capabilities=off'
+
+
+def guest_test(exe, medium, tcg, backend=None):
+    cmd = [exe]
+    if (exe.parent/'share').is_dir():
+        cmd += ['-L', exe.parent/'share']
+    cmd += ['-machine','q35','-accel','tcg' if tcg else 'whpx',
+            '-cpu','max' if tcg else WHPX_CPU, '-m','128','-nic','none','-vga','none',
+            '-no-reboot','-device','isa-debug-exit,iobase=0xf4,iosize=4',
+            '-drive','file=avx.img,format=raw,if=virtio,snapshot=on']
+    if backend:
+        cmd += ['-display',backend+',gl=on','-device',
+                'virtio-gpu-gl-pci,xres=960,yres=540,edid=off,romfile=,addr=02.0']
+    else:
+        cmd += ['-display','none']
+    result = subprocess.run(cmd, cwd=medium, capture_output=True, timeout=25)
+    if result.returncode != 33:
+        check_accelerator_error(result.stderr[-4096:])
+        raise RuntimeError(f'测试客体没有返回预期标记，退出码 {result.returncode}')
+
+
+def graphics_test(exe, tcg):
+    with tempfile.TemporaryDirectory() as tmp:
+        boot = Path(tmp)/'avx.img'
+        with boot.open('wb') as f:
+            f.write(AVX_BOOT)
+            f.truncate(4*1024**2)
+        begin('avx_test','正在测试客体 AVX 指令')
+        guest_test(exe, tmp, tcg)
+        print('客体 AVX 与 YMM 指令通过', 'TCG' if tcg else 'WHPX')
+        begin('gpu_device','正在检查 VirGL 设备')
+        backend = gpu_backend(exe)
+        begin('gl_test','正在创建 OpenGL 窗口并运行测试客体')
+        guest_test(exe, tmp, tcg, backend)
+        print('VirGL 设备与 OpenGL 窗口初始化通过',backend)
+
+
+def gpu_backend(exe):
+    devices = subprocess.run([exe, '-device', 'help'], capture_output=True, timeout=20, check=True)
+    if b'virtio-gpu-gl-pci' not in devices.stdout + devices.stderr:
+        raise RuntimeError('当前 QEMU 缺少 virtio-gpu-gl-pci，未回退到软件渲染')
+    displays = subprocess.run([exe, '-display', 'help'], capture_output=True, timeout=20, check=True)
+    for name in ('sdl', 'gtk'):
+        if name.encode() in (displays.stdout + displays.stderr).split():
+            return name
+    raise RuntimeError('QEMU 缺少 SDL 或 GTK 显示后端')
+
+
+def linux_builder():
+    wsl = Path(os.environ['SystemRoot'])/'System32/wsl.exe'
+    data = subprocess.run([wsl, '-l', '-q'], capture_output=True, timeout=30, check=True).stdout
+    names = data.decode('utf-16' if b'\0' in data else 'utf-8-sig', errors='replace')
+    for name in names.splitlines():
+        name = name.strip()
+        if re.fullmatch(r'(?:Ubuntu|Debian)(?:-[0-9.]+)?', name, re.I):
+            return [str(wsl), '-d', name, '-u', 'root']
+    raise RuntimeError('需要已初始化的 WSL Ubuntu 或 Debian')
+
+
+def vendor_script(recipe):
+    # Only reuse the pinned vendor edits. Keep Linux work in a private temporary
+    # directory and never interpolate drive paths in the shell script.
+    start = recipe.index('cp -a vend vend-virgl')
+    end = recipe.index('rm -f /root/vendor-virgl.erofs', start)
+    edits = recipe[start:end]
+    if 'tar -xzf mesa-virgl.tar.gz -C vend-virgl/lib64' not in edits:
+        raise ValueError('不兼容的 Mesa 构建脚本')
+    return """set -eu
+src=$PWD
+work=$(mktemp -d /tmp/gbos-XXXXXXXX)
+trap 'rm -rf -- "$work"' EXIT
+cd "$work"
+if ! command -v mkfs.erofs >/dev/null || ! command -v fsck.erofs >/dev/null; then
+    apt-get update -qq
+    DEBIAN_FRONTEND=noninteractive apt-get install -y erofs-utils
+fi
+cp "$src/mesa-virgl.tar.gz" .
+mkdir vend
+fsck.erofs --extract=vend "$src/vendor-stock.erofs"
+cat "$src/plat_fc" vend/etc/selinux/vendor_file_contexts > contexts
+""" + edits + """
+mkfs.erofs -zlz4hc,12 -C65536 -T1230768000 --mount-point=/vendor --file-contexts=contexts gpu.erofs vend-virgl
+cp gpu.erofs "$src/vendor-virgl.erofs"
+"""
+
+
+def prepare_gpu(root, tool, cfg):
+    import zlib
+    folder = root/'prepared'
+    base = folder/'base.qcow2'
+    dest = folder/'base-virgl.qcow2'
+    if dest.is_file():
+        return
+    if (folder/'userdata-virgl.qcow2').exists() or not base.is_file():
+        raise ValueError('缺少原基础盘，禁止重建已有用户盘的依赖')
+    if (root/'.version').read_text().strip() != PIN:
+        raise ValueError('自动构建仅支持已适配的上游版本 '+PIN[:10])
+    begin('wsl', '正在检查 Ubuntu / Debian 构建环境')
+    linux = linux_builder()
+    print('WSL 发行版', linux[2])
+    archive = root/'downloads/ruby-recovery.zip'
+    begin('image','正在校验 VirGL 所需的恢复包')
+    archive.parent.mkdir(exist_ok=True)
+    recovery(archive, cfg)
+    begin('gpu_build', '正在准备独立的 VirGL 图形镜像')
+    with tempfile.TemporaryDirectory(dir=root, prefix='.gpu-') as tmp:
+        stage = Path(tmp)
+        raw = stage/'ruby-recovery.raw'
+        extract_raw(archive, raw)
+        assets = root/'assets'
+        shutil.copyfile(assets/'mesa-virgl.tar.gz', stage/'mesa-virgl.tar.gz')
+        (stage/'plat_fc').write_bytes(zlib.decompress((assets/'plat_file_contexts.zlib').read_bytes()))
+        sys.path.insert(0, str(root/'scripts'))
+        try:
+            import build_vendor_virgl as builder
+        finally:
+            sys.path.pop(0)
+        builder.pi.BUILD = stage
+        builder.win_to_wsl = lambda path: path.name
+        def build(_, recipe):
+            report('正在使用 WSL 构建 Mesa 图形组件')
+            script = vendor_script(recipe).encode()
+            if hashlib.sha256(script).hexdigest() != 'a01b51e05599201cc750fb1e7889643aa597883dabdab54144c3e532f22fdd41':
+                raise ValueError('WSL 构建步骤与受支持版本不一致')
+            subprocess.run([*linux,'--cd',str(stage),'-e','bash','-s'],
+                           input=script,check=True,timeout=3600)
+        builder.wsl = build
+        erofs = stage/'vendor-virgl.erofs'
+        builder.build_erofs(erofs, raw, linux[2], stage/'mesa-virgl.tar.gz', None,
+                            'vend', 'vend-virgl', '')
+        report('正在生成和检查 VirGL 差分盘')
+        overlay = stage/dest.name
+        builder.pi.write_virgl_overlay(raw, erofs, base, overlay)
+        # Check in the destination directory so the relative backing path resolves.
+        scratch = folder/(stage.name+'.qcow2')
+        overlay.rename(scratch)
+        try:
+            disk_op(tool,'check','-f','qcow2',scratch)
+            info = json.loads(disk_op(tool,'info','--output=json',scratch))
+            if info.get('backing-filename') != base.name or dest.exists():
+                raise ValueError('差分盘依赖不符或已有同名磁盘')
+            scratch.rename(dest)
+        finally:
+            scratch.unlink(missing_ok=True)
+
+
 def assemble_disk(root, archive, tool):
     """Prepare a self-contained base from the verified ZIP, without install.ps1."""
     dest = root/'prepared'
@@ -574,18 +739,7 @@ def assemble_disk(root, archive, tool):
             shutil.copytree(root/name, stage/name)
         raw = stage/'downloads/ruby-recovery.raw'
         raw.parent.mkdir()
-        report('正在解压已校验的系统镜像')
-        with zipfile.ZipFile(archive) as z:
-            files = [f for f in z.infolist() if not f.is_dir() and f.filename.lower().endswith('.bin')]
-            candidates = [f for f in files if 'android-desktop' in f.filename.lower()] or [
-                f for f in files if 'recovery' in f.filename.lower()] or files
-            if len(candidates) != 1 or not candidates[0].file_size:
-                raise ValueError('恢复包中未找到唯一系统镜像')
-            entry = candidates[0]
-            if shutil.disk_usage(stage).free < entry.file_size + 1024**3:
-                raise OSError(errno.ENOSPC, '解压系统镜像的可用空间不足')
-            with z.open(entry) as src, raw.open('xb') as dst:
-                shutil.copyfileobj(src, dst, 4 * 1024**2)
+        extract_raw(archive, raw)
         folder = stage/'prepared'
         folder.mkdir()
         def run_python(script, *args):
@@ -640,12 +794,27 @@ def run(root, action, cfg):
             raise RuntimeError('请先启动一次虚拟机以准备 QEMU')
         migration(root, Path(cfg['Target']), qemu/'qemu-img.exe', report)
         return
+    if action == 'gpucheck':
+        begin('qemu','检查已安装的 QEMU')
+        folder = find_qemu(root)
+        if not folder:
+            raise RuntimeError('请先安装 QEMU')
+        return graphics_test(folder/'qemu-system-x86_64.exe', cfg.get('TCG',False))
     begin('scripts', '正在检查运行组件')
     install_code(root, action == 'update', cfg['China'], bool(cfg.get('DirectGit')))
     if action == 'update':
         return
     begin('qemu', '正在准备 QEMU')
     ensure_qemu(root, cfg['China'], bool(cfg.get('DirectGit')))
+    if action == 'virgl':
+        begin('gpu_device','正在检查 QEMU 的 VirGL 设备与显示后端')
+        gpu_dir = find_qemu(root)
+        backend = gpu_backend(gpu_dir/'qemu-system-x86_64.exe')
+        if not (root/'prepared/base-virgl.qcow2').is_file() and not cfg.get('BuildGPU'):
+            raise ValueError('请重新确认构建 VirGL 图形镜像')
+        prepare_gpu(root, gpu_dir/'qemu-img.exe', cfg)
+        if not all((root/'prepared'/name).is_file() for name in DISKS):
+            raise ValueError('标准安装不完整')
     def ready():
         return all((root / 'prepared' / name).is_file() for name in DISKS)
     if not ready():
@@ -671,7 +840,7 @@ def run(root, action, cfg):
             args.extend(['--accel','tcg','--cpu','max'])
             print('已选择 TCG 软件模拟，启动可能需要较长时间。')
         if action == 'virgl':
-            args.extend(['--gpu','virgl'])
+            args.extend(['--gpu','virgl','--display-backend',backend])
         if cfg['Full']:
             args.append('--fullscreen')
         launch_vm(root, args, find_qemu(root)/'qemu-img.exe', task_file, report)

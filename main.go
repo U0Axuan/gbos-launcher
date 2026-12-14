@@ -28,7 +28,7 @@ var workbench []byte
 var assets embed.FS
 var page = template.Must(template.ParseFS(assets, "page.html"))
 
-const title = "GBOS Launcher 0.14.6"
+const title = "GBOS Launcher 0.15.0"
 
 var upstreamFiles = []string{"install.ps1", "Start-Googlebook.bat", "launcher/launch_googlebook.py"}
 
@@ -248,11 +248,11 @@ func (s *server) serve(w http.ResponseWriter, r *http.Request) {
 		if s.busy && (act == "pause" || act == "resume" || act == "cancel") {
 			s.control(act)
 		}
-		if s.probing && (act == "launch" || act == "install" || act == "virgl" || act == "prepare" || act == "start") {
+		if s.probing && (act == "launch" || act == "install" || act == "virgl" || act == "gpucheck" || act == "prepare" || act == "start") {
 			s.status = "正在检查本机环境，请稍后重试。"
 		} else if !s.busy {
 			switch r.PostForm.Get("act") {
-			case "recycle", "purge", "undelete", "snapshot", "backup", "verify", "restore", "import-backup", "virgl", "save", "update", "install", "launch", "migrate":
+			case "recycle", "purge", "undelete", "snapshot", "backup", "verify", "restore", "import-backup", "gpucheck", "virgl", "save", "update", "install", "launch", "migrate":
 				s.manage(r)
 			case "check-release":
 				s.checkRelease()
@@ -298,6 +298,10 @@ func (s *server) serve(w http.ResponseWriter, r *http.Request) {
 					s.dir = ""
 					s.status = "没找到完整项目。请选择含 install.ps1 和 launcher 文件夹的 gbos-win-whpx 根目录。"
 				}
+			case "graphics":
+				if openUI("ms-settings:display-advancedgraphics") != nil {
+					s.status = "请进入 Windows 设置中的图形设置"
+				}
 			case "features":
 				if openFeatures() != nil {
 					s.status = "无法打开 Windows 功能，请从控制面板手动打开。"
@@ -341,7 +345,7 @@ func (s *server) serve(w http.ResponseWriter, r *http.Request) {
 			if r.PostForm.Get("inline") != "yes" {
 				dest += "?tab=tasks"
 			}
-		case "virgl", "migrate", "shutdown", "restart", "update", "prepare", "start":
+		case "gpucheck", "virgl", "migrate", "shutdown", "restart", "update", "prepare", "start":
 			dest += "?tab=tasks"
 		case "speed":
 			dest += "?tab=downloads"

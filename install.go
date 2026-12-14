@@ -35,6 +35,16 @@ func fixFor(code string) remedy {
 		return remedy{"下载校验未通过", "未使用校验失败的文件。请核对镜像版本，或关闭自定义镜像后重试。", "downloads", "检查镜像"}
 	case "network":
 		return remedy{"下载未完成", "请检查网络或更换线路。恢复镜像将尝试续传，临时组件包需要重新获取。", "downloads", "检查下载线路"}
+	case "avx_test":
+		return remedy{"客体 AVX 测试未通过", "未收到测试客体的成功标记。查看日志核对 QEMU、CPU 指令和引导环境。", "tasks", "查看日志"}
+	case "gl_test":
+		return remedy{"OpenGL 初始化测试未通过", "CPU 测试已通过，请检查显卡驱动、QEMU 图形模块与 Windows 图形设置。", "tasks", "查看日志"}
+	case "gpu_device":
+		return remedy{"QEMU 图形设备不可用", "需要支持 virtio-gpu-gl-pci 和 SDL 或 GTK 的 QEMU。未自动切换到软件渲染。", "tasks", "查看日志"}
+	case "wsl":
+		return remedy{"缺少可用的 WSL 构建环境", "首次生成图形镜像需要先安装并初始化 WSL Ubuntu 或 Debian。", "tasks", "查看日志"}
+	case "gpu_build":
+		return remedy{"VirGL 差分盘准备失败", "请检查 WSL、erofs-utils、可用空间和任务日志。标准用户盘未被替换。", "tasks", "查看日志"}
 	case "emulator":
 		return remedy{"QEMU 主程序检查失败", "qemu-system-x86_64.exe 未能返回版本，请查看任务日志。", "tasks", "查看日志"}
 	case "image_tool":

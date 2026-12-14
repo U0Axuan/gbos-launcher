@@ -57,7 +57,7 @@ func hostCheck(parent context.Context) string {
 	ctx, cancel := context.WithTimeout(parent, 12*time.Second)
 	defer cancel()
 	p := exec.CommandContext(ctx, shell(), "-NoProfile", "-NonInteractive", "-Command",
-		"$f=Get-CimInstance Win32_OptionalFeature -Filter \"Name='HypervisorPlatform'\" -ErrorAction SilentlyContinue; $m=Get-CimInstance Win32_ComputerSystem -ErrorAction SilentlyContinue; Write-Output ([Environment]::OSVersion.Version.Build); Write-Output (\"{0:0}\" -f ($m.TotalPhysicalMemory/1GB)); if($f.InstallState -eq 1){'ON'} elseif($f.InstallState -in 2,3){'OFF'} else {'UNKNOWN'}")
+		"$f=Get-CimInstance Win32_OptionalFeature -Filter \"Name='HypervisorPlatform'\" -ErrorAction SilentlyContinue; $m=Get-CimInstance Win32_ComputerSystem -ErrorAction SilentlyContinue; Write-Output ([Environment]::OSVersion.Version.Build); Write-Output (\"{0:0}\" -f ($m.TotalPhysicalMemory/1GB)); if($f.InstallState -eq 1){'ON'} elseif($f.InstallState -in 2,3){'OFF'} else {'UNKNOWN'}; [Console]::OutputEncoding=[Text.Encoding]::UTF8; Get-CimInstance Win32_VideoController -ErrorAction SilentlyContinue | ForEach-Object { $_.Name }")
 	hide(p)
 	info := strings.Fields(string(mustOutput(p)))
 	system := "系统状态未知"
@@ -66,6 +66,9 @@ func hostCheck(parent context.Context) string {
 		system = fmt.Sprintf("Windows Build %s · 内存 %s GB · WHPX %s", info[0], info[1], whpx)
 	}
 	system += " · " + hypervisorState()
+	if len(info) > 3 {
+		system += " · 显卡 " + strings.Join(info[3:], " ")
+	}
 	py := "未找到 Python 3.11+，请检查 PATH"
 	if path, err := exec.LookPath("python.exe"); err == nil && !strings.Contains(strings.ToLower(path), "\\windowsapps\\") {
 		pycmd := exec.CommandContext(ctx, path, "-I", "-c", "import sys; print(sys.version.split()[0]); sys.exit(0 if sys.version_info >= (3,11) else 1)")

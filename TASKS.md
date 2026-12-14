@@ -1,5 +1,7 @@
-## 0.14.6 当前进度
+## 0.15.0 当前进度
 
+- [x] 0.15.0 VirGL 构建入口、设备和参数检查、独立磁盘、显卡列表
+- [ ] Intel / AMD CPU 的 WHPX 客体 AVX，Intel / AMD / NVIDIA 的 Windows OpenGL 设备、WSL 构建、桌面和负载实测
 - [x] 0.14.6 QMP 断管与关机超时处理、低分辨率和可选声卡
 - [ ] 3700U Windows 实测启动耗时与客体正常关机，核对实际分辨率和 GPU 使用
 - [x] 0.14.5 TCG 兼容模式及 init 非法指令提示
