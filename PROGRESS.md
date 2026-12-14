@@ -73,3 +73,9 @@
 - 从 qemu.weilnetz.de 实际下载 206615928 字节，四路测试约 204.25 秒，完整 SHA-256 与 QEMU_HASH 一致。追加分段接收统计后，使用最终代码从 202421501 字节位置续传，重新核验成功。网络环境不同，不与用户速度直接比较。
 - Go race 35 项和 Python 41 项通过，Windows x64 构建与测试编译、双平台 vet、自检、PE 与压缩包校验通过。模拟 9 MiB、0.1 MiB/s 在 5 种布局检查当前文件约 31 分钟，页面和后台轮询回归通过。
 - 待 Windows 大陆线路、WHPX 与完整镜像的首次安装验收。没有新增第三方 QEMU 镜像。
+
+## 2026-12-14 · v0.14.2（基于 a3a6ab6）
+
+- 用户实机在 ZIP 校验完成后因 install.ps1 执行策略失败。manager.py 改用已验证缓存、Python 隔离进程调用上游 prepare_image.py 和显示补丁、qemu-img 转换和比对。不会修改执行策略。非空的不完整 prepared 会中止。修正下载末尾四舍五入提前显示 100%。
+- 新增 test_disk_install.py 验证缓存命中零下载、歧义归档、已有用户盘保护和补丁失败清理。Go race 35 项、Python 45 项通过。Linux 下以小型合成数据测试上游 28a4878 写盘函数、真实显示补丁和 qemu-img 独立转换，删除临时 RAW 后逐字节读回通过。QEMU TCG 回归、Windows 测试编译和构建、双平台 vet、ZIP 摘要与嵌入脚本检查通过。
+- 下一步验证 Windows 10 19045 完整 Ruby 镜像和 WHPX 桌面启动。旧项目手工准备流程仍依赖 PowerShell。

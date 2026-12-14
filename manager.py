@@ -310,7 +310,7 @@ def accelerated(target):
                 out.write(data)
                 now = time.monotonic()
                 if now-last >= 1:
-                    print(f'{out.tell()/size:.1%} · {out.tell() >> 20} / {size >> 20} MiB · {(out.tell()-start)/1048576/(now-begin):.1f} MiB/s')
+                    print(f'{(out.tell()*1000//size)/10:.1f}% · {out.tell() >> 20} / {size >> 20} MiB · {(out.tell()-start)/1048576/(now-begin):.1f} MiB/s')
                     last = now
     checkpoint(source, size, size)
     report('正在校验恢复镜像')
@@ -560,6 +560,69 @@ def guard_disk(root):
         raise DiskUnavailable('无法读取用户盘，请确认上次虚拟机已退出') from err
 
 
+def assemble_disk(root, archive, tool):
+    """Prepare a self-contained base from the verified ZIP, without install.ps1."""
+    dest = root/'prepared'
+    if dest.exists() and any(dest.iterdir()):
+        raise FileExistsError('已有不完整的 prepared 目录，请先备份并检查，未覆盖任何文件')
+    with tempfile.TemporaryDirectory(dir=root, prefix='.assemble-') as tmp:
+        stage = Path(tmp)
+        for name in ('assets', 'patches', 'launcher', 'scripts'):
+            shutil.copytree(root/name, stage/name)
+        raw = stage/'downloads/ruby-recovery.raw'
+        raw.parent.mkdir()
+        report('正在解压已校验的系统镜像')
+        with zipfile.ZipFile(archive) as z:
+            files = [f for f in z.infolist() if not f.is_dir() and f.filename.lower().endswith('.bin')]
+            candidates = [f for f in files if 'android-desktop' in f.filename.lower()] or [
+                f for f in files if 'recovery' in f.filename.lower()] or files
+            if len(candidates) != 1 or not candidates[0].file_size:
+                raise ValueError('恢复包中未找到唯一系统镜像')
+            entry = candidates[0]
+            if shutil.disk_usage(stage).free < entry.file_size + 1024**3:
+                raise OSError(errno.ENOSPC, '解压系统镜像的可用空间不足')
+            with z.open(entry) as src, raw.open('xb') as dst:
+                shutil.copyfileobj(src, dst, 4 * 1024**2)
+        folder = stage/'prepared'
+        folder.mkdir()
+        def run_python(script, *args):
+            subprocess.run([sys.executable, '-I', '-X', 'utf8', '-u', stage/script, *args],
+                           cwd=stage, check=True)
+        report('正在组装内核和基础盘')
+        run_python('scripts/prepare_image.py')
+        report('正在应用显示补丁')
+        run_python('patches/color_fix/patch_color_format.py', folder/'initrd.gz', folder/'vm.json')
+        if not all((folder/name).is_file() and (folder/name).stat().st_size for name in DISKS):
+            raise ValueError('组装产物不完整')
+        base = folder/'base.qcow2'
+        def image(*args):
+            return subprocess.run([tool, *args], cwd=folder, check=True, timeout=7200,
+                                  stdout=subprocess.PIPE).stdout
+        info = json.loads(image('info', '-f', 'qcow2', '--output=json', base))
+        backing = info.get('backing-filename')
+        if backing:
+            if (folder/backing).resolve() != raw.resolve() or info.get('backing-filename-format') != 'raw':
+                raise ValueError('基础盘引用了非预期的镜像')
+            report('正在生成独立基础盘，请保留下载缓存')
+            flat = folder/'standalone.qcow2'
+            image('convert', '-f', 'qcow2', '-O', 'qcow2', base, flat)
+            report('正在比对转换前后的虚拟磁盘')
+            image('compare', '-f', 'qcow2', '-F', 'qcow2', base, flat)
+            flat.replace(base)
+        report('正在检查基础盘和启动文件')
+        image('check', '-f', 'qcow2', base)
+        manifest = json.loads((folder/'vm.json').read_text(encoding='utf-8'))['assets']
+        for key, name in [('kernel','kernel'), ('cmdline','cmdline.txt'), ('initrd','initrd.gz')]:
+            if manifest[key]['file'] != name or digest(folder/name) != manifest[key]['sha256']:
+                raise ValueError('启动文件校验失败：'+name)
+        if manifest['disk']['file'] != base.name:
+            raise ValueError('基础盘名称不匹配')
+        if dest.exists():
+            dest.rmdir()  # Only an empty directory may be replaced.
+        folder.rename(dest)
+        print('独立基础盘准备完成，原恢复包已保留')
+
+
 def run(root, action, cfg):
     guard_disk(root)
     recover_components(root)
@@ -585,13 +648,12 @@ def run(root, action, cfg):
     if not ready():
         cache = root / 'downloads'
         cache.mkdir(exist_ok=True)
-        print('下载 Googlebook 恢复镜像 · 16452207')
+        print('检查本地 Googlebook 恢复镜像 · 16452207，校验通过后直接复用')
         begin('image', '正在检查恢复镜像')
         recovery(cache / 'ruby-recovery.zip', cfg)
-        print('准备虚拟磁盘…')
+        print('恢复镜像 SHA-256 校验通过，正在准备虚拟磁盘…')
         begin('disk', '正在准备虚拟磁盘')
-        shell = Path(os.environ['SystemRoot']) / 'System32/WindowsPowerShell/v1.0/powershell.exe'
-        subprocess.run([shell,'-NoProfile','-NonInteractive','-File',root/'install.ps1','-SkipQemuInstall'], cwd=root, check=True)
+        assemble_disk(root, cache/'ruby-recovery.zip', find_qemu(root)/'qemu-img.exe')
         if not ready():
             raise RuntimeError('磁盘准备不完整，请检查安装日志')
     if action in ('launch','virgl'):
