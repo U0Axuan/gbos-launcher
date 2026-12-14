@@ -1,6 +1,6 @@
 """Run in isolated Python, embedded in the launcher."""
 import hashlib
-from vmops import launch_vm, migration
+from vmops import launch_vm, migration, UnconfirmedShutdown
 from vault import vault_action
 import http.client
 import errno
@@ -51,6 +51,8 @@ class DownloadError(RuntimeError):
 
 
 def failure_code(err):
+    if isinstance(err, UnconfirmedShutdown):
+        return 'unclean'
     return local_fault(err) or (err.code if isinstance(err, DownloadError) else phase or 'unknown')
 
 

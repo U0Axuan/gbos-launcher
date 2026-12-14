@@ -86,24 +86,42 @@ class ProcessMeter:
                     Writes=round(max(0,wr-old[3])/seconds/1048576,2),History=self.history)
 
 
+class UnconfirmedShutdown(RuntimeError):
+    pass
+
+
 def monitor(proc, control, serial, report):
     """QMP uses the child pipes only. No TCP listener and no forced shutdown."""
     meter = ProcessMeter()
     messages = queue.Queue()
+    clean = threading.Event()
+    acknowledged = threading.Event()
+
     def reader():
         for line in proc.stdout:
             try:
-                messages.put(json.loads(line))
+                msg = json.loads(line)
+                if not isinstance(msg, dict):
+                    continue
+                if msg.get('event') == 'SHUTDOWN':
+                    data = msg.get('data') or {}
+                    if isinstance(data, dict) and data.get('guest') is True and data.get('reason') == 'guest-shutdown':
+                        clean.set()
+                    else:
+                        clean.clear()
+                if msg.get('id') == 'system_powerdown' and 'return' in msg:
+                    acknowledged.set()
+                messages.put(msg)
             except ValueError:
                 continue
-    threading.Thread(target=reader, daemon=True).start()
+    channel = threading.Thread(target=reader, daemon=True)
+    channel.start()
     start = last = time.monotonic()
     requested = None
     pending = ''
     state = '连接中'
     stage = '等待串口输出'
     ready = False
-    accepted = False
     while proc.poll() is None:
         now = time.monotonic()
         try:
@@ -119,20 +137,20 @@ def monitor(proc, control, serial, report):
             if msg.get('id') == 'query-status' and 'return' in msg:
                 state = msg['return']['status']
             if msg.get('id') == 'system_powerdown':
-                accepted = 'return' in msg
-                if not accepted:
+                if 'return' not in msg:
                     print('关机请求未被接受', msg)
                     pending = ''
             if ready and control.is_file():
                 action = control.read_text().strip()
                 control.unlink(missing_ok=True)
                 if action in ('shutdown','restart') and not pending:
+                    acknowledged.clear()
                     request(proc, 'system_powerdown')
-                    pending, requested, accepted = action, now, False
+                    pending, requested = action, now
                     print('已请求客体正常关机', action)
             if pending and now-requested > 90:
                 print('等待关机超时，已取消自动重启。请从客体系统中正常关机。')
-                pending, accepted = '', False
+                pending = ''
             if now-last >= 1:
                 last = now
                 if ready:
@@ -162,9 +180,13 @@ def monitor(proc, control, serial, report):
             if proc.poll() is None:
                 print('控制通道提示', err)
                 time.sleep(1)
+    # A QMP event may be queued just before exit. Let the pipe drain first.
+    channel.join(timeout=2)
     if proc.returncode:
         raise RuntimeError(f'QEMU 异常退出，代码 {proc.returncode}。再次启动前将检查磁盘。')
-    return pending == 'restart' and accepted
+    if channel.is_alive() or not clean.is_set():
+        raise UnconfirmedShutdown('未收到客体正常关机确认，保留磁盘检查标记，取消自动重启。')
+    return pending == 'restart' and acknowledged.is_set() and time.monotonic()-requested <= 90
 
 
 def launch_vm(root, args, tool, task, report):
@@ -206,7 +228,10 @@ def launch_vm(root, args, tool, task, report):
         cmd[cmd.index('-serial')+1]='file:'+str(serial).replace(',',',,')
         cmd += ['-qmp','stdio']
         print('会话日志', session)
-        marker.write_text(session.name)
+        with marker.open('w', encoding='utf-8') as dirty:
+            dirty.write(session.name)
+            dirty.flush()
+            os.fsync(dirty.fileno())
         with (session/'qemu.log').open('wb') as log:
             with subprocess.Popen(cmd,cwd=root,stdin=subprocess.PIPE,stdout=subprocess.PIPE,stderr=log) as proc:
                 restart = monitor(proc,control,serial,report)

@@ -20,7 +20,7 @@ var manager string
 var vmops string
 
 func workerScript() string {
-	src := strings.Replace(manager, "from vmops import launch_vm, migration", vmops, 1)
+	src := strings.Replace(manager, "from vmops import launch_vm, migration, UnconfirmedShutdown", vmops, 1)
 	return strings.Replace(src, "from vault import vault_action", strings.Replace(vaultSource, "from vmops import check_disks, disk_op", "", 1), 1)
 }
 
@@ -37,12 +37,6 @@ func (c settings) valid() bool {
 		(c.Mirror == "" || (e == nil && u.Scheme == "https" && u.Hostname() != "" && u.User == nil && len(c.Mirror) <= 2048))
 }
 func (s *server) configPath() string { return filepath.Join(filepath.Dir(s.logDir), "settings.json") }
-func (s *server) loadConfig() {
-	b, _ := os.ReadFile(s.configPath())
-	if json.Unmarshal(b, &s.cfg) != nil || !s.cfg.valid() {
-		s.cfg = settings{CPU: 4, RAM: 6, Screen: "1280x800", China: true}
-	}
-}
 func (s *server) manage(r *http.Request) {
 	f := r.PostForm.Get
 	action := f("act")
@@ -92,18 +86,16 @@ func (s *server) manage(r *http.Request) {
 		s.status = "首次使用请确认信任上游组件。"
 		return
 	}
-	b, _ := json.Marshal(c)
-	p := s.configPath()
-	if os.WriteFile(p+".tmp", b, 0600) != nil || os.Rename(p+".tmp", p) != nil {
-		s.status = "配置保存失败"
-		return
-	}
-	if c.Mirror != s.cfg.Mirror || c.China != s.cfg.China {
-		s.routes = routing{}
-		s.samples = nil
-	}
-	s.cfg = c
 	if action == "save" {
+		if err := s.saveConfig(c); err != nil {
+			s.status = "配置保存失败，原设置未变。请检查写入权限和磁盘空间。"
+			return
+		}
+		if c.Mirror != s.cfg.Mirror || c.China != s.cfg.China {
+			s.routes = routing{}
+			s.samples = nil
+		}
+		s.cfg = c
 		s.status = "已保存，下一次托管启动生效。"
 		return
 	}
@@ -128,7 +120,7 @@ func (s *server) manage(r *http.Request) {
 		s.status = err.Error()
 		return
 	}
-	b, _ = json.Marshal(struct {
+	b, _ := json.Marshal(struct {
 		settings
 		routing
 		Target, Label, Point string
@@ -159,7 +151,7 @@ func (s *server) manage(r *http.Request) {
 		s.mu.Lock()
 		defer s.mu.Unlock()
 		last := s.progress()
-		setup := action == "install" || action == "launch"
+		setup := action == "install" || action == "launch" || action == "virgl"
 		s.busy = false
 		defer func() { s.record(actionName(action) + " · " + s.status) }()
 		s.link = nil

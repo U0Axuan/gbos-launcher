@@ -37,6 +37,7 @@ h1{font-size:27px}h2{overflow-wrap:anywhere}.sub{display:flex;gap:6px;flex-wrap:
 {{if $connect}}<div class="sub"><a class="{{if eq .Tab "folders"}}on{{end}}" href="{{.Path}}?tab=folders">共享文件夹</a><a class="{{if eq .Tab "share"}}on{{end}}" href="{{.Path}}?tab=share">临时互传</a></div>
 {{else if $prefs}}<div class="sub"><a class="{{if eq .Tab "downloads"}}on{{end}}" href="{{.Path}}?tab=downloads">下载与加速</a><a class="{{if eq .Tab "maintenance"}}on{{end}}" href="{{.Path}}?tab=maintenance">版本与组件</a><a class="{{if eq .Tab "tools"}}on{{end}}" href="{{.Path}}?tab=tools">本机与诊断</a></div>
 {{else if or (eq .Tab "storage") (eq .Tab "vault")}}<div class="sub"><a class="{{if eq .Tab "storage"}}on{{end}}" href="{{.Path}}?tab=storage">存储位置</a><a class="{{if eq .Tab "vault"}}on{{end}}" href="{{.Path}}?tab=vault">快照与备份</a></div>{{end}}
+{{if .ConfigNotice}}<div role="alert" class="errorbox"><h3>请核对启动器设置</h3><p>{{.ConfigNotice}}</p><div class="row"><a data-panel="hardware" href="{{.Path}}?tab=settings">硬件配置 →</a><a href="{{.Path}}?tab=downloads">下载设置 →</a></div></div>{{end}}
 <div id="screen" data-sharing="{{.Sharing}}" data-session="{{if .Mount}}{{.Mount.Session}}{{end}}">
 {{if or (not .Tab) (eq .Tab "tasks") (eq .Tab "settings")}}
 {{$review:=or .Plan .Cache .Archived .Help.Title .Version}}
@@ -103,7 +104,7 @@ h1{font-size:27px}h2{overflow-wrap:anywhere}.sub{display:flex;gap:6px;flex-wrap:
 </section>
 {{if and .Warning (not $review)}}<div class="note">{{.Warning}}</div>{{end}}
 {{end}}
-{{if and .Unclean (not .Busy)}}<div class="note">检测到上次会话未正常结束。下次启动前将只读检查虚拟磁盘，检查失败时停止启动并保留原文件。</div>{{end}}
+{{if and .Unclean (not .Busy) (not .Help.Title)}}<div class="note">上次会话未确认正常关机。下次启动前将只读检查虚拟磁盘，检查失败时停止启动并保留原文件。</div>{{end}}
 
 {{if and .Status (not .Busy) (ne .Status .Help.Title)}}<div class="note">{{.Status}}　<a data-panel="activity" href="{{.Path}}?tab=tasks">查看活动 →</a></div>{{end}}
 {{else if eq .Tab "folders"}}
@@ -196,11 +197,11 @@ h1{font-size:27px}h2{overflow-wrap:anywhere}.sub{display:flex;gap:6px;flex-wrap:
 {{if and .Samples .Config.China}}<div class="note">当前策略　{{if .Routes.DirectGit}}GitHub 直连优先{{else}}GitHub 代理优先{{end}} · {{if and .Config.Mirror (not .Routes.DirectRecovery)}}自定义镜像优先{{else}}Google 官方优先{{end}}</div>{{end}}
 </section></div>
 {{else if eq .Tab "maintenance"}}
-<section><div class="between"><h2>GBOS Launcher　v0.12.0</h2><a target="_blank" rel="noreferrer" href="https://github.com/U0Axuan/gbos-launcher/releases">发布记录 ↗</a></div>
+<section><div class="between"><h2>GBOS Launcher　v0.13.0</h2><a target="_blank" rel="noreferrer" href="https://github.com/U0Axuan/gbos-launcher/releases">发布记录 ↗</a></div>
 <p>{{if .UpdateNote}}{{.UpdateNote}}{{else}}检查 Windows x64 测试版和正式版。{{end}}</p>
 <form method="post" action="{{.Path}}" class="row"><button name="act" value="check-release" {{if or .Busy .Checking .Updated}}disabled{{end}}>检查更新</button>
 {{if .Next}}<input type="hidden" name="tag" value="{{.Next}}"><button class="primary" name="act" value="upgrade" {{if or .Busy .Checking}}disabled{{end}}>下载并安装 {{.Next}}</button>{{end}}</form>
-<p class="line">安装时验证 GitHub 提供的 SHA-256，在原目录保留旧版备份。退出后重新打开生效，虚拟磁盘保持原样。</p></section>
+<p class="line">校验 SHA-256 后，替换前后各执行一次启动自检。替换后自检失败会尝试恢复旧版，成功更新则保留备份。退出后重新打开生效，虚拟磁盘保持原样。</p></section>
 
 <section><h2>上游启动脚本</h2><p>{{if .Version}}当前版本 {{.Version}}。只更新上游脚本和配套资源，保留现有虚拟磁盘。</p>
 <form method="post" action="{{.Path}}"><input type="hidden" name="trust" value="yes"><button name="act" value="update" {{if .Busy}}disabled{{end}}>更新上游脚本</button></form>
@@ -241,7 +242,7 @@ h1{font-size:27px}h2{overflow-wrap:anywhere}.sub{display:flex;gap:6px;flex-wrap:
 {{if .Valid}}<form method="post" action="{{.Path}}"><label><input type="checkbox" name="review" value="yes" required>我已检查并信任本地脚本。</label><div class="row"><button name="act" value="prepare">准备镜像</button><button name="act" value="start" {{if not .Ready}}disabled{{end}}>启动本地项目</button></div></form>{{end}}</fieldset><p class="line">{{.Status}}</p></details></section>{{end}}
 
 </div>
-<div class="foot between"><small>GBOS Launcher　v0.12.0　·　Windows x64 测试版</small><form method="post" action="{{.Path}}"><button id="exit" name="act" value="exit" {{if .Busy}}disabled{{end}}>退出启动器</button></form></div>
+<div class="foot between"><small>GBOS Launcher　v0.13.0　·　Windows x64 测试版</small><form method="post" action="{{.Path}}"><button id="exit" name="act" value="exit" {{if .Busy}}disabled{{end}}>退出启动器</button></form></div>
 </div></main>
 <div class="panel" id="hardware" role="region" aria-label="虚拟机配置" {{if ne .Tab "settings"}}hidden{{end}}><div class="between"><h2>虚拟机配置</h2><a class="btn" data-close href="{{.Path}}">关闭</a></div>
 <div id="config">

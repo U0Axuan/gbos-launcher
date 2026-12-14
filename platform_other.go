@@ -5,7 +5,9 @@ package main
 import (
 	"fmt"
 	"log"
+	"os"
 	"os/exec"
+	"syscall"
 )
 
 func hostCheck() string       { return "非 Windows 环境：仅可测试网页界面。" }
@@ -21,3 +23,7 @@ func freeSpace(dir string) (uint64, error)                      { return 0, fmt.
 func pickFolder() (string, error)                               { return "", fmt.Errorf("仅 Windows 可用") }
 func localVolume(dir string) bool                               { return true }
 func openFeatures() error                                       { return fmt.Errorf("仅 Windows 可用") }
+
+func lockInstance(f *os.File) error {
+	return syscall.Flock(int(f.Fd()), syscall.LOCK_EX|syscall.LOCK_NB)
+}

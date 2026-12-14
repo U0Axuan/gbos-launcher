@@ -18,7 +18,7 @@ import (
 	"time"
 )
 
-const currentVersion = "v0.12.0"
+const currentVersion = "v0.13.0"
 const project = "U0Axuan/gbos-launcher"
 
 type asset struct {
@@ -129,8 +129,8 @@ func unpackUpdate(b []byte, checksum string) ([]byte, error) {
 	}
 	return nil, fmt.Errorf("更新包中没有启动器")
 }
-func replaceLauncher(path string, data []byte) error {
-	f, e := os.CreateTemp(filepath.Dir(path), "GBOS-stage-*.tmp")
+func replaceLauncher(path string, data []byte, check func(string) error) error {
+	f, e := os.CreateTemp(filepath.Dir(path), "GBOS-stage-*.exe")
 	if e != nil {
 		return e
 	}
@@ -150,6 +150,9 @@ func replaceLauncher(path string, data []byte) error {
 	if _, e = os.Stat(backup); !os.IsNotExist(e) {
 		return fmt.Errorf("同版本备份已经存在，请先检查 %s", backup)
 	}
+	if e = check(f.Name()); e != nil {
+		return fmt.Errorf("新版预检未通过，当前版本未变：%w", e)
+	}
 	if e = os.Rename(path, backup); e != nil {
 		return e
 	}
@@ -158,6 +161,16 @@ func replaceLauncher(path string, data []byte) error {
 			return fmt.Errorf("还原失败，请将 %s 改回原名", backup)
 		}
 		return e
+	}
+	if e = check(path); e != nil {
+		// Quarantine the failed image before restoring the known-good program.
+		if moveErr := os.Rename(path, f.Name()); moveErr != nil {
+			return fmt.Errorf("新版自检失败，无法移走新版，旧版保留在 %s：%w", backup, moveErr)
+		}
+		if re := os.Rename(backup, path); re != nil {
+			return fmt.Errorf("未能恢复原路径，请将 %s 改回原名：%w", backup, re)
+		}
+		return fmt.Errorf("新版安装后自检失败，已恢复原版本：%w", e)
 	}
 	return nil
 }
@@ -184,7 +197,7 @@ func upgrade(c candidate, china, direct bool) error {
 		if err != nil {
 			return err
 		}
-		return replaceLauncher(path, data)
+		return replaceLauncher(path, data, func(staged string) error { return probeLauncher(staged, c.Tag) })
 	}
 	return e
 }

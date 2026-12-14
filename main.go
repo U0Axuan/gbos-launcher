@@ -27,7 +27,7 @@ var workbench []byte
 var assets embed.FS
 var page = template.Must(template.ParseFS(assets, "page.html"))
 
-const title = "GBOS Launcher 0.12.0"
+const title = "GBOS Launcher 0.13.0"
 
 var upstreamFiles = []string{"install.ps1", "Start-Googlebook.bat", "launcher/launch_googlebook.py"}
 
@@ -48,6 +48,7 @@ func prepared(dir string) bool {
 }
 
 type server struct {
+	configNotice                                        string
 	installFault                                        string
 	events                                              []event
 	mount                                               *folderShare
@@ -70,6 +71,7 @@ type server struct {
 	command                                             func(string, string) (*exec.Cmd, error)
 }
 type view struct {
+	ConfigNotice                            string
 	Plan                                    bool
 	Archived                                string
 	Help                                    remedy
@@ -346,7 +348,7 @@ func (s *server) serve(w http.ResponseWriter, r *http.Request) {
 	if len(version) > 10 {
 		version = version[:10]
 	}
-	v := view{Pending: s.pending, Report: s.report, Config: s.cfg, Home: s.home, Version: string(version), Installed: prepared(s.home) && filesExist(s.home, "prepared/kernel", "prepared/initrd.gz", "prepared/cmdline.txt", "launcher/launch_googlebook.py"), Path: "/" + s.token, Folder: s.dir, Info: s.hostInfo, Status: s.status, LogDir: s.logDir, Log: tail(s.logfile), Valid: filesExist(s.dir, upstreamFiles...), Ready: prepared(s.dir), Busy: s.busy}
+	v := view{ConfigNotice: s.configNotice, Pending: s.pending, Report: s.report, Config: s.cfg, Home: s.home, Version: string(version), Installed: prepared(s.home) && filesExist(s.home, "prepared/kernel", "prepared/initrd.gz", "prepared/cmdline.txt", "launcher/launch_googlebook.py"), Path: "/" + s.token, Folder: s.dir, Info: s.hostInfo, Status: s.status, LogDir: s.logDir, Log: tail(s.logfile), Valid: filesExist(s.dir, upstreamFiles...), Ready: prepared(s.dir), Busy: s.busy}
 	v.Plan = r.URL.Query().Get("plan") == "1"
 	s.decorate(&v, r.URL.Query().Get("tab"))
 	s.mu.Unlock()
@@ -421,10 +423,10 @@ func main() {
 	}
 	log.SetFlags(0)
 	if len(os.Args) == 2 && os.Args[1] == "--self-test" {
-		if _, err := newToken(); err != nil {
+		if err := selfTest(); err != nil {
 			os.Exit(1)
 		}
-		_ = hostCheck()
+		fmt.Println("GBOS-OK", currentVersion)
 		return
 	}
 	if err := runMain(); err != nil {
@@ -441,6 +443,11 @@ func runMain() error {
 	if err = os.MkdirAll(logDir, 0700); err != nil {
 		return err
 	}
+	lock, err := acquireInstance(filepath.Dir(logDir))
+	if err != nil {
+		return err
+	}
+	defer lock.Close()
 	ln, err := net.Listen("tcp4", "127.0.0.1:0")
 	if err != nil {
 		return err

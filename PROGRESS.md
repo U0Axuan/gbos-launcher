@@ -32,3 +32,9 @@
 
 ## 2026-12-14 · 0.12.0
 基于 e1e1023。connections.go、folder.go 管理目录收藏、访问统计与凭据轮换。main.go、task.go、page.html 和 workbench.js 提供只读重开与状态局部刷新。Go 竞态、Linux 与 Windows vet、Windows x64 GUI 和测试程序交叉构建、29 项 Python 测试通过。Chromium 与 rclone 使用模拟托管进程、真实本地 WebDAV 服务，验证中文路径、35 MiB 文件比对、移动、删除、轮换后旧密码返回 401、新密码读取、同端口只读重开和窄屏。Go 测试覆盖端口被占、收藏隔离及上限、凭据不落盘。待验证 Windows WHPX 与真实客体挂载，详见 TASKS.md。
+
+## 2026-12-14 · v0.13.0（基于 d2aac4d）
+
+- vmops.py 与 test_shutdown.py 增加关机事件确认及异常恢复测试。Linux QEMU TCG 测试客体关机和宿主 QMP quit 均返回 0，只有前者判为正常。Python 31 项通过。
+- config.go、stability.go、update.go 处理配置备份、单实例、更新前后自检与回退。Go race、两平台 vet、Windows 测试编译、Linux 自检通过，重点测试重复 20 次通过。Chromium 模拟恢复提示，检查桌面和窄屏布局。
+- 下一步按 TASKS.md 实测 Windows 10/11 上的更新和 WHPX 关机恢复。尚未验证真实 Googlebook 客体和大陆网络。

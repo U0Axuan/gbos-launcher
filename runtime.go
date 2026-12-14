@@ -3,6 +3,7 @@ package main
 import (
 	"archive/zip"
 	"bytes"
+	"context"
 	"crypto/sha256"
 	"fmt"
 	"io"
@@ -24,7 +25,9 @@ func usablePython(path string) bool {
 	if !filepath.IsAbs(path) || strings.Contains(strings.ToLower(path), "\\windowsapps\\") {
 		return false
 	}
-	c := exec.Command(path, "-I", "-c", "import sys;sys.exit(sys.version_info < (3,11))")
+	ctx, cancel := context.WithTimeout(context.Background(), 10*time.Second)
+	defer cancel()
+	c := exec.CommandContext(ctx, path, "-I", "-c", "import sys;sys.exit(sys.version_info < (3,11))")
 	hide(c)
 	return c.Run() == nil
 }

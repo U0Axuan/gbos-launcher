@@ -1,12 +1,15 @@
 package main
 
 import (
+	"context"
 	"fmt"
+	"golang.org/x/sys/windows"
 	"os"
 	"os/exec"
 	"path/filepath"
 	"strings"
 	"syscall"
+	"time"
 	"unsafe"
 )
 
@@ -33,7 +36,9 @@ func reportFatal(err error) {
 	f.Call(0, uintptr(unsafe.Pointer(msg)), uintptr(unsafe.Pointer(caption)), 0x10)
 }
 func hostCheck() string {
-	p := exec.Command(shell(), "-NoProfile", "-NonInteractive", "-Command",
+	ctx, cancel := context.WithTimeout(context.Background(), 12*time.Second)
+	defer cancel()
+	p := exec.CommandContext(ctx, shell(), "-NoProfile", "-NonInteractive", "-Command",
 		"$f=Get-CimInstance Win32_OptionalFeature -Filter \"Name='HypervisorPlatform'\" -ErrorAction SilentlyContinue; $m=Get-CimInstance Win32_ComputerSystem -ErrorAction SilentlyContinue; Write-Output ([Environment]::OSVersion.Version.Build); Write-Output (\"{0:0}\" -f ($m.TotalPhysicalMemory/1GB)); if($f.InstallState -eq 1){'ON'} elseif($f.InstallState -in 2,3){'OFF'} else {'UNKNOWN'}")
 	hide(p)
 	info := strings.Fields(string(mustOutput(p)))
@@ -44,7 +49,7 @@ func hostCheck() string {
 	}
 	py := "未找到 Python 3.11+，请检查 PATH"
 	if path, err := exec.LookPath("python.exe"); err == nil && !strings.Contains(strings.ToLower(path), "\\windowsapps\\") {
-		pycmd := exec.Command(path, "-c", "import sys; print(sys.version.split()[0]); sys.exit(0 if sys.version_info >= (3,11) else 1)")
+		pycmd := exec.CommandContext(ctx, path, "-I", "-c", "import sys; print(sys.version.split()[0]); sys.exit(0 if sys.version_info >= (3,11) else 1)")
 		hide(pycmd)
 		if b, e := pycmd.Output(); e == nil {
 			py = "Python " + strings.TrimSpace(string(b))
@@ -88,4 +93,8 @@ func openFeatures() error {
 	}
 	go cmd.Wait()
 	return nil
+}
+
+func lockInstance(f *os.File) error {
+	return windows.LockFileEx(windows.Handle(f.Fd()), windows.LOCKFILE_EXCLUSIVE_LOCK|windows.LOCKFILE_FAIL_IMMEDIATELY, 0, 1, 0, &windows.Overlapped{})
 }

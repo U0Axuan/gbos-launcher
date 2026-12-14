@@ -26,6 +26,8 @@ func fixFor(code string) remedy {
 		return remedy{"QEMU 未就绪", "检查 QEMU、磁盘工具和 Windows 应用安装程序，处理后重试。", "tools", "查看本机环境"}
 	case "disk":
 		return remedy{"虚拟磁盘准备失败", "请检查可用空间和安装日志。再次安装将先校验已有镜像。", "tasks", "查看日志"}
+	case "unclean":
+		return remedy{"未确认正常关机", "已取消自动重启。再次启动相应磁盘时会先只读检查，检查失败将停止。", "tasks", "查看活动"}
 	case "boot":
 		return remedy{"虚拟机进程异常结束", "检查虚拟化状态和日志，保留现有用户盘。", "tasks", "查看日志"}
 	case "scripts":

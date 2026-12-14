@@ -9,6 +9,7 @@ import (
 	"net/http/httptest"
 	"os"
 	"path/filepath"
+	"runtime"
 	"strings"
 	"testing"
 )
@@ -22,8 +23,8 @@ func TestSelectUpdate(t *testing.T) {
 	draft.Draft = true
 	foreign := mk("v3.0.0")
 	foreign.Assets[0].URL = "https://example.org/file.zip"
-	v, err := selectRelease([]release{draft, foreign, mk("v0.9.0"), mk("v0.13.0"), mk(currentVersion), mk("v0.1.0")})
-	if err != nil || v.Tag != "v0.13.0" {
+	v, err := selectRelease([]release{draft, foreign, mk("v0.9.0"), mk("v0.14.0"), mk(currentVersion), mk("v0.1.0")})
+	if err != nil || v.Tag != "v0.14.0" {
 		t.Fatal(v, err)
 	}
 	invalid := mk("v1.0.0")
@@ -39,6 +40,11 @@ func TestUpdateCheck(t *testing.T) {
 	path := os.Getenv("GBOS_TEST_EXE")
 	if path == "" {
 		return
+	}
+	if runtime.GOOS == "windows" {
+		if err := probeLauncher(path, currentVersion); err != nil {
+			t.Fatal(err)
+		}
 	}
 	data, e := os.ReadFile(path)
 	if e != nil {
@@ -57,7 +63,7 @@ func TestUpdateCheck(t *testing.T) {
 func TestBackup(t *testing.T) {
 	path := filepath.Join(t.TempDir(), "GBOS-Launcher.exe")
 	os.WriteFile(path, []byte("old"), 0600)
-	if e := replaceLauncher(path, []byte("new")); e != nil {
+	if e := replaceLauncher(path, []byte("new"), passProbe); e != nil {
 		t.Fatal(e)
 	}
 	old, _ := os.ReadFile(path + "." + currentVersion + ".bak")
@@ -65,7 +71,7 @@ func TestBackup(t *testing.T) {
 	if string(old) != "old" || string(now) != "new" {
 		t.Fatal("incorrect replacement")
 	}
-	if replaceLauncher(path, []byte("third")) == nil {
+	if replaceLauncher(path, []byte("third"), passProbe) == nil {
 		t.Fatal("overwrote backup")
 	}
 }
