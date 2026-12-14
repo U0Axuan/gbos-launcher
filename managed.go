@@ -19,8 +19,12 @@ var manager string
 //go:embed vmops.py
 var vmops string
 
+//go:embed gpu_builder.py
+var gpuBuilder string
+
 func workerScript() string {
 	src := strings.Replace(manager, "from vmops import disk_op, launch_vm, migration, UnconfirmedShutdown, AcceleratorError, check_accelerator_error", vmops, 1)
+	src = strings.Replace(src, "from gpu_builder import GPU_PACKAGES, gpu_build", gpuBuilder, 1)
 	return strings.Replace(src, "from vault import vault_action", strings.Replace(vaultSource, "from vmops import check_disks, disk_op", "", 1), 1)
 }
 

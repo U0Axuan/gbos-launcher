@@ -36,16 +36,8 @@ class TestGPU(unittest.TestCase):
             self.assertNotIn('qcow2',str(cmd))
             self.assertFalse(Path(run.call_args.kwargs['cwd']).exists())
 
-    def test_wsl(self):
-        with patch.dict(os.environ,SystemRoot='C:/Windows'), patch('subprocess.run') as run:
-            run.return_value.stdout='docker-desktop\r\nUbuntu-24.04\r\n'.encode('utf-16le')
-            self.assertEqual(m.linux_builder()[2],'Ubuntu-24.04')
-            run.return_value.stdout=b'docker-desktop'
-            with self.assertRaises(RuntimeError):
-                m.linux_builder()
-
     def test_protect_disks(self):
-        with tempfile.TemporaryDirectory() as tmp, patch.object(m,'linux_builder') as linux:
+        with tempfile.TemporaryDirectory() as tmp, patch.object(m,'gpu_build') as build:
             root=Path(tmp)
             d=root/'prepared'
             d.mkdir()
@@ -55,10 +47,64 @@ class TestGPU(unittest.TestCase):
                 m.prepare_gpu(root,None,{})
             (d/'base-virgl.qcow2').write_bytes(b'existing')
             m.prepare_gpu(root,None,{})
-            linux.assert_not_called()
+            build.assert_not_called()
             self.assertEqual((d/'userdata-virgl.qcow2').read_bytes(),b'original')
 
     def test_no_silent_success(self):
         with patch('subprocess.run',return_value=Mock(returncode=0,stderr=b'')):
             with self.assertRaises(RuntimeError):
                 m.guest_test(Path('qemu.exe'),'.',True)
+
+class PortableBuildTests(unittest.TestCase):
+    def test_gpt(self):
+        import gpu_builder as gpu
+        import struct
+        import zlib
+        data = bytearray(34*512)
+        data[512:520] = b'EFI PART'
+        data[1080:1096] = 'GBVENDOR'.encode('utf-16le')
+        struct.pack_into('<QQ',data,1056,4096,8191)
+        struct.pack_into('<QIII',data,584,2,128,128,zlib.crc32(data[1024:]))
+        self.assertEqual(gpu.gpu_region(data),(2097152,2097152))
+        data[1100] = 1
+        with self.assertRaises(ValueError):
+            gpu.gpu_region(data)
+        with self.assertRaises(ValueError):
+            gpu.gpu_region(b'')
+
+    def test_cached_base_no_recovery(self):
+        with tempfile.TemporaryDirectory() as tmp, patch.object(m,'gpu_build') as build, \
+                patch.object(m,'recovery',side_effect=AssertionError), patch.object(m,'download') as download:
+            root = Path(tmp)
+            (root/'prepared').mkdir()
+            (root/'prepared/base.qcow2').touch()
+            (root/'assets').mkdir()
+            (root/'.version').write_text(m.PIN)
+            for name in ('mesa-virgl.tar.gz','plat_file_contexts.zlib'):
+                (root/'assets'/name).touch()
+            m.prepare_gpu(root,None,{'China':True})
+            self.assertEqual(download.call_count,len(m.GPU_PACKAGES))
+            for call in download.call_args_list:
+                target, sources, checksum=call.args
+                self.assertIn('tsinghua',sources[0][1])
+                self.assertEqual(target.stem,checksum)
+                self.assertEqual(len(checksum),64)
+            build.assert_called_once()
+
+    def test_no_publish_on_guest_failure(self):
+        import gpu_builder as gpu
+        with tempfile.TemporaryDirectory() as tmp, patch.object(gpu,'gpu_ramdisk'), \
+                patch.object(gpu,'gpu_region',return_value=(1048576,4096)), \
+                patch.object(gpu.subprocess,'run') as run:
+            root=Path(tmp)
+            def fake(cmd,**kw):
+                (kw['cwd']/'gpt').touch()
+                return Mock(stdout=b'')
+            run.side_effect=fake
+            with self.assertRaisesRegex(RuntimeError,'未确认'):
+                gpu.gpu_build(root,root/'qemu-img.exe',root,[],lambda *a: None)
+            self.assertFalse(list(root.iterdir()))
+            args=run.call_args.args[0]
+            self.assertIn('-nic',args)
+            self.assertEqual(args[args.index('-nic')+1],'none')
+            self.assertNotIn('userdata',str(args))

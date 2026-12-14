@@ -336,7 +336,7 @@ footer.foot form{flex:none}
 {{if and .Samples .Config.China}}<div class="note">当前策略　{{if .Routes.DirectGit}}GitHub 直连优先{{else}}GitHub 代理优先{{end}} · {{if and .Config.Mirror (not .Routes.DirectRecovery)}}自定义镜像优先{{else}}Google 官方优先{{end}} · QEMU 官方四路优先</div>{{end}}
 </section></div>
 {{else if eq .Tab "maintenance"}}
-<section><div class="between"><h2>GBOS Launcher　v0.15.0</h2><a target="_blank" rel="noreferrer" href="https://github.com/U0Axuan/gbos-launcher/releases">发布记录 ↗</a></div>
+<section><div class="between"><h2>GBOS Launcher　v0.15.1</h2><a target="_blank" rel="noreferrer" href="https://github.com/U0Axuan/gbos-launcher/releases">发布记录 ↗</a></div>
 <p>{{if .UpdateNote}}{{.UpdateNote}}{{else}}检查 Windows x64 测试版和正式版。{{end}}</p>
 <form method="post" action="{{.Path}}" class="row"><button name="act" value="check-release" {{if or .Busy .Checking .Updated}}disabled{{end}}>检查更新</button>
 {{if .Next}}<input type="hidden" name="tag" value="{{.Next}}"><button class="primary" name="act" value="upgrade" {{if or .Busy .Checking}}disabled{{end}}>下载并安装 {{.Next}}</button>{{end}}</form>
@@ -384,7 +384,7 @@ footer.foot form{flex:none}
 </div></main>
 <footer class="foot between">
  <small id="liveState">{{if .Busy}}<a data-panel="activity" href="{{.Path}}?tab=tasks">{{if .Task.VM}}虚拟机运行中　{{.Task.Uptime}}{{else}}{{.State}}{{if and .Task.Active .Task.Total}}　{{.Task.Percent}}%{{end}}{{end}}</a>{{else}}{{.State}}{{end}}</small>
- <form method="post" action="{{.Path}}"><small class="version">GBOS Launcher　v0.15.0</small><button id="exit" name="act" value="exit" {{if .Busy}}disabled{{end}}>退出启动器</button></form>
+ <form method="post" action="{{.Path}}"><small class="version">GBOS Launcher　v0.15.1</small><button id="exit" name="act" value="exit" {{if .Busy}}disabled{{end}}>退出启动器</button></form>
 </footer>
 <div id="shade" hidden></div>
 <div class="panel" id="hardware" role="dialog" aria-modal="true" aria-label="虚拟机配置" {{if ne .Tab "settings"}}hidden{{end}}><div class="between"><h2>虚拟机配置</h2><a class="btn" data-close href="{{.Path}}">关闭</a></div>
@@ -402,8 +402,8 @@ footer.foot form{flex:none}
 <form method="post" action="{{.Path}}"><input type="hidden" name="trust" value="yes"><button name="act" value="gpucheck">测试 AVX 和 OpenGL</button> <button name="act" value="graphics">Windows 图形设置</button></form>
 <small>双显卡可为 {{.Home}}&#92;qemu&#92;qemu-system-x86_64.exe 指定高性能 GPU。请先保存上面的配置。</small>
 <form method="post" action="{{.Path}}"><input type="hidden" name="trust" value="yes">
-{{if not .VirGL}}<input type="hidden" name="buildgpu" value="yes"><p>首次构建需要已初始化的 WSL Ubuntu 或 Debian、恢复包和约 40 GiB 空间。可复用已校验的下载。</p>{{end}}
-<label><input type="checkbox" name="confirm" value="yes" required>{{if not .VirGL}}同意在 WSL 中用 root 构建，必要时安装 erofs-utils。{{end}}使用独立用户盘，标准盘快照不包含此盘。</label>
+{{if not .VirGL}}<input type="hidden" name="buildgpu" value="yes"><p>首次下载约 38 MiB 工具，复用本机基础盘。无需安装子系统，临时构建环境结束后自动清理。</p>{{end}}
+<label><input type="checkbox" name="confirm" value="yes" required>{{if not .VirGL}}同意下载校验工具并在本机离线构建。{{end}}使用独立用户盘，标准盘快照不包含此盘。</label>
 <button class="primary" name="act" value="virgl">{{if .VirGL}}启动 VirGL 虚拟机{{else}}构建并启动 VirGL{{end}}</button></form></section>{{end}}
 
 </div></div>

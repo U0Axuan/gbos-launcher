@@ -2,6 +2,7 @@
 import hashlib
 from vmops import disk_op, launch_vm, migration, UnconfirmedShutdown, AcceleratorError, check_accelerator_error
 from vault import vault_action
+from gpu_builder import GPU_PACKAGES, gpu_build
 import http.client
 import errno
 import json
@@ -630,46 +631,7 @@ def gpu_backend(exe):
     raise RuntimeError('QEMU 缺少 SDL 或 GTK 显示后端')
 
 
-def linux_builder():
-    wsl = Path(os.environ['SystemRoot'])/'System32/wsl.exe'
-    data = subprocess.run([wsl, '-l', '-q'], capture_output=True, timeout=30, check=True).stdout
-    names = data.decode('utf-16' if b'\0' in data else 'utf-8-sig', errors='replace')
-    for name in names.splitlines():
-        name = name.strip()
-        if re.fullmatch(r'(?:Ubuntu|Debian)(?:-[0-9.]+)?', name, re.I):
-            return [str(wsl), '-d', name, '-u', 'root']
-    raise RuntimeError('需要已初始化的 WSL Ubuntu 或 Debian')
-
-
-def vendor_script(recipe):
-    # Only reuse the pinned vendor edits. Keep Linux work in a private temporary
-    # directory and never interpolate drive paths in the shell script.
-    start = recipe.index('cp -a vend vend-virgl')
-    end = recipe.index('rm -f /root/vendor-virgl.erofs', start)
-    edits = recipe[start:end]
-    if 'tar -xzf mesa-virgl.tar.gz -C vend-virgl/lib64' not in edits:
-        raise ValueError('不兼容的 Mesa 构建脚本')
-    return """set -eu
-src=$PWD
-work=$(mktemp -d /tmp/gbos-XXXXXXXX)
-trap 'rm -rf -- "$work"' EXIT
-cd "$work"
-if ! command -v mkfs.erofs >/dev/null || ! command -v fsck.erofs >/dev/null; then
-    apt-get update -qq
-    DEBIAN_FRONTEND=noninteractive apt-get install -y erofs-utils
-fi
-cp "$src/mesa-virgl.tar.gz" .
-mkdir vend
-fsck.erofs --extract=vend "$src/vendor-stock.erofs"
-cat "$src/plat_fc" vend/etc/selinux/vendor_file_contexts > contexts
-""" + edits + """
-mkfs.erofs -zlz4hc,12 -C65536 -T1230768000 --mount-point=/vendor --file-contexts=contexts gpu.erofs vend-virgl
-cp gpu.erofs "$src/vendor-virgl.erofs"
-"""
-
-
 def prepare_gpu(root, tool, cfg):
-    import zlib
     folder = root/'prepared'
     base = folder/'base.qcow2'
     dest = folder/'base-virgl.qcow2'
@@ -679,53 +641,23 @@ def prepare_gpu(root, tool, cfg):
         raise ValueError('缺少原基础盘，禁止重建已有用户盘的依赖')
     if (root/'.version').read_text().strip() != PIN:
         raise ValueError('自动构建仅支持已适配的上游版本 '+PIN[:10])
-    begin('wsl', '正在检查 Ubuntu / Debian 构建环境')
-    linux = linux_builder()
-    print('WSL 发行版', linux[2])
-    archive = root/'downloads/ruby-recovery.zip'
-    begin('image','正在校验 VirGL 所需的恢复包')
-    archive.parent.mkdir(exist_ok=True)
-    recovery(archive, cfg)
-    begin('gpu_build', '正在准备独立的 VirGL 图形镜像')
-    with tempfile.TemporaryDirectory(dir=root, prefix='.gpu-') as tmp:
-        stage = Path(tmp)
-        raw = stage/'ruby-recovery.raw'
-        extract_raw(archive, raw)
-        assets = root/'assets'
-        shutil.copyfile(assets/'mesa-virgl.tar.gz', stage/'mesa-virgl.tar.gz')
-        (stage/'plat_fc').write_bytes(zlib.decompress((assets/'plat_file_contexts.zlib').read_bytes()))
-        sys.path.insert(0, str(root/'scripts'))
-        try:
-            import build_vendor_virgl as builder
-        finally:
-            sys.path.pop(0)
-        builder.pi.BUILD = stage
-        builder.win_to_wsl = lambda path: path.name
-        def build(_, recipe):
-            report('正在使用 WSL 构建 Mesa 图形组件')
-            script = vendor_script(recipe).encode()
-            if hashlib.sha256(script).hexdigest() != 'a01b51e05599201cc750fb1e7889643aa597883dabdab54144c3e532f22fdd41':
-                raise ValueError('WSL 构建步骤与受支持版本不一致')
-            subprocess.run([*linux,'--cd',str(stage),'-e','bash','-s'],
-                           input=script,check=True,timeout=3600)
-        builder.wsl = build
-        erofs = stage/'vendor-virgl.erofs'
-        builder.build_erofs(erofs, raw, linux[2], stage/'mesa-virgl.tar.gz', None,
-                            'vend', 'vend-virgl', '')
-        report('正在生成和检查 VirGL 差分盘')
-        overlay = stage/dest.name
-        builder.pi.write_virgl_overlay(raw, erofs, base, overlay)
-        # Check in the destination directory so the relative backing path resolves.
-        scratch = folder/(stage.name+'.qcow2')
-        overlay.rename(scratch)
-        try:
-            disk_op(tool,'check','-f','qcow2',scratch)
-            info = json.loads(disk_op(tool,'info','--output=json',scratch))
-            if info.get('backing-filename') != base.name or dest.exists():
-                raise ValueError('差分盘依赖不符或已有同名磁盘')
-            scratch.rename(dest)
-        finally:
-            scratch.unlink(missing_ok=True)
+    assets = root/'assets'
+    if not all((assets/name).is_file() for name in ('mesa-virgl.tar.gz','plat_file_contexts.zlib')):
+        raise ValueError('缺少上游 Mesa 组件，请检查运行组件')
+    cache = root/'downloads'/'gpu-tools'
+    cache.mkdir(parents=True, exist_ok=True)
+    packages = []
+    for index, (name, (path, checksum)) in enumerate(GPU_PACKAGES.items(), 1):
+        begin('gpu_tools', f'正在检查图形构建工具 {index}/{len(GPU_PACKAGES)}')
+        sources = [('Debian', 'https://deb.debian.org/debian/'+path)]
+        if cfg.get('China'):
+            sources.insert(0, ('清华 Debian 镜像','https://mirrors.tuna.tsinghua.edu.cn/debian/'+path))
+        sources.append(('Debian 历史归档','https://snapshot.debian.org/archive/debian/20261214T000000Z/'+path))
+        target = cache/(checksum+'.deb')
+        download(target, sources, checksum)
+        packages.append(target)
+    begin('gpu_build','正在读取已有基础盘的图形分区')
+    gpu_build(folder, tool, assets, packages, report)
 
 
 def assemble_disk(root, archive, tool):
