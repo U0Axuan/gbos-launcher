@@ -163,6 +163,9 @@ func (s *server) manage(r *http.Request) {
 		s.busy = false
 		defer func() { s.record(actionName(action) + " · " + s.status) }()
 		s.link = nil
+		if s.mount != nil {
+			s.folderNote = "虚拟机已退出，原目录共享已停止。"
+		}
 		s.unmount()
 		os.Remove(file.Name() + ".power")
 		os.Remove(file.Name() + ".json")

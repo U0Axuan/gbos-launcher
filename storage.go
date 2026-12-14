@@ -64,6 +64,7 @@ func (s *server) changeLocation(input string) {
 			return
 		}
 		s.home = p
+		s.folderDraft, s.folderNote = "", ""
 		s.logfile = ""
 		s.installFault = ""
 	}

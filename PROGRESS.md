@@ -29,3 +29,6 @@
 
 ## 2026-12-14 · 0.11.0
 基于 89221c6。install.go、page.html 增加首装确认、五阶段进度与恢复建议。manager.py 在服务器忽略 Range 时保留旧分片，支持 416 完整包校验及明确回退提示。storage.go 避免部分下载绕过空间预警。通过 29 项 Python 测试、Go 竞态、双平台 vet、Windows GUI 和测试程序交叉构建。Linux 本地 HTTPS 5 MiB 测试，首个端点忽略 Range 后中断，备用端点从原 2345678 字节处继续，最终逐字节一致。Chromium 模拟 8 个场景，1190 和 390 px 宽度通过。Windows 可选功能、WHPX、真实 Googlebook 安装和大陆网络仍待验证。下一阶段见 TASKS.md。
+
+## 2026-12-14 · 0.12.0
+基于 e1e1023。connections.go、folder.go 管理目录收藏、访问统计与凭据轮换。main.go、task.go、page.html 和 workbench.js 提供只读重开与状态局部刷新。Go 竞态、Linux 与 Windows vet、Windows x64 GUI 和测试程序交叉构建、29 项 Python 测试通过。Chromium 与 rclone 使用模拟托管进程、真实本地 WebDAV 服务，验证中文路径、35 MiB 文件比对、移动、删除、轮换后旧密码返回 401、新密码读取、同端口只读重开和窄屏。Go 测试覆盖端口被占、收藏隔离及上限、凭据不落盘。待验证 Windows WHPX 与真实客体挂载，详见 TASKS.md。

@@ -50,7 +50,8 @@
       const before = body.dataset, after = doc.body.dataset;
       const change = before.busy !== after.busy || before.vm !== after.vm;
       const expired = before.tab === 'share' && byId('screen').dataset.sharing !== doc.getElementById('screen').dataset.sharing;
-      if (change || expired || before.tab === 'maintenance') {
+      const sessionChanged = before.tab === 'folders' && byId('screen').dataset.session !== doc.getElementById('screen').dataset.session;
+      if (change || sessionChanged || expired || before.tab === 'maintenance') {
         if (expired || before.tab === 'folders') {
           // Revoke stale controls on shutdown. Keep an unsent folder path, never a password.
           const field = byId('folder');
@@ -58,7 +59,8 @@
           const pos = field === document.activeElement && field ? [field.selectionStart,field.selectionEnd] : null;
           if (pos || byId('screen').contains(document.activeElement)) document.activeElement.blur();
           patch(doc,'screen');
-          byId('screen').dataset.sharing = doc.getElementById('screen').dataset.sharing;
+          Object.assign(byId('screen').dataset,doc.getElementById('screen').dataset);
+          if (sessionChanged) byId('screen').querySelectorAll('details').forEach(d => d.open = false);
           if (byId('folder') && draft != null) {
             byId('folder').value = draft;
             if (pos) { byId('folder').focus({preventScroll:true}); byId('folder').setSelectionRange(...pos); }
@@ -67,7 +69,7 @@
       }
       else if (before.busy === 'true') patch(doc,'summary');
       if (change) patch(doc,'config');
-      for (const key of ['signal','progress','logs','history','routes']) patch(doc,key);
+      for (const key of ['traffic','signal','progress','logs','history','routes']) patch(doc,key);
       byId('exit').disabled = after.busy === 'true';
       Object.assign(before,after);
       byId('offline').hidden = true;

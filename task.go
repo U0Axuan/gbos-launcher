@@ -93,7 +93,19 @@ func (s *server) decorate(v *view, tab string) {
 	v.Events = append([]event(nil), s.events...)
 	v.Sharing = s.link != nil && time.Now().Before(s.link.expires) && s.link.pid == v.Task.PID && v.Task.VM
 	v.Blocked = strings.Contains(s.hostInfo, "WHPX 未启用")
-	v.Mount = s.mount
+	if s.mount != nil && v.Task.PID > 0 && v.Task.PID != s.mount.pid {
+		s.unmount()
+		s.folderNote = "虚拟机进程已更换，原共享已停止。"
+	}
+	if s.mount != nil {
+		v.Mount = s.mount.snapshot()
+	}
+	if v.Tab == "folders" {
+		v.Favorites = s.favorites()
+		if v.Mount != nil {
+			v.Saved = s.favorite(v.Mount.Folder).Path != ""
+		}
+	}
 	v.FolderDraft, v.FolderNote = s.folderDraft, s.folderNote
 	if v.Tab == "share" {
 		v.Exchange = s.exchangeData(false)

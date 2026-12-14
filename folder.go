@@ -3,7 +3,7 @@ package main
 import (
 	"context"
 	"crypto/rand"
-	"crypto/subtle"
+
 	"encoding/base32"
 	"fmt"
 	"html/template"
@@ -23,7 +23,14 @@ import (
 )
 
 // Each share owns a separate loopback listener. Its credentials never authorize launcher requests.
+func sharePassword() string {
+	var key [10]byte
+	rand.Read(key[:])
+	return strings.ToLower(base32.StdEncoding.EncodeToString(key[:]))
+}
+
 type folderShare struct {
+	activity                  shareActivity
 	Address, Password, Folder string
 	Writable                  bool
 	pid                       int
@@ -84,14 +91,19 @@ func (s *server) mountFolder(dir string, writable bool) string {
 	if e != nil {
 		return "文件夹无法打开，请检查访问权限。"
 	}
-	ln, e := net.Listen("tcp4", "127.0.0.1:0")
+	var ln net.Listener
+	if port := s.favorite(dir).Port; port >= 1024 && port <= 65535 {
+		ln, _ = net.Listen("tcp4", fmt.Sprintf("127.0.0.1:%d", port))
+	}
+	if ln == nil {
+		ln, e = net.Listen("tcp4", "127.0.0.1:0")
+	}
 	if e != nil {
 		root.Close()
 		return "无法建立本地共享端口。"
 	}
-	var key [10]byte
-	rand.Read(key[:])
-	m := &folderShare{Folder: dir, Writable: writable, Password: strings.ToLower(base32.StdEncoding.EncodeToString(key[:])), Address: fmt.Sprintf("10.0.2.2:%d", ln.Addr().(*net.TCPAddr).Port), listener: ln, root: root, pid: t.PID}
+	m := &folderShare{Folder: dir, Writable: writable, Password: sharePassword(), Address: fmt.Sprintf("10.0.2.2:%d", ln.Addr().(*net.TCPAddr).Port), listener: ln, root: root, pid: t.PID}
+	m.activity.session, _ = newToken()
 	m.dav = webdav.Handler{FileSystem: folderFS{root}, LockSystem: webdav.NewMemLS()}
 	m.httpd = &http.Server{ReadHeaderTimeout: 5 * time.Second, IdleTimeout: 60 * time.Second, ReadTimeout: 30 * time.Minute, WriteTimeout: 30 * time.Minute, Handler: http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
 		s.mu.Lock()
@@ -182,11 +194,14 @@ func (m *folderShare) serve(w http.ResponseWriter, r *http.Request) {
 		return
 	}
 	user, pw, ok := r.BasicAuth()
-	if !ok || user != "gbos" || subtle.ConstantTimeCompare([]byte(pw), []byte(m.Password)) != 1 {
+	if !ok || !m.authorize(user, pw) {
 		h.Set("WWW-Authenticate", `Basic realm="GBOS"`)
 		http.Error(w, "Authentication required", 401)
 		return
 	}
+	tracked := &observedResponse{ResponseWriter: w}
+	defer m.finish(r, tracked)
+	w = tracked
 	if !m.safe(r.URL.Path) {
 		http.Error(w, "Forbidden", 403)
 		return

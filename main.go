@@ -27,7 +27,7 @@ var workbench []byte
 var assets embed.FS
 var page = template.Must(template.ParseFS(assets, "page.html"))
 
-const title = "GBOS Launcher 0.11.0"
+const title = "GBOS Launcher 0.12.0"
 
 var upstreamFiles = []string{"install.ps1", "Start-Googlebook.bat", "launcher/launch_googlebook.py"}
 
@@ -76,7 +76,9 @@ type view struct {
 	State                                   string
 	Blocked, Sharing                        bool
 	Events                                  []event
-	Mount                                   *folderShare
+	Mount                                   *shareView
+	Favorites                               []favorite
+	Saved                                   bool
 	FolderDraft, FolderNote                 string
 	Exchange                                exchangeView
 	Points, Trashed                         []point
@@ -160,13 +162,55 @@ func (s *server) serve(w http.ResponseWriter, r *http.Request) {
 				} else if chosen != "" && s.mount == nil {
 					s.folderDraft = chosen
 				}
-			case "folder-open":
-				s.folderDraft = r.PostForm.Get("folder")
-				s.folderNote = s.mountFolder(s.folderDraft, r.PostForm.Get("write") == "yes")
+			case "folder-forget":
+				path := r.PostForm.Get("folder")
+				if s.favorite(path).Path != "" {
+					s.folderNote = s.saveFavorite(favorite{Path: path}, true)
+					if s.folderNote == "" {
+						if strings.EqualFold(s.folderDraft, path) {
+							s.folderDraft = ""
+						}
+						s.folderNote = "已移除常用目录，电脑上的文件保持原样。"
+					}
+				}
+			case "folder-rotate":
+				if s.mount != nil && s.mount.snapshot().Session == r.PostForm.Get("session") {
+					if s.mount.rotate() {
+						s.record("已重置共享密码")
+						s.folderNote = "旧密码已失效。地址不变，请在虚拟机中更新密码。"
+					} else {
+						s.folderNote = "有请求正在处理，请稍后再重置密码。"
+					}
+				}
+			case "folder-star":
+				if m := s.mount; m != nil && m.snapshot().Session == r.PostForm.Get("session") {
+					s.folderNote = s.saveFavorite(favorite{m.Folder, m.listener.Addr().(*net.TCPAddr).Port}, false)
+				}
+			case "folder-open", "folder-reopen":
+				path := r.PostForm.Get("folder")
+				if act == "folder-reopen" && s.favorite(path).Path == "" {
+					s.folderNote = "常用目录已变更，请重新选择。"
+					break
+				}
+				s.folderDraft = path
+				s.folderNote = s.mountFolder(path, act == "folder-open" && r.PostForm.Get("write") == "yes")
 				if s.folderNote == "" {
 					s.record("已开启电脑目录共享")
+					m := s.mount
+					prev := s.favorite(m.Folder)
+					port := m.listener.Addr().(*net.TCPAddr).Port
+					if prev.Path != "" || r.PostForm.Get("remember") == "yes" {
+						s.folderNote = s.saveFavorite(favorite{m.Folder, port}, false)
+						if s.folderNote == "" && prev.Port != 0 && prev.Port != port {
+							s.folderNote = "原端口不可用，已改用新地址。请更新虚拟机中的地址和密码。"
+						}
+					}
 				}
 			case "folder-close":
+				if session := r.PostForm.Get("session"); session != "" && s.mount != nil && session != s.mount.snapshot().Session {
+					s.folderNote = "共享会话已变更，请确认当前目录后再停止。"
+					break
+				}
 				if s.mount != nil {
 					s.record("已停止电脑目录共享")
 				}

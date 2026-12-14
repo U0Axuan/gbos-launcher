@@ -22,8 +22,8 @@ func TestSelectUpdate(t *testing.T) {
 	draft.Draft = true
 	foreign := mk("v3.0.0")
 	foreign.Assets[0].URL = "https://example.org/file.zip"
-	v, err := selectRelease([]release{draft, foreign, mk("v0.9.0"), mk("v0.12.0"), mk(currentVersion), mk("v0.1.0")})
-	if err != nil || v.Tag != "v0.12.0" {
+	v, err := selectRelease([]release{draft, foreign, mk("v0.9.0"), mk("v0.13.0"), mk(currentVersion), mk("v0.1.0")})
+	if err != nil || v.Tag != "v0.13.0" {
 		t.Fatal(v, err)
 	}
 	invalid := mk("v1.0.0")
