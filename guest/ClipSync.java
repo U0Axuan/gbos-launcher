@@ -15,7 +15,7 @@ final class ClipSync {
     private static Context app;
     private static boolean enabled, focused, keyboard, running;
     private static volatile int generation;
-    private static boolean pictures;
+    private static boolean pictures, accepted;
     private static Uri pendingImage;
     private static String pending, own, endpoint;
     private static final ClipboardManager.OnPrimaryClipChangedListener changed = () -> {
@@ -29,7 +29,7 @@ final class ClipSync {
             if (description.getExtras()!=null && description.getExtras().getBoolean("android.content.extra.IS_SENSITIVE")) return;
             Uri uri=data.getItemAt(0).getUri();
             if(uri!=null){
-                if(pictures && "content".equals(uri.getScheme()) && !ClipImage.AUTH.equals(uri.getAuthority())
+                if(accepted && "content".equals(uri.getScheme()) && !ClipImage.AUTH.equals(uri.getAuthority())
                         && description.hasMimeType("image/png"))pendingImage=uri;
                 return;
             }
@@ -59,6 +59,7 @@ final class ClipSync {
         running=next;
         generation++;
         pending=own=null;
+        accepted=false;
         pendingImage=null;
         if(running){
             clipboard.addPrimaryClipChangedListener(changed);
@@ -69,7 +70,7 @@ final class ClipSync {
         if(id!=generation || !running)return;
         final String target=endpoint, send=pending;
         final Uri image=pendingImage;
-        final boolean allowImages=pictures;
+        final boolean allowImages=pictures, first=!accepted;
         pendingImage=null;
         pending=null;
         new Thread(()->{
@@ -79,7 +80,7 @@ final class ClipSync {
                 conn=(HttpURLConnection)url.openConnection();
                 conn.setInstanceFollowRedirects(false);
                 conn.setConnectTimeout(3000);
-                conn.setReadTimeout(3500);
+                conn.setReadTimeout(9000);
                 conn.setRequestProperty("X-GBOS-Clip","1");
                 if(allowImages)conn.setRequestProperty("X-GBOS-Images","1");
                 if(send!=null || image!=null){
@@ -105,8 +106,9 @@ final class ClipSync {
                 }
                 int code=conn.getResponseCode();
                 if(code!=200 && code!=204)throw new IOException();
+                final boolean agreed=allowImages && "1".equals(conn.getHeaderField("X-GBOS-Images"));
                 final byte[] png;
-                if(code==200 && allowImages && "image/png".equals(conn.getContentType())){
+                if(code==200 && agreed && "image/png".equals(conn.getContentType())){
                     try(InputStream in=conn.getInputStream()){png=ClipImage.read(in);}
                 }else png=null;
                 ByteArrayOutputStream buf=new ByteArrayOutputStream();
@@ -117,6 +119,11 @@ final class ClipSync {
                 String value=buf.toString("UTF-8");
                 ui.post(()->{
                     if(!running || generation!=id)return;
+                    accepted=agreed;
+                    if(first && allowImages && !agreed){
+                        pictures=false;
+                        Toast.makeText(app,"电脑仅允许文字同步，图片已关闭",Toast.LENGTH_LONG).show();
+                    }
                     if(png!=null && pending==null && pendingImage==null){
                         try{clipboard.setPrimaryClip(ClipImage.publish(png));}
                         catch(RuntimeException denied){stop();return;}
