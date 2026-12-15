@@ -2,6 +2,7 @@ package io.gbos.tools;
 
 import android.content.*;
 import android.os.*;
+import android.net.Uri;
 import android.widget.Toast;
 import java.io.*;
 import java.net.*;
@@ -13,16 +14,25 @@ final class ClipSync {
     private static ClipboardManager clipboard;
     private static Context app;
     private static boolean enabled, focused, keyboard, running;
-    private static int generation;
+    private static volatile int generation;
+    private static boolean pictures;
+    private static Uri pendingImage;
     private static String pending, own, endpoint;
     private static final ClipboardManager.OnPrimaryClipChangedListener changed = () -> {
         if (!running) return;
         try {
             ClipData data = clipboard.getPrimaryClip();
             pending = null;
+            pendingImage=null;
             if (data == null || data.getItemCount()!=1) return;
             ClipDescription description = data.getDescription();
             if (description.getExtras()!=null && description.getExtras().getBoolean("android.content.extra.IS_SENSITIVE")) return;
+            Uri uri=data.getItemAt(0).getUri();
+            if(uri!=null){
+                if(pictures && "content".equals(uri.getScheme()) && !ClipImage.AUTH.equals(uri.getAuthority())
+                        && description.hasMimeType("image/png"))pendingImage=uri;
+                return;
+            }
             CharSequence chars=data.getItemAt(0).getText();
             if (chars==null || chars.length()==0 || chars.length()>65536) return;
             String value=chars.toString();
@@ -31,8 +41,10 @@ final class ClipSync {
         } catch (RuntimeException denied) { stop(); }
     };
     static boolean enabled(){return enabled;}
-    static void stop(){enabled=false; refresh();}
-    static void start(Context context){
+    static void stop(){enabled=false; refresh(); ClipImage.clear();}
+    static void start(Context context,boolean allowImages){
+        if(enabled)return;
+        pictures=allowImages;
         app=context.getApplicationContext();
         clipboard=app.getSystemService(ClipboardManager.class);
         endpoint=Tools.endpoint;
@@ -47,6 +59,7 @@ final class ClipSync {
         running=next;
         generation++;
         pending=own=null;
+        pendingImage=null;
         if(running){
             clipboard.addPrimaryClipChangedListener(changed);
             poll(generation);
@@ -55,6 +68,9 @@ final class ClipSync {
     private static void poll(int id){
         if(id!=generation || !running)return;
         final String target=endpoint, send=pending;
+        final Uri image=pendingImage;
+        final boolean allowImages=pictures;
+        pendingImage=null;
         pending=null;
         new Thread(()->{
             HttpURLConnection conn=null;
@@ -65,8 +81,23 @@ final class ClipSync {
                 conn.setConnectTimeout(3000);
                 conn.setReadTimeout(3500);
                 conn.setRequestProperty("X-GBOS-Clip","1");
-                if(send!=null){
-                    byte[] bytes=send.getBytes(StandardCharsets.UTF_8);
+                if(allowImages)conn.setRequestProperty("X-GBOS-Images","1");
+                if(send!=null || image!=null){
+                    byte[] bytes;
+                    if(image!=null){
+                        try(InputStream in=app.getContentResolver().openInputStream(image)){
+                            bytes=ClipImage.read(in);
+                        }catch(IOException|RuntimeException ex){
+                            ui.post(()->{
+                                if(id!=generation)return;
+                                Toast.makeText(app,"图片已跳过，请使用 4 MiB 内的 PNG 或手动传文件",0).show();
+                                ui.postDelayed(()->poll(id),900);
+                            });
+                            return;
+                        }
+                        conn.setRequestProperty("Content-Type","image/png");
+                    }else bytes=send.getBytes(StandardCharsets.UTF_8);
+                    if(id!=generation)return;
                     conn.setRequestProperty("Origin","http://"+url.getAuthority());
                     conn.setDoOutput(true);
                     conn.setFixedLengthStreamingMode(bytes.length);
@@ -74,15 +105,22 @@ final class ClipSync {
                 }
                 int code=conn.getResponseCode();
                 if(code!=200 && code!=204)throw new IOException();
+                final byte[] png;
+                if(code==200 && allowImages && "image/png".equals(conn.getContentType())){
+                    try(InputStream in=conn.getInputStream()){png=ClipImage.read(in);}
+                }else png=null;
                 ByteArrayOutputStream buf=new ByteArrayOutputStream();
-                if(code==200)try(InputStream in=conn.getInputStream()){
+                if(code==200 && png==null)try(InputStream in=conn.getInputStream()){
                     int n;byte[] chunk=new byte[4096];
                     while((n=in.read(chunk))!=-1){if(buf.size()+n>65536)throw new IOException();buf.write(chunk,0,n);}
                 }
                 String value=buf.toString("UTF-8");
                 ui.post(()->{
                     if(!running || generation!=id)return;
-                    if(!value.isEmpty() && pending==null){
+                    if(png!=null && pending==null && pendingImage==null){
+                        try{clipboard.setPrimaryClip(ClipImage.publish(png));}
+                        catch(RuntimeException denied){stop();return;}
+                    }else if(!value.isEmpty() && pending==null && pendingImage==null){
                         try{
                             own=value;
                             clipboard.setPrimaryClip(ClipData.newPlainText("GBOS",value));

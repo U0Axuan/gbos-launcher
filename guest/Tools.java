@@ -68,13 +68,17 @@ public class Tools extends Activity {
         button("把编辑框文字发送到电脑",()->exchange(this,text.getText().toString(),v->Toast.makeText(this,"已发送",0).show()));
         button("启用电脑输入法",()->startActivity(new Intent(android.provider.Settings.ACTION_INPUT_METHOD_SETTINGS)));
         TextView notice=new TextView(this);
-        notice.setText("双向同步仅传新复制的纯文字（64 KiB 内）。工具窗口聚焦或 GBOS 键盘显示时生效，会覆盖对方剪贴板。请勿复制密码。");
+        notice.setText("同步新复制的文字（64 KiB 内），图片需两端允许。工具窗口聚焦或 GBOS 键盘显示时生效，会覆盖对方剪贴板。请勿复制密码。");
         panel.addView(notice);
-        button("开启本次文字同步",()->{
+        CheckBox images=new CheckBox(this);
+        images.setText("同时同步 PNG 图片（4 MiB 内，最多 419 万像素）");
+        images.setSaveEnabled(false);
+        panel.addView(images);
+        button("开启本次同步",()->{
             if(endpoint.isEmpty() || !endpoint.equals(address.getText().toString().trim())){
                 address.setError("请先连接电脑");return;
             }
-            ClipSync.start(this);
+            ClipSync.start(this,images.isChecked());
         });
         Button stop=new Button(this);
         stop.setOnClickListener(v->ClipSync.stop());
@@ -82,6 +86,7 @@ public class Tools extends Activity {
         stop.post(new Runnable(){
             public void run(){
                 if(isDestroyed() || isFinishing())return;
+                images.setEnabled(!ClipSync.enabled());
                 stop.setEnabled(ClipSync.enabled());
                 stop.setText(ClipSync.enabled()?"停止同步":"同步已关闭");
                 stop.postDelayed(this,700);
