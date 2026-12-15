@@ -6,6 +6,9 @@ import android.view.inputmethod.InputMethodManager;
 import android.widget.*;
 public class PasteIME extends InputMethodService {
     public boolean onEvaluateInputViewShown(){return true;}
+    public void onWindowShown(){super.onWindowShown();ClipSync.keyboard(true);}
+    public void onWindowHidden(){ClipSync.keyboard(false);super.onWindowHidden();}
+    public void onDestroy(){ClipSync.keyboard(false);super.onDestroy();}
     public View onCreateInputView(){
         LinearLayout row=new LinearLayout(this);
         Button paste=new Button(this);paste.setText("插入电脑发送的文字");

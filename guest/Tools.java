@@ -62,11 +62,37 @@ public class Tools extends Activity {
             if(!s.matches("http://10[.]0[.]2[.]2:[0-9]{1,5}/[a-z2-7]{16}")){
                 address.setError("仅支持启动器的 10.0.2.2 临时地址");return;
             }
-            endpoint=s;exchange(this,null,value->{text.setText(value);Toast.makeText(this,"已连接",0).show();});
+            ClipSync.stop(); endpoint=s;exchange(this,null,value->{text.setText(value);Toast.makeText(this,"已连接",0).show();});
         });
         button("复制到 Android 剪贴板",()->getSystemService(ClipboardManager.class).setPrimaryClip(ClipData.newPlainText("GBOS",text.getText())));
         button("把编辑框文字发送到电脑",()->exchange(this,text.getText().toString(),v->Toast.makeText(this,"已发送",0).show()));
         button("启用电脑输入法",()->startActivity(new Intent(android.provider.Settings.ACTION_INPUT_METHOD_SETTINGS)));
-        button("断开连接",()->{endpoint="";address.setText("");text.setText("");});
+        TextView notice=new TextView(this);
+        notice.setText("双向同步仅传新复制的纯文字（64 KiB 内）。工具窗口聚焦或 GBOS 键盘显示时生效，会覆盖对方剪贴板。请勿复制密码。");
+        panel.addView(notice);
+        button("开启本次文字同步",()->{
+            if(endpoint.isEmpty() || !endpoint.equals(address.getText().toString().trim())){
+                address.setError("请先连接电脑");return;
+            }
+            ClipSync.start(this);
+        });
+        Button stop=new Button(this);
+        stop.setOnClickListener(v->ClipSync.stop());
+        panel.addView(stop);
+        stop.post(new Runnable(){
+            public void run(){
+                if(isDestroyed() || isFinishing())return;
+                stop.setEnabled(ClipSync.enabled());
+                stop.setText(ClipSync.enabled()?"停止同步":"同步已关闭");
+                stop.postDelayed(this,700);
+            }
+        });
+        button("断开连接",()->{ClipSync.stop();endpoint="";address.setText("");text.setText("");});
     }
+    public void onWindowFocusChanged(boolean focus){
+        super.onWindowFocusChanged(focus);
+        ClipSync.focus(focus);
+    }
+    protected void onPause(){ClipSync.focus(false);super.onPause();}
+    protected void onDestroy(){if(isFinishing())ClipSync.stop();super.onDestroy();}
 }
