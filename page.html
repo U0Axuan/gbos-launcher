@@ -345,11 +345,14 @@ body main,body footer{grid-column:2;min-width:0}
 {{else if eq .Tab "share"}}
 {{if and .Task.VM .Config.DirectFiles (not .Fyde) (not .Safe)}}
 <section><h2>直传到 Android</h2><p>拖放到下方区域，或选择单个文件（最大 32 MiB）。普通文件保存至下载目录。</p>
-<form id="direct" action="{{.Path}}?ui=direct&amp;pid={{.Task.PID}}" method="post" enctype="multipart/form-data"><label style="padding:16px;border:1px dashed var(--edge);display:block">选择文件<input type="file" required name="file"></label><div class="row"><button class="primary">保存到下载目录</button><button type="submit" id="installAPK" disabled>安装 APK…</button></div><p role="status"></p></form></section>
+<form id="direct" action="{{.Path}}?ui=direct&amp;pid={{.Task.PID}}" method="post" enctype="multipart/form-data"><label style="padding:16px;border:1px dashed var(--edge);display:block">选择文件<input type="file" required name="file"></label><div class="row"><button class="primary">保存到下载目录</button><button type="submit" id="installAPK" disabled>安装 APK…</button><button type="submit" id="installTools" formnovalidate>安装 Guest Tools 0.2…</button></div><p role="status"></p></form></section>
 {{else if and (not .Machine.Image) (not .Config.DirectFiles)}}<small>下次启动前可在「虚拟机配置 → Android 增强与磁盘」开启 ADB 文件直传。</small>{{end}}
 {{if not .Machine.Image}}<details><summary>安装 Android 增强工具</summary><p>开启临时互传后，在客体浏览器打开下方地址，选择下载 Guest Tools。安装后输入同一地址。可手动双向传递文字，也可在 Android 输入法设置中启用「GBOS 电脑输入」插入电脑发送的中文。连接限时 10 分钟。</p></details>
 {{end}}{{if .Exchange.Endpoint}}<section class="shelf"><div class="between"><h2>在客体浏览器或 Guest Tools 打开</h2><span class="pill ok">{{.Exchange.Until}} 到期</span></div>
 <p class="linktext">{{.Exchange.URL}}</p><div class="between"><small>地址仅供本次使用，请勿转发。关闭会清空双向暂存。</small><form method="post" action="{{.Path}}?exchange=close"><button class="danger">结束互传</button></form></div></section>
+{{if not .Machine.Image}}<section><div class="between"><h2>双向文字剪贴板</h2>{{if .Exchange.Sync}}<form method="post" action="{{.Path}}?exchange=clip-off"><button class="danger">停止同步</button></form>{{else}}<form method="post" action="{{.Path}}?exchange=clip-on&amp;key={{.Exchange.SyncKey}}"><button>本次允许同步</button></form>{{end}}</div>
+{{if .Exchange.Sync}}<p>电脑已允许。请在 Guest Tools 0.2 连接后开启同步，工具聚焦或 GBOS 键盘显示时生效。</p>{{end}}
+<small>默认关闭。开启后持有本次地址的客体可读写新复制的纯文字，最多 64 KiB。请勿复制密码或敏感信息。结束互传即撤销权限。</small></section>{{end}}
 {{template "exchange" .Exchange}}
 {{else}}<section class="shelf"><h2>在电脑与虚拟机之间传递文件和文字</h2><p>开启后，在虚拟机浏览器输入临时地址即可互传。无需登录，不会自动读取剪贴板。仅支持默认 QEMU 用户网络。</p>
 {{if .Task.VM}}<form method="post" action="{{.Path}}?exchange=open"><button class="primary">开启 10 分钟互传</button></form>
@@ -394,7 +397,7 @@ body main,body footer{grid-column:2;min-width:0}
 {{if and .Samples .Config.China}}<div class="note">当前策略　{{if .Routes.DirectGit}}GitHub 直连优先{{else}}GitHub 代理优先{{end}} · {{if and .Config.Mirror (not .Routes.DirectRecovery)}}自定义镜像优先{{else}}Google 官方优先{{end}} · QEMU 官方四路优先</div>{{end}}
 </section></div>
 {{else if eq .Tab "maintenance"}}
-<section><div class="between"><h2>GBOS Launcher　v0.18.0</h2><a target="_blank" rel="noreferrer" href="https://github.com/U0Axuan/gbos-launcher/releases">发布记录 ↗</a></div>
+<section><div class="between"><h2>GBOS Launcher　v0.19.0</h2><a target="_blank" rel="noreferrer" href="https://github.com/U0Axuan/gbos-launcher/releases">发布记录 ↗</a></div>
 <p>{{if .UpdateNote}}{{.UpdateNote}}{{else}}检查 Windows x64 测试版和正式版。{{end}}</p>
 <form method="post" action="{{.Path}}" class="row"><button name="act" value="check-release" {{if or .Busy .Checking .Updated}}disabled{{end}}>检查更新</button>
 {{if .Next}}<input type="hidden" name="tag" value="{{.Next}}"><button class="primary" name="act" value="upgrade" {{if or .Busy .Checking}}disabled{{end}}>下载并安装 {{.Next}}</button>{{end}}</form>
@@ -447,8 +450,9 @@ body main,body footer{grid-column:2;min-width:0}
 </div>
 </div></main>
 <footer class="foot between">
+<div id="syncState" {{if not .Exchange.Sync}}style="display:contents"{{end}}>{{if .Exchange.Sync}}<form method="post" action="{{.Path}}?exchange=clip-off"><button class="danger">停止剪贴板同步</button></form>{{end}}</div>
  <small id="liveState">{{if .Busy}}<a data-panel="activity" href="{{.Path}}?tab=tasks">{{if .Task.VM}}虚拟机运行中　{{.Task.Uptime}}{{else}}{{.State}}{{if and .Task.Active .Task.Total}}　{{.Task.Percent}}%{{end}}{{end}}</a>{{else}}{{.State}}{{end}}</small>
- <form method="post" action="{{.Path}}"><small class="version">GBOS Launcher　v0.18.0</small><button id="exit" name="act" value="exit" {{if .Busy}}disabled{{end}}>退出启动器</button></form>
+ <form method="post" action="{{.Path}}"><small class="version">GBOS Launcher　v0.19.0</small><button id="exit" name="act" value="exit" {{if .Busy}}disabled{{end}}>退出启动器</button></form>
 </footer>
 <dialog id="createVM" aria-labelledby="createTitle"><form action="{{.Path}}" method="post">
 <div class="between"><h2 id="createTitle">新建虚拟机</h2><button type="button" id="cancelVM">取消</button></div>
@@ -513,7 +517,7 @@ body main,body footer{grid-column:2;min-width:0}
 <div class="spec"><div><small>主机 CPU 占比</small><b>{{.Task.CPUPercent}}%</b></div><div><small>常驻内存</small><b>{{.Task.Resident}} MiB</b></div><div><small>读取 MiB/s</small><b>{{.Task.Reads}}</b></div><div><small>写入 MiB/s</small><b>{{.Task.Writes}}</b></div></div>
 <small>按宿主机全部逻辑核心计算。读写包含进程所有 I/O。</small>{{end}}
 <div class="note">{{.Task.Boot}}</div>{{if .Task.Renderer}}<p>{{.Task.Renderer}}</p>{{end}}
-{{if .Task.Preview}}<img data-frame="{{.Task.PID}}" style="max-width:100%;max-height:38vh" alt="等待虚拟机画面" src="{{.Path}}?ui=frame&amp;pid={{.Task.PID}}&amp;t={{.Task.Elapsed}}">{{end}}{{template "power" .}}
+{{if .Task.Preview}}<img data-frame="{{.Task.PID}}" style="max-width:100%;max-height:38vh" alt="等待虚拟机画面" data-src="{{.Path}}?ui=frame&amp;pid={{.Task.PID}}&amp;t={{.Task.Elapsed}}">{{end}}{{template "power" .}}
 <p class="line">请先保存工作。若系统显示电源菜单，请在虚拟机中确认关机。等待 90 秒后仍未退出将取消重启，不会强制断电。</p>
 {{else if .Task.Migration}}<progress max="100" value="{{.Task.Percent}}"></progress><div class="between"><b>{{.Task.Percent}}%　{{.Task.Source}}</b><small>复制和校验合计 {{.Task.Volume}}</small></div>
 {{else if .Task.Active}}<progress max="100" {{if .Task.Total}}value="{{.Task.Percent}}"{{end}}></progress>
@@ -538,10 +542,10 @@ body main,body footer{grid-column:2;min-width:0}
 {{end}}
 {{define "exchange"}}
 {{if .Guest}}<p><a href="{{.Endpoint}}?exchange=apk">下载 GBOS Guest Tools · Android 测试版</a></p>{{end}}
-<section><div class="between"><h2>收到的内容</h2><a href="{{.Endpoint}}{{if not .Guest}}?tab=share{{end}}" class="btn">刷新接收</a></div>
+<section id="inbox"><div class="between"><h2>收到的内容</h2><a href="{{.Endpoint}}{{if not .Guest}}?tab=share{{end}}" class="btn">刷新接收</a></div>
 {{if .Inbox.Name}}<div class="line between"><div class="point"><b>{{.Inbox.Name}}</b><p>{{.Inbox.Size}}</p></div><a class="btn" href="{{.Endpoint}}?exchange=get">下载文件</a>{{if and (not .Guest) .Inbox.PNG}}<button type="button" data-clip-image="{{.Endpoint}}?exchange=get">复制图片</button>{{end}}</div>
 {{else if .Inbox.Text}}<textarea aria-label="收到的文字" readonly>{{.Inbox.Text}}</textarea><small>选中文字后复制，或在触屏上长按。{{if not .Guest}}<button type="button" data-copy-text>复制文字</button>{{end}}</small>
-{{else}}<p>对方发送后，点击「刷新接收」。</p>{{end}}</section>
+{{else}}<p>{{if .Guest}}对方发送后，点击「刷新接收」。{{else}}等待对方发送，收到后自动刷新。{{end}}</p>{{end}}</section>
 <section><h2>发送到{{if .Guest}}电脑{{else}}虚拟机{{end}}</h2>
 <p>每次发送替换上一条，仅保存在启动器内存中。</p>
 <form method="post" enctype="multipart/form-data" action="{{.Endpoint}}?exchange=send"><textarea aria-label="发送文字" name="text" placeholder="粘贴要传递的文字" required maxlength="65536"></textarea><div class="between"><small>最多 64 KiB</small><button class="primary">发送文字</button></div></form>

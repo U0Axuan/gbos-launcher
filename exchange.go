@@ -4,17 +4,24 @@ import (
 	"crypto/rand"
 	"crypto/sha256"
 	"crypto/subtle"
+	_ "embed"
 	"encoding/base32"
 	"fmt"
 	"io"
 	"mime"
 	"net"
 	"net/http"
-	"os"
 	"path/filepath"
 	"strings"
 	"time"
 )
+
+//go:embed assets/GBOS-Guest-Tools.apk
+var guestAPK []byte
+
+func verifiedTools() bool {
+	return fmt.Sprintf("%x", sha256.Sum256(guestAPK)) == "5b41d720711202c0d29495fc624521132d89f69e598bf85f82e32ec3889a5235"
+}
 
 const maxPackage = 32 << 20
 const exchangeTTL = 10 * time.Minute
@@ -24,12 +31,15 @@ type parcel struct {
 	data             []byte
 }
 type exchange struct {
+	clip    *clipSession
 	key     string
 	pid     int
 	expires time.Time
 	sent    [2]parcel
 }
 type exchangeView struct {
+	Sync                 bool
+	SyncKey              string
 	URL, Until, Endpoint string
 	Inbox, Outbox        parcel
 	Guest                bool
@@ -70,7 +80,7 @@ func (s *server) exchangeData(guest bool) exchangeView {
 		ep = "/" + x.key
 		url = ""
 	}
-	return exchangeView{URL: url, Endpoint: ep, Until: x.expires.Format("15:04:05"), Guest: guest, Inbox: x.sent[1-side], Outbox: x.sent[side]}
+	return exchangeView{SyncKey: x.key, Sync: !guest && x.clip != nil, URL: url, Endpoint: ep, Until: x.expires.Format("15:04:05"), Guest: guest, Inbox: x.sent[1-side], Outbox: x.sent[side]}
 }
 func (s *server) startLink() error {
 	task := s.progress()
@@ -159,20 +169,37 @@ func (s *server) exchangeHTTP(w http.ResponseWriter, r *http.Request, guest bool
 	}
 	x := s.link
 	v := s.exchangeData(guest)
+	if v.Endpoint != "" && !guest && r.Method == "POST" && (op == "clip-on" || op == "clip-off") {
+		if op == "clip-off" {
+			x.clip = nil
+		} else {
+			board := desktopClipboard()
+			if board == nil || r.URL.Query().Get("key") != x.key || s.activeFyde {
+				s.mu.Unlock()
+				http.Error(w, "请在 Windows 桌面启动器重新开启 GBOS 互传。", 409)
+				return
+			}
+			x.clip = &clipSession{board: board, last: board.sequence()}
+		}
+		s.mu.Unlock()
+		http.Redirect(w, r, r.URL.Path+"?tab=share", 303)
+		return
+	}
+	if v.Endpoint != "" && guest && op == "clip" {
+		c := x.clip
+		s.mu.Unlock()
+		s.syncClip(w, r, x, c)
+		return
+	}
 	s.mu.Unlock()
 	if v.Endpoint == "" {
 		http.Error(w, "连接已失效，请返回启动器重新开启。", 410)
 		return
 	}
 	if guest && op == "apk" && r.Method == http.MethodGet {
-		exe, e := os.Executable()
-		if e != nil {
-			http.NotFound(w, r)
-			return
-		}
-		data, e := os.ReadFile(filepath.Join(filepath.Dir(exe), "GBOS-Guest-Tools.apk"))
-		if e != nil || fmt.Sprintf("%x", sha256.Sum256(data)) != "08403fc1b929021e2d6a5fdfe3957423a393d357911bbbda2a1cfa6be9600564" {
-			http.Error(w, "请在电脑上解压包含 Guest Tools 的完整测试包。", 404)
+		data := guestAPK
+		if !verifiedTools() {
+			http.Error(w, "工具包完整性检查未通过", 500)
 			return
 		}
 		w.Header().Set("Content-Type", "application/vnd.android.package-archive")

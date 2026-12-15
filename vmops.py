@@ -158,6 +158,7 @@ def monitor(proc, control, serial, report, guest=None):
     timed_out = False
 
     preview = False
+    last_view = 0
     capture = 0
     snap = None
     if control:
@@ -215,6 +216,7 @@ def monitor(proc, control, serial, report, guest=None):
                     send('cont')
                 elif action in ('preview','hide-preview'):
                     preview=action=='preview'
+                    last_view=now
                     if not preview:
                         control.with_suffix('.png').unlink(missing_ok=True)
                 elif action in ('shutdown','restart') and not pending:
@@ -229,6 +231,15 @@ def monitor(proc, control, serial, report, guest=None):
                 pending = ''
             if now-last >= 1:
                 last = now
+                if preview and snap:
+                    pulse=control.with_suffix('.viewing')
+                    if pulse.is_file():
+                        pulse.unlink(missing_ok=True)
+                        last_view=now
+                    if now-last_view>15 or (capture and now-capture>10):
+                        preview=False
+                        control.with_suffix('.png').unlink(missing_ok=True)
+                        print('预览已自动停止，虚拟机继续运行')
                 if ready and not closing.is_set() and not pending:
                     if preview and not capture and snap:
                         if send('screendump',{'filename':str(snap),'format':'png'}):

@@ -108,6 +108,7 @@ func desktop(raw string, s *server, done <-chan struct{}) error {
 	if cmd.Start() != nil {
 		return openUI(raw)
 	}
+	clipPID.Store(uint32(cmd.Process.Pid))
 	s.desktopDone = make(chan struct{})
 	go func() {
 		defer close(s.desktopDone)
@@ -125,6 +126,7 @@ func desktop(raw string, s *server, done <-chan struct{}) error {
 			}
 			_ = cmd.Process.Kill()
 		case err := <-stopped:
+			clipPID.Store(0)
 			s.mu.Lock()
 			busy := s.busy
 			s.mu.Unlock()

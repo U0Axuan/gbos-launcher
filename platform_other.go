@@ -38,4 +38,5 @@ func hostResolution(full bool) string {
 }
 func memoryWarning(ram int) string { return "" }
 
-func pickImage() (string, error) { return pickFolder() }
+func pickImage() (string, error)      { return pickFolder() }
+func desktopClipboard() textClipboard { return nil }

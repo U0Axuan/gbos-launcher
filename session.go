@@ -27,7 +27,7 @@ func (s *server) finishSession() {
 	if s.logfile != "" {
 		os.RemoveAll(s.logfile + ".inbox")
 	}
-	for _, suffix := range []string{".frame", ".png", ".power"} {
+	for _, suffix := range []string{".frame", ".png", ".power", ".viewing"} {
 		os.Remove(s.logfile + suffix)
 	}
 }
@@ -80,6 +80,10 @@ func (s *server) frame(w http.ResponseWriter, r *http.Request) {
 	if !t.VM || !t.Preview || strconv.Itoa(t.PID) != r.URL.Query().Get("pid") {
 		http.NotFound(w, r)
 		return
+	}
+	// Only a visible preview requests frames. Expire a reader that disappeared.
+	if !r.URL.Query().Has("save") {
+		_ = os.WriteFile(strings.TrimSuffix(path, ".png")+".viewing", nil, 0600)
 	}
 	f, e := os.Open(path)
 	if e != nil {

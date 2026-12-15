@@ -27,12 +27,24 @@ func (s *server) directTransfer(w http.ResponseWriter, r *http.Request) {
 		http.Error(w, "请启用 ADB 直传并重新启动虚拟机", 409)
 		return
 	}
-	p, err := receive(w, r)
+	var p parcel
+	var err error
+	mode := r.URL.Query().Get("mode")
+	if mode == "tools" {
+		if !verifiedTools() {
+			http.Error(w, "工具包校验失败", 500)
+			return
+		}
+		p = parcel{Name: "GBOS-Guest-Tools.apk", data: guestAPK}
+		mode = "install"
+	} else {
+		p, err = receive(w, r)
+	}
 	if err != nil || len(p.data) == 0 || !directName.MatchString(p.Name) || strings.HasSuffix(p.Name, ".") || strings.HasSuffix(p.Name, " ") {
 		http.Error(w, "请选择 32 MiB 以内的文件，文件名仅支持文字、数字、空格、点和横线、下划线", 400)
 		return
 	}
-	mode := r.URL.Query().Get("mode")
+
 	if mode != "push" && !(mode == "install" && strings.EqualFold(filepath.Ext(p.Name), ".apk")) {
 		http.Error(w, "操作无效", 400)
 		return

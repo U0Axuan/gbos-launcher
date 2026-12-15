@@ -52,6 +52,10 @@ func (s *server) power(act, pid string) {
 		return
 	}
 	path := s.logfile + ".power"
+	if _, err := os.Stat(path); !os.IsNotExist(err) {
+		s.status = "正在处理上一条虚拟机指令，请稍后再试。"
+		return
+	}
 	if os.WriteFile(path+".tmp", []byte(act), 0600) != nil || os.Rename(path+".tmp", path) != nil {
 		s.status = "未能发送电源请求。"
 	}
@@ -170,6 +174,8 @@ func (s *server) decorate(v *view, tab string) {
 	v.FolderDraft, v.FolderNote = s.folderDraft, s.folderNote
 	if v.Tab == "share" {
 		v.Exchange = s.exchangeData(false)
+	} else if v.Sharing {
+		v.Exchange.Sync = s.link.clip != nil
 	}
 	v.Unclean = filesExist(s.home, "prepared/.unclean")
 	if !s.cfg.SoftwareGPU {

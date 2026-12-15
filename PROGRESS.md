@@ -146,3 +146,6 @@ Windows CI 49473056020 通过实际 QEMU 固件、QMP、SDL 枚举和平台工�
 ## 0.18.0 · 2026-12-15
 桌面导航及实例操作重排。FydeOS 接入官网双版本和本地镜像，移除 GBOS 安装限制及无关选项。直传默认关闭，绑定当前 PID 和本机来源。预览操作返回活动面板。
 本地通过 79 项 Python 测试、Go race、Linux/Windows vet、JS 语法、Windows x64 交叉构建与 PE 校验。QEMU 实测 QCOW2、暂停继续及 PNG。Chromium 检查 1174×617、974×474、813×378、390×600 下 10 个页面和新建、修改镜像来源。压缩下载和 ADB 使用模拟数据，实机验证待办见 TASKS.md。
+
+## 0.19.0 · 2026-12-15
+Guest Tools 0.2 由工作流 49479156890 构建，签名、校验后嵌入 EXE。启动器支持按会话允许文字同步、ADB 安装工具及接收区局部刷新。增加剪贴板协议、Windows 专用 CI 和预览超时回归。Go race、两平台 vet、79 项 Python、Windows x64 交叉构建及 PE 检查通过。真实 QEMU 验证暂停、继续、PNG、无人查看自动释放和磁盘测试。尚未在真实 Android 桌面和 Windows 之间联调。

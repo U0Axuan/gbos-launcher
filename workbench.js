@@ -33,10 +33,15 @@
       links[next].focus();
     });
   }
+  function showFrame(){
+    const img=document.querySelector('#activity:not([hidden]) img[data-frame]');
+    if(img && !document.hidden && !img.hasAttribute('src'))img.src=img.dataset.src;
+  }
   let opener;
   function show(name) {
     for (const p of panels) p.hidden = p.id !== name;
     shade.hidden = !name;
+    showFrame();
     document.querySelector("footer").inert = bar.inert = main.inert = !!name;
     if (name) byId(name).querySelector('[data-close]').focus({preventScroll:true});
     else if (opener?.isConnected) opener.focus({preventScroll:true});
@@ -117,7 +122,8 @@
       }
       else if (before.busy === 'true') patch(doc,'summary');
       if (before.busy !== after.busy) {patch(doc,'config'); previewDisplay();}
-      for (const key of ['probeResult','liveState','traffic','signal','progress','logs','history','routes']) patch(doc,key);
+      for (const key of ['syncState','inbox','probeResult','liveState','traffic','signal','progress','logs','history','routes']) patch(doc,key);
+      showFrame();
       byId('exit').disabled = after.busy === 'true';
       Object.assign(before,after);
       byId('offline').hidden = true;
@@ -257,14 +263,16 @@ document.addEventListener('submit',async e=>{
   e.preventDefault();
   if(form.dataset.sending)return;
   const f=form.querySelector('input').files[0], status=form.querySelector('p');
-  if(!f || f.size>32*1024*1024 || !f.size){status.textContent='请选择非空且不超过 32 MiB 的文件';return;}
+  const tools=e.submitter?.id==='installTools';
+  if(tools&&!confirm('安装内置 GBOS Guest Tools 0.2 测试版？旧版签名不同，需先在客体卸载旧版。'))return;
+  if(!tools&&(!f || f.size>32*1024*1024 || !f.size)){status.textContent='请选择非空且不超过 32 MiB 的文件';return;}
   const install=e.submitter?.id==='installAPK';
   if(install&&!confirm('确定安装 '+f.name+' 到当前虚拟机？请仅安装可信来源应用。'))return;
-  const data=new FormData(form);
+  const data=tools?null:new FormData(form);
   form.dataset.sending='yes';
-  status.textContent=install?'正在安装…':'正在传输…';
+  status.textContent=install||tools?'正在安装…':'正在传输…';
   try{
-    const r=await fetch(form.action+'&mode='+(install?'install':'push'),{method:'POST',body:data});
+    const r=await fetch(form.action+'&mode='+(tools?'tools':install?'install':'push'),{method:'POST',body:data});
     status.textContent=await r.text();
   }catch{status.textContent='连接中断，请检查客体后再重试';}
   finally{delete form.dataset.sending;}
