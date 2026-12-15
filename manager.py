@@ -777,6 +777,53 @@ def battery_tools(root):
     return dest/'adb.exe'
 
 
+FYDE_IMAGES = {
+    'official:iris': ('iris','7a0fbae1bd4ae0457d6b499ab0318e24fd60701e2a657b774ca259b9e6353254'),
+    'official:apu': ('apu','2f7cd376f51f4b6fb7745253d17143a7d7e3a63688de2dbf2f3c630dc0d632ed'),
+}
+
+
+def fyde_image(root, source):
+    if source not in FYDE_IMAGES:
+        return source
+    edition, expected = FYDE_IMAGES[source]
+    cache = root/'fyde-images'
+    cache.mkdir(exist_ok=True)
+    raw = cache/f'FydeOS_for_PC_{edition}_v23.1-com.bin'
+    archive = raw.with_suffix('.bin.zip')
+    stamp = raw.with_suffix('.sha256')
+    begin('image','检查 FydeOS 23.1 镜像')
+    if raw.is_file() and stamp.is_file() and stamp.read_text().strip() == expected+':'+digest(raw):
+        return str(raw)
+    url = 'https://download.fydeos.io/v23.1/'+archive.name
+    download(archive, [('FydeOS 官网 · 23.1 '+edition,url)],expected)
+    report('解压 FydeOS 镜像',edition)
+    work = raw.with_suffix('.tmp')
+    try:
+        with zipfile.ZipFile(archive) as z:
+            entries = [x for x in z.infolist() if x.filename.lower().endswith(('.bin','.img'))]
+            if len(entries)!=1 or not 1024 <= entries[0].file_size <= 32<<30:
+                raise ValueError('官方压缩包中没有唯一有效镜像')
+            entry = entries[0]
+            if shutil.disk_usage(cache).free < entry.file_size+(512<<20):
+                raise ValueError('解压空间不足，请释放磁盘空间后重试，已保留下载')
+            h = hashlib.sha256()
+            with z.open(entry) as src, work.open('wb') as out:
+                while block := src.read(4<<20):
+                    h.update(block)
+                    out.write(block)
+            with work.open('rb') as f:
+                f.seek(512)
+                if f.read(8)!=b'EFI PART':
+                    raise ValueError('FydeOS 镜像 GPT 无效')
+        work.replace(raw)
+        stamp.write_text(expected+':'+h.hexdigest())
+        archive.unlink(missing_ok=True)
+        return str(raw)
+    finally:
+        work.unlink(missing_ok=True)
+
+
 def fyde_command(runtime, cfg):
     image = Path(cfg['Target'])
     if not image.is_absolute() or image.suffix.lower() not in ('.bin','.img') or not image.is_file():
@@ -915,6 +962,8 @@ def run(root, action, cfg):
         return
     if action == 'fyde':
         begin('qemu','正在准备 FydeOS 试用环境')
+        cfg['Target'] = fyde_image(root,cfg['Target'])
+        begin('boot','启动 FydeOS 临时系统')
         return fyde_live(root, cfg)
     if any((root/'prepared'/flag).exists() for flag in ('.unclean','.unclean-virgl')) and not find_qemu(root):
         begin('qemu', '正在准备磁盘检查工具')
@@ -980,13 +1029,13 @@ def run(root, action, cfg):
         if not all((root/'prepared'/name).is_file() for name in DISKS):
             raise ValueError('标准安装不完整')
     if action in ('launch','virgl'):
-        if cfg.get('Battery') or cfg.get('ProbeRenderer'):
-            begin('battery','准备 Android 电量模拟工具')
+        if cfg.get('DirectFiles') or cfg.get('Battery') or cfg.get('ProbeRenderer'):
+            begin('battery','准备 Android ADB 工具')
             try:
                 cfg['ADB'] = battery_tools(root)
             except (OSError,DownloadError,KeyError,zipfile.BadZipFile) as err:
-                print('电量工具不可用，本次跳过模拟',err)
-                cfg['Battery'] = cfg['ProbeRenderer'] = False
+                print('ADB 工具不可用，本次跳过相关功能',err)
+                cfg['DirectFiles'] = cfg['Battery'] = cfg['ProbeRenderer'] = False
         print('启动 Googlebook，关闭虚拟机后可更新组件。')
         begin('boot', '已调用启动程序，请查看 QEMU 窗口')
         args = [sys.executable,'-u','launcher/launch_googlebook.py',

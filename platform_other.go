@@ -37,3 +37,5 @@ func hostResolution(full bool) string {
 	return fitGuest(1280, 680, 96, false)
 }
 func memoryWarning(ram int) string { return "" }
+
+func pickImage() (string, error) { return pickFolder() }

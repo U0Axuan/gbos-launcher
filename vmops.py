@@ -345,7 +345,7 @@ def configure_devices(cmd, cfg):
         if nic not in ('virtio-net-pci','e1000e','rtl8139') or (mac and not re.fullmatch(r'(?i)[0-9a-f][26ae](:[0-9a-f]{2}){5}',mac)):
             raise ValueError('无效网卡或 MAC 地址')
         cmd[cmd.index('virtio-net-pci,netdev=net0')] = nic+',netdev=net0'+(',mac='+mac if mac else '')
-    if cfg.get('Battery') or cfg.get('ProbeRenderer'):
+    if cfg.get('DirectFiles') or cfg.get('Battery') or cfg.get('ProbeRenderer'):
         adb = cfg['ADB']
         with socket.socket() as sock:
             sock.bind(('127.0.0.1',0))
@@ -354,7 +354,55 @@ def configure_devices(cmd, cfg):
         return adb, f'127.0.0.1:{port}'
 
 
-def battery_worker(adb, addr, stop, guest=None, battery=True):
+def direct_file(adb, addr, inbox, pid):
+    import re
+    owner,mode,name=(inbox/'request').read_text(encoding='utf-8').splitlines()
+    if owner!=str(pid) or not re.fullmatch(r'[\w][\w. -]{0,119}',name) or mode not in ('push','install'):
+        raise ValueError('无效会话')
+    def call(*args,timeout=8):
+        return subprocess.run([adb,*args],capture_output=True,text=True,errors='replace',check=True,timeout=timeout).stdout.strip()
+    call('connect',addr)
+    if call('-s',addr,'shell','getprop','sys.boot_completed')!='1':
+        raise ValueError('尚未就绪')
+    payload=inbox/'payload'
+    if mode=='install':
+        if not name.lower().endswith('.apk'):
+            raise ValueError('安装文件类型错误')
+        apk=inbox/'package.apk'
+        payload.replace(apk)
+        result=call('-s',addr,'install',str(apk),timeout=65)
+        if 'Success' not in result.splitlines():
+            raise ValueError('安装失败')
+        return 'APK 已安装'
+    dest='/sdcard/Download/'+str(time.time_ns())+'_'+name
+    call('-s',addr,'push',str(payload),dest,timeout=65)
+    return '已保存到 '+dest
+
+
+def direct_worker(adb,addr,stop,task,pid):
+    inbox=Path(str(task)+'.inbox')
+    try:
+        while not stop.wait(.25):
+            if not (inbox/'request').exists() or (inbox/'result').exists():
+                continue
+            try:
+                result=direct_file(adb,addr,inbox,pid)
+            except (ValueError,OSError,subprocess.SubprocessError) as exc:
+                print('ADB 直传失败',type(exc).__name__)
+                result='传输或安装失败，请检查 ADB 授权、剩余空间和安装包兼容性'
+            try:
+                (inbox/'response').write_text(result,encoding='utf-8')
+                (inbox/'response').replace(inbox/'result')
+            except OSError:
+                return
+    finally:
+        try:
+            subprocess.run([adb,'disconnect',addr],capture_output=True,timeout=5)
+        except (OSError,subprocess.SubprocessError):
+            pass
+
+
+def battery_worker(adb, addr, stop, guest=None, battery=True, keep_connection=False):
     def call(*args):
         return subprocess.run([adb,*args], capture_output=True, timeout=8, text=True,
                               errors='replace', check=True).stdout.strip()
@@ -406,7 +454,8 @@ def battery_worker(adb, addr, stop, guest=None, battery=True):
         print('电量模拟失败，重启客体可恢复',err)
     finally:
         try:
-            call('disconnect',addr)
+            if not keep_connection:
+                call('disconnect',addr)
         except (OSError, subprocess.SubprocessError):
             pass
 
@@ -473,8 +522,10 @@ def launch_vm(root, args, tool, task, report, standard_xsave=False, hardware=Non
                                   stderr=log,bufsize=0) as proc:
                 stop = threading.Event()
                 guest = {}
-                if battery:
-                    threading.Thread(target=battery_worker,args=(*battery,stop,guest,hardware.get("Battery",False)),daemon=True).start()
+                if battery and hardware.get('DirectFiles'):
+                    threading.Thread(target=direct_worker,args=(*battery,stop,task,proc.pid),daemon=True).start()
+                if battery and (hardware.get('ProbeRenderer') or hardware.get('Battery')):
+                    threading.Thread(target=battery_worker,args=(*battery,stop,guest,hardware.get("Battery",False),hardware.get("DirectFiles",False)),daemon=True).start()
                 try:
                     restart = monitor(proc,control,serial,report,guest)
                 finally:

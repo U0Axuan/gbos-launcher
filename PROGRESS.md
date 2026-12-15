@@ -142,3 +142,7 @@ Windows CI 49473056020 通过实际 QEMU 固件、QMP、SDL 枚举和平台工�
 多实例按目录隔离、显卡驱动变更后重新探测、QMP 暂停/继续/预览、诊断包、脚本回滚、关机磁盘压缩与扩容已接入。Android 工具在 49474108281 构建并通过 APK 签名检查。Linux QEMU 实测 stop、cont、screendump PNG，73 项 Python 测试与 Go race 通过。待 Windows 集成验证、Android 实机互传验证。仅支持进程内暂停。
 
 0.17 回归补充：核心提交 d1b4396 的 Windows/Linux CI 与上游 QEMU 工作流通过。新增并行共享、预览进程绑定、渲染探测与电量隔离回归。74 项 Python 测试通过。安全启动保留临时写入偏好。
+
+## 0.18.0 · 2026-12-15
+桌面导航及实例操作重排。FydeOS 接入官网双版本和本地镜像，移除 GBOS 安装限制及无关选项。直传默认关闭，绑定当前 PID 和本机来源。预览操作返回活动面板。
+本地通过 79 项 Python 测试、Go race、Linux/Windows vet、JS 语法、Windows x64 交叉构建与 PE 校验。QEMU 实测 QCOW2、暂停继续及 PNG。Chromium 检查 1174×617、974×474、813×378、390×600 下 10 个页面和新建、修改镜像来源。压缩下载和 ADB 使用模拟数据，实机验证待办见 TASKS.md。

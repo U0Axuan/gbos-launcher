@@ -232,6 +232,8 @@ func (v view) stateLabel() string {
 		return "任务进行中"
 	case v.Blocked:
 		return "WHPX 未就绪"
+	case v.Machine.Image != "":
+		return "临时试用"
 	case v.Unclean:
 		return "磁盘待检查"
 	case v.Installed:

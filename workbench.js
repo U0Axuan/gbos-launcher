@@ -23,13 +23,13 @@
   bar.querySelector('nav .on')?.setAttribute('aria-current','page');
   for (const group of document.querySelectorAll('nav,.sub')) {
     group.addEventListener('keydown', e => {
-      if (e.altKey || e.ctrlKey || e.metaKey || !['ArrowLeft','ArrowRight','Home','End'].includes(e.key)) return;
-      const links = [...group.querySelectorAll('a')];
+      if (e.altKey || e.ctrlKey || e.metaKey || !['ArrowLeft','ArrowRight','ArrowUp','ArrowDown','Home','End'].includes(e.key)) return;
+      const links = [...group.querySelectorAll('a')].filter(a=>a.offsetWidth);
       const i = links.indexOf(e.target);
       if (i < 0) return;
       e.preventDefault();
       const next = e.key === 'Home' ? 0 : e.key === 'End' ? links.length-1 :
-        (i + (e.key === 'ArrowRight' ? 1 : -1) + links.length) % links.length;
+        (i + (['ArrowRight','ArrowDown'].includes(e.key) ? 1 : -1) + links.length) % links.length;
       links[next].focus();
     });
   }
@@ -140,14 +140,16 @@ document.addEventListener('click',async e=>{
   catch {e.target.textContent='请按 Ctrl+C';}
 });
 for(const type of ['dragover','drop']) document.addEventListener(type,e=>{
-  const target=document.querySelector('input[type=file][name=file]');
+  const direct = document.querySelector('#direct input');
+  const relay = document.querySelector('form:not(#direct) input[type=file][name=file]');
+  const target = direct && (!relay || !e.target.closest('form:not(#direct)')) ? direct : relay;
   if(!target || !e.dataTransfer.types.includes('Files'))return;
   e.preventDefault();
   if(type==='drop'){
     const items=e.dataTransfer.files;
     if(items.length!==1||items[0].size>32*1024*1024){alert('每次限一个 32 MiB 以内的文件');return;}
     target.files=items;
-    target.closest('form').requestSubmit();
+    if(target.form.id==='direct')target.dispatchEvent(new Event('change',{bubbles:true}));else target.form.requestSubmit();
   }
 });
 
@@ -173,7 +175,7 @@ document.addEventListener('load',e=>{
   }
 },true);
 document.addEventListener('paste',e=>{
-  const input=document.querySelector('input[type=file][name=file]');
+  const input=document.querySelector('form:not(#direct) input[type=file][name=file]');
   const image=e.clipboardData?.files?.[0];
   if(!input || !image?.type.startsWith('image/'))return;
   e.preventDefault();
@@ -190,4 +192,80 @@ document.addEventListener('click',async e=>{
     await navigator.clipboard.write([new ClipboardItem({'image/png':data.slice(0,data.size,'image/png')})]);
     b.textContent='已复制图片';
   }catch{b.textContent='复制失败，请下载文件';}
+});
+
+(() => {
+  const dialog = document.getElementById('createVM');
+  if (!dialog) return;
+  const form = dialog.querySelector('form');
+  const {source,image} = form.elements;
+  const os = document.getElementById('vmOS');
+  function update() {
+    const fyde = os.value === 'fyde';
+    const local = fyde && source.value === 'local';
+    document.getElementById('fydeOptions').hidden = source.disabled = !fyde;
+    document.getElementById('newHint').hidden = fyde;
+    document.getElementById('rawLocal').hidden = image.disabled = !local;
+    document.getElementById('rawOnline').hidden = image.required = local;
+  }
+  form.addEventListener('change',update);
+  document.addEventListener('click', async e => {
+    if (['addVM','editImage'].includes(e.target.id)) {
+      const edit = e.target.id === 'editImage';
+      const name = form.elements.namedItem('name');
+      const action = form.querySelector('button[name=act]');
+      name.disabled = name.closest('label').hidden = os.disabled = os.closest('label').hidden = edit;
+      form.elements.instance.value = e.target.dataset.id || '';
+      action.value = edit ? 'machine-image' : 'machine-new';
+      action.textContent = edit ? '保存来源' : '创建虚拟机';
+      document.getElementById('createTitle').textContent = edit ? '更换启动镜像' : '新建虚拟机';
+      document.getElementById('vmActionHint').textContent = edit ? '原镜像保留在本机' : '创建后切换至新实例';
+      if(edit) {
+        os.value='fyde';
+        const path=e.target.dataset.image;
+        source.value=path.startsWith('official:') ? path : 'local';
+        image.value=source.value==='local' ? path : '';
+      } else if(dialog.dataset.edit==='yes') {
+        form.reset();
+      }
+      dialog.dataset.edit=edit?'yes':'no';
+      update();
+      dialog.showModal();
+    }
+    if (e.target.id === 'cancelVM') dialog.close();
+    if (e.target.id !== 'pickRaw') return;
+    const b = e.target;
+    b.disabled = true;
+    try {
+      const r = await fetch(form.action,{method:'POST',body:new URLSearchParams({act:'pick-image'})});
+      if (!r.ok) throw Error();
+      const path = await r.text();
+      if (path) image.value = path;
+    } catch { b.textContent='浏览失败，请输入路径'; image.focus(); }
+    finally { b.disabled=false; }
+  });
+  document.querySelector('.vmstrip [aria-current]')?.scrollIntoView({block:'nearest',inline:'nearest'});
+})();
+document.addEventListener('change',e=>{
+  if(e.target.matches('#direct input')){
+    document.getElementById('installAPK').disabled=!/\.apk$/i.test(e.target.files[0]?.name || '');
+  }
+});
+document.addEventListener('submit',async e=>{
+  const form=e.target;
+  if(form.id!=='direct')return;
+  e.preventDefault();
+  if(form.dataset.sending)return;
+  const f=form.querySelector('input').files[0], status=form.querySelector('p');
+  if(!f || f.size>32*1024*1024 || !f.size){status.textContent='请选择非空且不超过 32 MiB 的文件';return;}
+  const install=e.submitter?.id==='installAPK';
+  if(install&&!confirm('确定安装 '+f.name+' 到当前虚拟机？请仅安装可信来源应用。'))return;
+  const data=new FormData(form);
+  form.dataset.sending='yes';
+  status.textContent=install?'正在安装…':'正在传输…';
+  try{
+    const r=await fetch(form.action+'&mode='+(install?'install':'push'),{method:'POST',body:data});
+    status.textContent=await r.text();
+  }catch{status.textContent='连接中断，请检查客体后再重试';}
+  finally{delete form.dataset.sending;}
 });

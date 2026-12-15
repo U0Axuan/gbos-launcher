@@ -15,7 +15,7 @@ func TestWorkbench(t *testing.T) {
 		body := res.Body.String()
 		_, nav, ok := strings.Cut(body, "<nav ")
 		nav, _, _ = strings.Cut(nav, "</nav>")
-		if !ok || strings.Count(nav, "<a ") != 3 || strings.Contains(body, "http-equiv") || !strings.Contains(body, content) || strings.Contains(body, "ZgotmplZ") {
+		if !ok || strings.Count(nav, "<a ") != 4 || strings.Contains(body, "http-equiv") || !strings.Contains(body, content) || strings.Contains(body, "ZgotmplZ") {
 			t.Errorf("tab %q", tab)
 		}
 	}

@@ -31,7 +31,7 @@ func workerScript() string {
 }
 
 type devices struct {
-	ProbeRenderer, AutoShare                                       bool
+	DirectFiles, ProbeRenderer, AutoShare                          bool
 	SoftwareGPU, Offline, Tablet, RNG, LocalTime, Battery, Discard bool
 	Backend, NIC, MAC, ExtraISO                                    string
 }
@@ -48,7 +48,7 @@ func (c settings) valid() bool {
 	if (c.Backend != "" && c.Backend != "sdl" && c.Backend != "gtk") ||
 		(c.NIC != "" && c.NIC != "e1000e" && c.NIC != "rtl8139") ||
 		(c.ExtraISO != "" && (!localPath(c.ExtraISO) || !strings.EqualFold(filepath.Ext(c.ExtraISO), ".iso"))) ||
-		(c.MAC != "" && !regexp.MustCompile(`(?i)^[0-9a-f][26ae](:[0-9a-f]{2}){5}$`).MatchString(c.MAC)) || (c.Offline && (c.Battery || c.ProbeRenderer)) {
+		(c.MAC != "" && !regexp.MustCompile(`(?i)^[0-9a-f][26ae](:[0-9a-f]{2}){5}$`).MatchString(c.MAC)) || (c.Offline && (c.DirectFiles || c.Battery || c.ProbeRenderer)) {
 		return false
 	}
 	return c.CPU >= 1 && c.CPU <= 32 && c.RAM >= 2 && c.RAM <= 64 &&
@@ -65,9 +65,9 @@ func (s *server) manage(r *http.Request) {
 	if action == "save" {
 		switch f("scope") {
 		case "hardware":
-			c.devices = devices{ProbeRenderer: f("renderer") == "on", AutoShare: f("autoshare") == "on", SoftwareGPU: f("softwaregpu") == "on", Offline: f("offline") == "on", Tablet: f("tablet") == "on", RNG: f("rng") == "on", LocalTime: f("localtime") == "on", Battery: f("battery") == "on", Discard: f("discard") == "on", Backend: f("backend"), NIC: f("nic"), MAC: strings.TrimSpace(f("mac")), ExtraISO: strings.Trim(strings.TrimSpace(f("iso")), "\"")}
-			if c.Offline && (c.Battery || c.ProbeRenderer) {
-				s.status = "渲染器检测和电量模拟需要本机 ADB，请关闭离线模式或取消电量模拟。"
+			c.devices = devices{DirectFiles: f("directfiles") == "on", ProbeRenderer: f("renderer") == "on", AutoShare: f("autoshare") == "on", SoftwareGPU: f("softwaregpu") == "on", Offline: f("offline") == "on", Tablet: f("tablet") == "on", RNG: f("rng") == "on", LocalTime: f("localtime") == "on", Battery: f("battery") == "on", Discard: f("discard") == "on", Backend: f("backend"), NIC: f("nic"), MAC: strings.TrimSpace(f("mac")), ExtraISO: strings.Trim(strings.TrimSpace(f("iso")), "\"")}
+			if c.Offline && (c.DirectFiles || c.Battery || c.ProbeRenderer) {
+				s.status = "离线模式不能使用 ADB 直传、渲染器检测或电量模拟。"
 				return
 			}
 			c.Mirror, c.China, c.AutoCheck = s.cfg.Mirror, s.cfg.China, s.cfg.AutoCheck
@@ -129,7 +129,7 @@ func (s *server) manage(r *http.Request) {
 	if action == "fyde" {
 		target = strings.Trim(strings.TrimSpace(f("fydeimage")), "\"")
 		ext := strings.ToLower(filepath.Ext(target))
-		if !localPath(target) || (ext != ".bin" && ext != ".img") {
+		if !officialImage(target) && (!localPath(target) || (ext != ".bin" && ext != ".img")) {
 			s.status = "请选择已解压的本机 FydeOS .bin 或 .img 文件。"
 			return
 		}
@@ -180,7 +180,7 @@ func (s *server) manage(r *http.Request) {
 	}
 	if !maintenance && !vault && action != "migrate" && action != "update" {
 		if n, e := diskAvailable(s.home); e == nil {
-			if msg := diskWarning(n, freshInstall(s.home)); msg != "" && f("space") != "yes" {
+			if msg := diskWarning(n, action != "fyde" && freshInstall(s.home)); msg != "" && f("space") != "yes" {
 				s.status = msg
 				return
 			}

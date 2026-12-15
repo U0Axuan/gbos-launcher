@@ -18,6 +18,8 @@ type catalog struct {
 
 var validID = regexp.MustCompile("^[0-9a-f]{48}$")
 
+func officialImage(v string) bool { return v == "official:iris" || v == "official:apu" }
+
 func (s *server) profileFile(name string) string {
 	root := filepath.Dir(s.logDir)
 	if s.catalog.Active != "" {
@@ -76,25 +78,55 @@ func (s *server) manageMachine(r *http.Request) {
 	f := r.PostForm.Get
 	name := strings.TrimSpace(f("name"))
 	switch f("act") {
-	case "machine-new":
-		if name == "" || utf8.RuneCountInString(name) > 48 {
-			s.status = "请输入 1–48 字的名称。"
-			return
-		}
-		for _, m := range append(c.List, instance{Name: "Googlebook OS"}) {
-			if strings.EqualFold(name, m.Name) {
-				s.status = "实例名称重复。"
+	case "machine-new", "machine-image":
+		edit := f("act") == "machine-image"
+		if !edit {
+			if name == "" || utf8.RuneCountInString(name) > 48 {
+				s.status = "请输入 1–48 字的名称。"
 				return
+			}
+			for _, m := range append(c.List, instance{Name: "Googlebook OS"}) {
+				if strings.EqualFold(name, m.Name) {
+					s.status = "实例名称重复。"
+					return
+				}
 			}
 		}
 		image := strings.Trim(strings.TrimSpace(f("image")), "\"")
-		if image != "" {
+		switch source := f("source"); source {
+		case "gbos":
+			image = ""
+		case "local":
+			if image == "" || officialImage(image) {
+				s.status = "请选择 FydeOS 本地镜像"
+				return
+			}
+		case "official:iris", "official:apu":
+			image = source
+		case "":
+		default:
+			s.status = "未知镜像来源"
+			return
+		}
+		if image != "" && !officialImage(image) {
 			ext := strings.ToLower(filepath.Ext(image))
 			info, err := os.Stat(image)
 			if !localPath(image) || (ext != ".bin" && ext != ".img") || err != nil || !info.Mode().IsRegular() {
 				s.status = "请选择本地 FydeOS .bin 或 .img 文件。"
 				return
 			}
+		}
+		if edit {
+			if image == "" || s.machine().Image == "" || f("instance") != c.Active {
+				s.status = "实例已变化，请重新选择"
+				return
+			}
+			for i := range c.List {
+				if c.List[i].ID == c.Active {
+					c.List[i].Image = image
+				}
+			}
+			break
 		}
 		id, e := newToken()
 		if e != nil || os.MkdirAll(filepath.Join(filepath.Dir(s.logDir), "instances", id), 0700) != nil {

@@ -132,3 +132,28 @@ func TestFrameBoundToLivePID(t *testing.T) {
 		t.Fatal()
 	}
 }
+
+func TestFydeProfiles(t *testing.T) {
+	root := t.TempDir()
+	s := &server{home: filepath.Join(root, "VM"), host: "localhost", token: "test", logDir: filepath.Join(root, "app", "Logs")}
+	os.MkdirAll(s.logDir, 0700)
+	s.restoreLocation()
+	s.loadConfig()
+	s.loadMachines()
+	for _, source := range []string{"local", "official:invalid", "official:iris", "official:apu"} {
+		send(s, "POST", s.host, "/test", "", url.Values{"act": {"machine-new"}, "source": {source}, "name": {source}})
+		if !officialImage(source) {
+			if s.machine().ID != "" {
+				t.Fatal("accepted invalid source")
+			}
+			continue
+		}
+		if s.machine().Image != source {
+			t.Fatal(s.status)
+		}
+		body := send(s, "GET", s.host, "/test", "", nil).Body.String()
+		if !strings.Contains(body, "获取并试用") || strings.Contains(body, "准备情况") || strings.Contains(body, "Android 增强与磁盘") {
+			t.Fatal("incorrect FydeOS view")
+		}
+	}
+}

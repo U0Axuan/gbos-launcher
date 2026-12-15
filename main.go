@@ -28,7 +28,7 @@ var workbench []byte
 var assets embed.FS
 var page = template.Must(template.ParseFS(assets, "page.html"))
 
-const title = "GBOS Launcher 0.17.0"
+const title = "GBOS Launcher 0.18.0"
 
 var upstreamFiles = []string{"install.ps1", "Start-Googlebook.bat", "launcher/launch_googlebook.py"}
 
@@ -87,7 +87,7 @@ type view struct {
 	Machine                                 instance
 	Machines                                []instance
 	MoreShares                              []*shareView
-	Fyde                                    bool
+	Fyde, Safe                              bool
 	Probing                                 bool
 	Display                                 string
 	WindowResolution, FullResolution        string
@@ -179,9 +179,24 @@ func (s *server) serve(w http.ResponseWriter, r *http.Request) {
 			http.Error(w, "Forbidden", 403)
 			return
 		}
+		if r.URL.Query().Get("ui") == "direct" {
+			s.directTransfer(w, r)
+			return
+		}
 		r.Body = http.MaxBytesReader(w, r.Body, 12000)
 		if err := r.ParseForm(); err != nil {
 			http.Error(w, "Bad form", 400)
+			return
+		}
+		if r.PostForm.Get("act") == "pick-image" {
+			_ = http.NewResponseController(w).SetWriteDeadline(time.Time{})
+			name, err := pickImage()
+			if err != nil {
+				http.Error(w, "请直接输入镜像路径", 500)
+				return
+			}
+			w.Header().Set("Content-Type", "text/plain; charset=utf-8")
+			io.WriteString(w, name)
 			return
 		}
 		s.mu.Lock()
@@ -287,7 +302,7 @@ func (s *server) serve(w http.ResponseWriter, r *http.Request) {
 				s.manage(r)
 			case "last-good":
 				s.restoreGood()
-			case "machine-new", "machine-switch":
+			case "machine-new", "machine-switch", "machine-image":
 				s.manageMachine(r)
 			case "check-release":
 				s.checkRelease()
@@ -382,7 +397,7 @@ func (s *server) serve(w http.ResponseWriter, r *http.Request) {
 			if r.PostForm.Get("inline") != "yes" {
 				dest += "?tab=tasks"
 			}
-		case "safe-launch", "compact", "expand", "repair", "rollback", "fyde", "gpucheck", "virgl", "migrate", "shutdown", "restart", "update", "prepare", "start":
+		case "preview", "hide-preview", "safe-launch", "compact", "expand", "repair", "rollback", "fyde", "gpucheck", "virgl", "migrate", "shutdown", "restart", "update", "prepare", "start":
 			dest += "?tab=tasks"
 		case "speed":
 			dest += "?tab=downloads"
@@ -409,7 +424,7 @@ func (s *server) serve(w http.ResponseWriter, r *http.Request) {
 	if len(version) > 10 {
 		version = version[:10]
 	}
-	v := view{MemoryWarning: memoryWarning(s.cfg.RAM), Machine: s.machine(), Machines: append([]instance{}, s.catalog.List...), Fyde: s.activeFyde, ConfigNotice: s.configNotice, Pending: s.pending, Report: s.report, Config: s.cfg, Home: s.home, Version: string(version), Installed: prepared(s.home) && filesExist(s.home, "prepared/kernel", "prepared/initrd.gz", "prepared/cmdline.txt", "launcher/launch_googlebook.py"), Path: "/" + s.token, Folder: s.dir, Info: s.hostInfo, Status: s.status, LogDir: s.logDir, Log: tail(s.logfile), Valid: filesExist(s.dir, upstreamFiles...), Ready: prepared(s.dir), Busy: s.busy}
+	v := view{MemoryWarning: memoryWarning(s.cfg.RAM), Machine: s.machine(), Machines: append([]instance{}, s.catalog.List...), Fyde: s.activeFyde, Safe: s.safeRun, ConfigNotice: s.configNotice, Pending: s.pending, Report: s.report, Config: s.cfg, Home: s.home, Version: string(version), Installed: prepared(s.home) && filesExist(s.home, "prepared/kernel", "prepared/initrd.gz", "prepared/cmdline.txt", "launcher/launch_googlebook.py"), Path: "/" + s.token, Folder: s.dir, Info: s.hostInfo, Status: s.status, LogDir: s.logDir, Log: tail(s.logfile), Valid: filesExist(s.dir, upstreamFiles...), Ready: prepared(s.dir), Busy: s.busy}
 	v.Probing = s.probing
 	v.WindowResolution, v.FullResolution = hostResolution(false), hostResolution(true)
 	v.Display = s.cfg.resolved()

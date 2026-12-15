@@ -296,3 +296,10 @@ func hostResolution(full bool) string {
 	}
 	return fitGuest(int(work.right-work.left), int(work.bottom-work.top), dpi, false)
 }
+
+func pickImage() (string, error) {
+	cmd := exec.Command(shell(), "-NoProfile", "-STA", "-Command", `[Console]::OutputEncoding=[Text.UTF8Encoding]::new($false); Add-Type -AssemblyName System.Windows.Forms; $f=New-Object System.Windows.Forms.OpenFileDialog; $f.Filter='FydeOS (*.bin, *.img)|*.bin;*.img'; if($f.ShowDialog() -eq 'OK') { [Console]::Write($f.FileName) }`)
+	cmd.SysProcAttr = &syscall.SysProcAttr{CreationFlags: 0x08000000}
+	b, e := cmd.Output()
+	return string(b), e
+}

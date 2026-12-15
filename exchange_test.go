@@ -62,3 +62,46 @@ func TestExchangeTextLimit(t *testing.T) {
 		}
 	}
 }
+
+func TestDirectTransfer(t *testing.T) {
+	s := &server{host: "127.0.0.1:15000", token: "test", busy: true, logfile: t.TempDir() + "/log"}
+	os.WriteFile(s.logfile+".json", []byte(`{"VM":true,"PID":42}`), 0600)
+	request := func(pid, mode, origin string) int {
+		var body bytes.Buffer
+		writer := multipart.NewWriter(&body)
+		part, _ := writer.CreateFormFile("file", "test.txt")
+		part.Write([]byte("payload"))
+		writer.Close()
+		req := httptest.NewRequest("POST", "http://"+s.host+"/test?ui=direct&pid="+pid+"&mode="+mode, &body)
+		req.Header.Set("Content-Type", writer.FormDataContentType())
+		req.Header.Set("Origin", origin)
+		w := httptest.NewRecorder()
+		s.serve(w, req)
+		return w.Code
+	}
+	origin := "http://" + s.host
+	if request("42", "push", origin) != 409 {
+		t.Fatal("opt in required")
+	}
+	s.cfg.DirectFiles = true
+	if request("42", "push", "http://other") != 403 || request("43", "push", origin) != 409 || request("42", "install", origin) != 400 {
+		t.Fatal("validation")
+	}
+	go func() {
+		for i := 0; i < 100; i++ {
+			dir := s.logfile + ".inbox/"
+			if b, e := os.ReadFile(dir + "request"); e == nil && string(b) == "42\npush\ntest.txt" {
+				os.WriteFile(dir+"result", []byte("ok"), 0600)
+				return
+			}
+			time.Sleep(20 * time.Millisecond)
+		}
+		os.RemoveAll(s.logfile + ".inbox")
+	}()
+	if request("42", "push", origin) != 200 {
+		t.Fatal("file not delivered")
+	}
+	if _, err := os.Stat(s.logfile + ".inbox"); !os.IsNotExist(err) {
+		t.Fatal("staging leak")
+	}
+}

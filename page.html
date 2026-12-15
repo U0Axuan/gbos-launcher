@@ -162,19 +162,48 @@ footer.foot form{flex:none}
  .native .bar>.btn:hover{background:#28374c}
  .machine{background:linear-gradient(105deg,#182f51,#204577)}
 }
+#createVM{background:var(--surface,#fff);color:var(--fg,#18284a);width:min(470px,94vw);max-height:92vh;border:1px solid var(--edge,#ccd4df);border-radius:14px;padding:22px;box-shadow:0 18px 75px #07183440}
+#createVM::backdrop{background:#07183480}
+#createVM label{display:block;margin:12px 0 4px}
+#createVM input,#createVM select{width:100%;min-width:0}
+#createVM [hidden]{display:none}#editImage{flex:none}.vmstrip [aria-current]{font-weight:600}
+.vmstrip{display:flex;align-items:center;gap:7px;overflow:auto;margin-bottom:14px;padding:2px}
+.vmstrip button{flex:none;max-width:240px;overflow:hidden;text-overflow:ellipsis;white-space:nowrap;display:block}
+.vmstrip [aria-current]:disabled{opacity:1;cursor:default}.vmstrip [aria-current]{border-color:#5684ee;color:var(--accent,#245acd);box-shadow:inset 0 -2px #5684ee}
+@media(max-height:540px){
+#createVM{padding:12px 18px;max-height:96vh}
+#createVM label{margin:4px 0}
+#createVM p,#createVM .line{margin:5px 0}
+}
+@media(min-width:900px){
+body,body.native{display:grid;grid-template-columns:168px minmax(0,1fr);grid-template-rows:minmax(0,1fr) auto}
+body .bar,body.native .bar{grid-row:1/3;display:flex;flex-direction:column;align-items:stretch;justify-content:flex-start;padding:20px 10px;gap:20px;border-right:1px solid var(--edge,#dae1eb);overflow:auto}
+body .bar .logo,body.native .bar .logo{display:flex;font-size:14px;gap:6px;align-items:center;padding-left:4px}
+body .bar .logo svg{width:25px;height:25px}
+body .bar nav,body.native .bar nav{display:flex;flex-direction:column;gap:5px;background:none;padding:0}
+body .bar nav a,body.native .bar nav a{justify-content:flex-start;padding:10px 14px;gap:11px}
+body .bar nav a.on,body.native .bar nav a.on{box-shadow:inset 3px 0 #5684ee}
+body .bar>.btn{margin-top:auto}
+body main,body footer{grid-column:2;min-width:0}
+}
+@media(max-width:899px){.bar .storageNav{display:none}}
 </style></head><body data-probing="{{.Probing}}" data-poll="{{if or .Probing .Busy .Checking .Testing}}yes{{end}}" data-busy="{{.Busy}}" data-vm="{{.Task.PID}}" data-tab="{{.Tab}}">
+
 <div class="bar"><div class="logo"><svg viewBox="0 0 36 36"><rect width="36" height="36" rx="11" fill="#305ee5"/><path d="M7 13 18 7l11 6-11 6z" fill="white"/><path d="m7 18 11 6 11-6M7 23l11 6 11-6" fill="none" stroke="#b4ddff" stroke-width="2.3"/></svg>GBOS Launcher</div>
 
-{{$connect:=or (eq .Tab "folders") (eq .Tab "share")}}{{$prefs:=or (eq .Tab "maintenance") (eq .Tab "tools") (eq .Tab "downloads")}}
+{{$connect:=or (eq .Tab "folders") (eq .Tab "share")}}{{$prefs:=or (eq .Tab "maintenance") (eq .Tab "tools") (eq .Tab "downloads")}}{{$storage:=or (eq .Tab "storage") (eq .Tab "vault")}}
 <nav aria-label="主导航">
-<a class="{{if not (or $connect $prefs)}}on{{end}}" href="{{.Path}}"><svg aria-hidden="true" viewBox="0 0 24 24"><path d="M3 4h18v13H3zM8 21h8M12 17v4"/></svg>虚拟机</a>
+<a class="{{if not (or $connect $prefs $storage)}}on{{end}}" href="{{.Path}}"><svg aria-hidden="true" viewBox="0 0 24 24"><path d="M3 4h18v13H3zM8 21h8M12 17v4"/></svg>虚拟机</a>
+
 <a class="{{if $connect}}on{{end}}" href="{{.Path}}?tab=folders"><svg aria-hidden="true" viewBox="0 0 24 24"><path d="M10 13a5 5 0 0 0 7 0l3-3a5 5 0 0 0-7-7l-2 2M14 11a5 5 0 0 0-7 0l-3 3a5 5 0 0 0 7 7l2-2"/></svg>连接</a>
-<a class="{{if $prefs}}on{{end}}" href="{{.Path}}?tab=downloads"><svg aria-hidden="true" viewBox="0 0 24 24"><path d="M3 7h4m4 0h10M3 17h10m4 0h4M7 5h4v4H7zM13 15h4v4h-4z"/></svg>设置</a>
+<a class="storageNav {{if $storage}}on{{end}}" href="{{.Path}}?tab=storage"><svg aria-hidden="true" viewBox="0 0 24 24"><path d="M3 13l3-9h12l3 9v6H3zM3 13h18M7 16h2"/></svg>存储与恢复</a><a class="{{if $prefs}}on{{end}}" href="{{.Path}}?tab=downloads"><svg aria-hidden="true" viewBox="0 0 24 24"><path d="M3 7h4m4 0h10M3 17h10m4 0h4M7 5h4v4H7zM13 15h4v4h-4z"/></svg>设置</a>
+
 </nav>
 <a class="btn" data-panel="activity" href="{{.Path}}?tab=tasks"><svg aria-hidden="true" viewBox="0 0 24 24"><path d="M2 12h5l3-9 4 18 3-9h5"/></svg>活动<span id="signal">{{if .Busy}}<span class="pill wait">进行中</span>{{end}}</span></a></div>
 <main><div class="wrap"><div id="offline" class="note" hidden role="alert">暂时无法获取最新状态，正在重试。</div>
 <header><h1>{{if $connect}}连接{{else if $prefs}}设置{{else if or (eq .Tab "storage") (eq .Tab "vault")}}存储与恢复{{else}}我的虚拟机{{end}}</h1>
-{{if or (eq .Tab "storage") (eq .Tab "vault")}}<a href="{{.Path}}">返回总览</a>{{else if not (or $prefs $connect)}}<a data-panel="hardware" href="{{.Path}}?tab=settings">虚拟机配置 →</a>{{end}}</header>
+{{if or (eq .Tab "storage") (eq .Tab "vault")}}<a href="{{.Path}}">返回总览</a>{{else if not (or $prefs $connect)}}<a data-panel="hardware" href="{{.Path}}?tab=settings">虚拟机配置</a>{{end}}</header>
+
 {{if $connect}}<div class="sub"><a class="{{if eq .Tab "folders"}}on{{end}}" href="{{.Path}}?tab=folders">共享文件夹</a><a class="{{if eq .Tab "share"}}on{{end}}" href="{{.Path}}?tab=share">临时互传</a></div>
 {{else if $prefs}}<div class="sub"><a class="{{if eq .Tab "downloads"}}on{{end}}" href="{{.Path}}?tab=downloads">下载与加速</a><a class="{{if eq .Tab "maintenance"}}on{{end}}" href="{{.Path}}?tab=maintenance">版本与组件</a><a class="{{if eq .Tab "tools"}}on{{end}}" href="{{.Path}}?tab=tools">本机与诊断</a></div>
 {{else if or (eq .Tab "storage") (eq .Tab "vault")}}<div class="sub"><a class="{{if eq .Tab "storage"}}on{{end}}" href="{{.Path}}?tab=storage">存储位置</a><a class="{{if eq .Tab "vault"}}on{{end}}" href="{{.Path}}?tab=vault">快照与备份</a></div>{{end}}
@@ -184,18 +213,23 @@ footer.foot form{flex:none}
 {{$review:=or .Plan .Cache .Archived .Help.Title .Version}}
 {{if and .Help.Title (not .Busy) (not .Blocked)}}<div class="errorbox between" role="alert"><div><h3>{{.Help.Title}}</h3><p>{{.Help.Detail}}</p></div>
 <a class="btn" {{if eq .Help.Tab "tasks"}}data-panel="activity"{{end}} href="{{.Path}}?tab={{.Help.Tab}}">{{.Help.Link}} →</a></div>{{end}}
-<details class="shelf"><summary>实例管理　·　{{.Machine.Name}}</summary>
-<fieldset {{if .Busy}}disabled{{end}}><form method="post" action="{{.Path}}" class="row">
-<select name="id" aria-label="选择虚拟机"><option value="">Googlebook OS · 默认</option>{{range .Machines}}<option value="{{.ID}}" {{if eq .ID $.Machine.ID}}selected{{end}}>{{.Name}}{{if .Image}} · FydeOS{{end}}</option>{{end}}</select>
-<button name="act" value="machine-switch">切换实例</button></form>
-<form method="post" action="{{.Path}}" class="row"><input name="name" required maxlength="48" placeholder="新实例名称"><input name="image" placeholder="FydeOS 镜像路径，留空为 GBOS"><button name="act" value="machine-new">新建并切换</button></form>
-<small>每个实例单独保存硬件配置、磁盘和快照。请先关机再切换。FydeOS 仅保存镜像路径和配置。</small></fieldset></details>
+<form action="{{.Path}}" method="post" class="vmstrip" aria-label="虚拟机列表">
+<button type="button" id="addVM" {{if or .Busy .Testing}}disabled{{end}}>＋ 新建</button>
+<input type="hidden" name="act" value="machine-switch">
+<button name="id" value="" {{if not .Machine.ID}}aria-current="true" disabled{{else if .Busy}}disabled{{end}}>Googlebook OS</button>
+{{range .Machines}}<button name="id" title="{{.Name}}" value="{{.ID}}" {{if eq .ID $.Machine.ID}}aria-current="true" disabled{{else if $.Busy}}disabled{{end}}>{{.Name}}</button>{{end}}</form>
+
+
+
+
+
 {{if .MemoryWarning}}<div class="note">{{.MemoryWarning}}</div>{{end}}
-{{if and .Installed (not .Busy) (not .Machine.Image)}}<details><summary>启动恢复</summary><form class="row" method="post" action="{{.Path}}"><input type="hidden" name="trust" value="yes"><button name="act" value="safe-launch">本次安全启动</button><button name="act" value="last-good">恢复上次成功配置</button></form><small>安全启动保留所选盘和 CPU 加速方式，降低分辨率、核心和内存，关闭网络、音频和附加设备。</small></details>{{end}}
+
 <div id="summary">
 <section class="hero machine">
 <div class="device"><svg aria-hidden="true" viewBox="0 0 32 32"><rect x="2" y="4" width="28" height="19" rx="3"/><path d="M16 23v5m-7 0h14M7 10l4 4-4 4m7 0h7"/></svg></div>
-<div class="identity"><div class="row"><h2>{{if .Fyde}}FydeOS · 临时试用{{else}}{{.Machine.Name}}{{end}}</h2><span class="pill {{if .Task.VM}}ok{{end}}">{{if and .Probing (not .Busy)}}环境检测{{else if and (not .Busy) (not .Installed) (not .Blocked)}}{{if $review}}02 / 02　确认方案{{else}}01 / 02　安装准备{{end}}{{else}}{{.State}}{{end}}</span>
+<div class="identity"><div class="row"><h2>{{if .Fyde}}FydeOS · 临时试用{{else}}{{.Machine.Name}}{{end}}</h2><span class="pill {{if .Task.VM}}ok{{end}}">{{if and .Probing (not .Busy)}}环境检测{{else if and (not .Busy) (not .Machine.Image) (not .Installed) (not .Blocked)}}{{if $review}}02 / 02　确认方案{{else}}01 / 02　安装准备{{end}}{{else}}{{.State}}{{end}}</span>
+
 </div>
 {{if .Task.VM}}
 <p>{{.Config.CPU}} 核　·　{{.Config.RAM}} GB　·　{{.Display}}　·　{{.Task.Uptime}}</p>
@@ -210,7 +244,8 @@ footer.foot form{flex:none}
 {{else if .Blocked}}<p>{{if eq .Hypervisor "Windows 监控程序未运行"}}Windows 监控程序未运行。请先重启电脑，再检查 BIOS 虚拟化和 Windows 启动项。磁盘已保留。{{else}}需要启用 Windows 虚拟机监控程序平台（WHPX）。启用后请按系统提示重启电脑。{{end}}</p>
 </div><div class="operations"><form method="post" class="row" action="{{.Path}}"><button class="primary" name="act" value="features">打开 Windows 功能</button><button name="act" value="recheck">重新检测</button></form>
 <div class="mini"><a href="{{.Path}}?tab=tools">查看环境与修复步骤 →</a></div>
-{{else if .Machine.Image}}<p>FydeOS · 临时启动，退出丢弃写入</p></div><div class="operations"><form action="{{.Path}}" method="post"><input type="hidden" name="trust" value="yes"><button class="primary" name="act" value="launch">试用 FydeOS</button></form>
+{{else if .Machine.Image}}<p>FydeOS · {{if eq .Machine.Image "official:iris"}}官网 23.1 · Intel{{else if eq .Machine.Image "official:apu"}}官网 23.1 · AMD{{else}}本地镜像{{end}} · 关机丢弃更改</p></div><div class="operations"><form action="{{.Path}}" method="post"><input type="hidden" name="trust" value="yes"><button class="primary" name="act" value="launch">{{if or (eq .Machine.Image "official:iris") (eq .Machine.Image "official:apu")}}获取并试用{{else}}试用 FydeOS{{end}}</button></form>
+
 {{else if and (not .Installed) (not $review)}}
 <p>首次下载约 7.8 GB。确认安装位置和下载方式后，启动器将自动准备虚拟机。</p>
 </div><div class="operations"><a class="btn plancta" href="{{.Path}}?plan=1">下一步 · 确认方案 →</a>
@@ -228,7 +263,8 @@ footer.foot form{flex:none}
 {{if not .Installed}}<button name="act" value="install">仅安装</button>{{if and .Plan (not .Version) (not .Archived) (not .Cache) (not .Help.Title)}}<a href="{{.Path}}">上一步</a>{{end}}{{end}}
 
 </div></form>{{end}}</div></section>
-{{if and .Busy (not .Task.VM) .Task.Phase}}
+{{if and (not .Fyde) .Busy (not .Task.VM) .Task.Phase}}
+
 <section><div class="between"><h2>安装进度</h2><small>当前阶段 {{.InstallStep}} / 5</small></div>
 <div class="track">{{range $i,$item:=.Steps}}<span class="{{$item.Class}}">{{$item.Name}}</span>{{end}}</div>
 {{if .Task.Active}}<form class="row line" method="post" action="{{.Path}}"><input type="hidden" name="inline" value="yes">{{if .Task.Paused}}<button name="act" value="resume">继续下载</button>{{else}}<button name="act" value="pause">暂停下载</button>{{end}}<button name="act" value="cancel" class="danger">取消下载</button><small>已发出的请求可能稍后结束</small></form>{{end}}</section>
@@ -240,11 +276,16 @@ footer.foot form{flex:none}
 <section><div class="between"><h2>运行概况</h2><a data-panel="activity" href="{{.Path}}?tab=tasks">详细信息 →</a></div>
 {{if .Task.Sampled}}<div class="between line">主机 CPU 占比<b>{{.Task.CPUPercent}}%</b></div><div class="between line">常驻内存<b>{{.Task.Resident}} MiB</b></div>{{else}}<p>正在等待进程采样。</p>{{end}}</section></div>
 <small>{{if .Task.Renderer}}{{.Task.Renderer}}{{else}}实际渲染器尚未确认。{{end}}</small>
+{{else if and .Machine.Image (not .Busy)}}
+<section><div class="between"><div><h2>启动镜像</h2><p>{{if eq .Machine.Image "official:iris"}}FydeOS for PC · 现代 Intel 23.1{{else if eq .Machine.Image "official:apu"}}FydeOS for PC · AMD 23.1{{else}}{{.Machine.Image}}{{end}}</p></div><button type="button" id="editImage" data-image="{{.Machine.Image}}" data-id="{{.Machine.ID}}">更换来源…</button></div><small>可随时改用本地镜像。仅临时试用，关机不保留写入。</small></section>
 {{else if and .Installed (not .Busy)}}
 <div class="grid"><section><a class="linkcard" data-panel="hardware" href="{{.Path}}?tab=settings"><h2>虚拟机配置 →</h2><p>处理器、内存、显示和实验性图形加速</p></a></section>
 <section><a class="linkcard" href="{{.Path}}?tab=storage"><h2>存储与恢复 →</h2><p>可用 {{.Space}}　·　迁移、快照和独立备份</p></a></section></div>
 {{end}}</div>
-{{if and (not .Installed) (not .Busy)}}
+{{if and .Installed (not .Busy) (not .Machine.Image)}}<details><summary>启动恢复</summary><form class="row" method="post" action="{{.Path}}"><input type="hidden" name="trust" value="yes"><button name="act" value="safe-launch">本次安全启动</button><button name="act" value="last-good">恢复上次成功配置</button></form><small>安全启动保留所选盘和 CPU 加速方式，降低分辨率、核心和内存，关闭网络、音频和附加设备。</small></details>{{end}}
+
+{{if and (not .Machine.Image) (not .Installed) (not .Busy)}}
+
 <section class="planbox">
 <h2>{{if .Blocked}}安装前检查{{else if $review}}本次安装方案{{else}}准备情况{{end}}</h2>
 <div class="planline"><small>虚拟化</small><b>{{if .Probing}}正在检测…{{else}}{{.Hypervisor}}{{end}}</b><a href="{{.Path}}?tab=tools">本机与诊断 →</a></div>
@@ -302,8 +343,12 @@ footer.foot form{flex:none}
 <p>3　连接后从侧栏打开目录。只需查看文件时，也可以在虚拟机浏览器中打开地址并登录。</p>
 <div class="line"><small>电脑端开启共享后，仍需在虚拟机中连接。仅适用于默认 QEMU 用户网络。HTTP 未加密，请使用专用目录，勿共享敏感资料。关机后停止共享。重开时核对端口并更新密码。</small></div></section>
 {{else if eq .Tab "share"}}
-<details><summary>安装 Android 增强工具</summary><p>开启临时互传后，在客体浏览器打开下方地址，选择下载 Guest Tools。安装后输入同一地址。可手动双向传递文字，也可在 Android 输入法设置中启用「GBOS 电脑输入」插入电脑发送的中文。连接限时 10 分钟。</p></details>
-{{if .Exchange.Endpoint}}<section class="shelf"><div class="between"><h2>在客体浏览器或 Guest Tools 打开</h2><span class="pill ok">{{.Exchange.Until}} 到期</span></div>
+{{if and .Task.VM .Config.DirectFiles (not .Fyde) (not .Safe)}}
+<section><h2>直传到 Android</h2><p>拖放到下方区域，或选择单个文件（最大 32 MiB）。普通文件保存至下载目录。</p>
+<form id="direct" action="{{.Path}}?ui=direct&amp;pid={{.Task.PID}}" method="post" enctype="multipart/form-data"><label style="padding:16px;border:1px dashed var(--edge);display:block">选择文件<input type="file" required name="file"></label><div class="row"><button class="primary">保存到下载目录</button><button type="submit" id="installAPK" disabled>安装 APK…</button></div><p role="status"></p></form></section>
+{{else if and (not .Machine.Image) (not .Config.DirectFiles)}}<small>下次启动前可在「虚拟机配置 → Android 增强与磁盘」开启 ADB 文件直传。</small>{{end}}
+{{if not .Machine.Image}}<details><summary>安装 Android 增强工具</summary><p>开启临时互传后，在客体浏览器打开下方地址，选择下载 Guest Tools。安装后输入同一地址。可手动双向传递文字，也可在 Android 输入法设置中启用「GBOS 电脑输入」插入电脑发送的中文。连接限时 10 分钟。</p></details>
+{{end}}{{if .Exchange.Endpoint}}<section class="shelf"><div class="between"><h2>在客体浏览器或 Guest Tools 打开</h2><span class="pill ok">{{.Exchange.Until}} 到期</span></div>
 <p class="linktext">{{.Exchange.URL}}</p><div class="between"><small>地址仅供本次使用，请勿转发。关闭会清空双向暂存。</small><form method="post" action="{{.Path}}?exchange=close"><button class="danger">结束互传</button></form></div></section>
 {{template "exchange" .Exchange}}
 {{else}}<section class="shelf"><h2>在电脑与虚拟机之间传递文件和文字</h2><p>开启后，在虚拟机浏览器输入临时地址即可互传。无需登录，不会自动读取剪贴板。仅支持默认 QEMU 用户网络。</p>
@@ -349,7 +394,7 @@ footer.foot form{flex:none}
 {{if and .Samples .Config.China}}<div class="note">当前策略　{{if .Routes.DirectGit}}GitHub 直连优先{{else}}GitHub 代理优先{{end}} · {{if and .Config.Mirror (not .Routes.DirectRecovery)}}自定义镜像优先{{else}}Google 官方优先{{end}} · QEMU 官方四路优先</div>{{end}}
 </section></div>
 {{else if eq .Tab "maintenance"}}
-<section><div class="between"><h2>GBOS Launcher　v0.17.0</h2><a target="_blank" rel="noreferrer" href="https://github.com/U0Axuan/gbos-launcher/releases">发布记录 ↗</a></div>
+<section><div class="between"><h2>GBOS Launcher　v0.18.0</h2><a target="_blank" rel="noreferrer" href="https://github.com/U0Axuan/gbos-launcher/releases">发布记录 ↗</a></div>
 <p>{{if .UpdateNote}}{{.UpdateNote}}{{else}}检查 Windows x64 测试版和正式版。{{end}}</p>
 <form method="post" action="{{.Path}}" class="row"><button name="act" value="check-release" {{if or .Busy .Checking .Updated}}disabled{{end}}>检查更新</button>
 {{if .Next}}<input type="hidden" name="tag" value="{{.Next}}"><button class="primary" name="act" value="upgrade" {{if or .Busy .Checking}}disabled{{end}}>下载并安装 {{.Next}}</button>{{end}}</form>
@@ -403,17 +448,34 @@ footer.foot form{flex:none}
 </div></main>
 <footer class="foot between">
  <small id="liveState">{{if .Busy}}<a data-panel="activity" href="{{.Path}}?tab=tasks">{{if .Task.VM}}虚拟机运行中　{{.Task.Uptime}}{{else}}{{.State}}{{if and .Task.Active .Task.Total}}　{{.Task.Percent}}%{{end}}{{end}}</a>{{else}}{{.State}}{{end}}</small>
- <form method="post" action="{{.Path}}"><small class="version">GBOS Launcher　v0.17.0</small><button id="exit" name="act" value="exit" {{if .Busy}}disabled{{end}}>退出启动器</button></form>
+ <form method="post" action="{{.Path}}"><small class="version">GBOS Launcher　v0.18.0</small><button id="exit" name="act" value="exit" {{if .Busy}}disabled{{end}}>退出启动器</button></form>
 </footer>
-<div id="shade" hidden></div>
+<dialog id="createVM" aria-labelledby="createTitle"><form action="{{.Path}}" method="post">
+<div class="between"><h2 id="createTitle">新建虚拟机</h2><button type="button" id="cancelVM">取消</button></div>
+<input name="instance" type="hidden"><label>系统<select id="vmOS"><option value="gbos">Googlebook OS</option><option value="fyde">FydeOS for PC · 实验性</option></select></label>
+<label>名称<input required maxlength="48" name="name" placeholder="例如：日常使用"></label>
+<div id="fydeOptions" hidden><label>镜像来源<select name="source" disabled><option value="official:iris">官网下载 · 现代 Intel 23.1</option><option value="official:apu">官网下载 · AMD 23.1</option><option value="local">手动选择本地镜像</option></select></label>
+<div id="rawLocal" hidden><label>已解压的 .bin 或 .img<input name="image" disabled placeholder="输入本机镜像路径"></label><button type="button" id="pickRaw">浏览文件…</button></div>
+<p id="rawOnline">首次启动从 download.fydeos.io 下载并校验 SHA-256，后续复用镜像。</p>
+<small>使用 UEFI 和基础显卡，无法保证进入桌面。关机将丢弃更改。<a href="https://fydeos.com/download/pc/" target="_blank" rel="noreferrer">官网说明 ↗</a></small></div>
+<p id="newHint">独立保存配置和用户盘。创建后可检查安装位置并一键安装。</p>
+<div class="line between" style="position:sticky;bottom:0;background:var(--surface,#fff)"><small id="vmActionHint">创建后切换至新实例</small><button class="primary" name="act" value="machine-new">创建虚拟机</button></div>
+</form></dialog><div id="shade" hidden></div>
+
 <div class="panel" id="hardware" role="dialog" aria-modal="true" aria-label="虚拟机配置" {{if ne .Tab "settings"}}hidden{{end}}><div class="between"><h2>虚拟机配置</h2><a class="btn" data-close href="{{.Path}}">关闭</a></div>
 <div id="config">
 <form method="post" action="{{.Path}}"><fieldset {{if .Busy}}disabled{{end}}>
 <input type="hidden" name="scope" value="hardware"><section><h2>虚拟硬件</h2><p>建议为 Windows 保留至少一半的内存和处理器资源。</p>
 <div class="grid"><label>处理器核心数<input type="number" min="1" max="32" name="cpu" value="{{.Config.CPU}}" required></label><label>内存大小（GB）<input type="number" min="2" max="64" name="ram" value="{{.Config.RAM}}" required></label></div>
-<label><input type="checkbox" name="softwaregpu" {{if .Config.SoftwareGPU}}checked{{end}}> 使用软件图形和标准用户盘</label><small>默认启动 VirGL。仅在加速不可用或需要访问旧标准盘时切换。两个用户盘独立，保存后快照和备份随所选模式切换。</small>
-<label>显示后端<select name="backend"><option value="">自动选择</option><option value="sdl" {{if eq .Config.Backend "sdl"}}selected{{end}}>SDL</option><option value="gtk" {{if eq .Config.Backend "gtk"}}selected{{end}}>GTK</option></select></label>
+{{if not .Machine.Image}}<label><input type="checkbox" name="softwaregpu" {{if .Config.SoftwareGPU}}checked{{end}}> 使用软件图形和标准用户盘</label><small>默认启动 VirGL。仅在加速不可用或需要访问旧标准盘时切换。两个用户盘独立，保存后快照和备份随所选模式切换。</small>
+{{end}}<label>显示后端<select name="backend"><option value="">自动选择</option><option value="sdl" {{if eq .Config.Backend "sdl"}}selected{{end}}>SDL</option><option value="gtk" {{if eq .Config.Backend "gtk"}}selected{{end}}>GTK</option></select></label>
 <label><input type="checkbox" name="tcg" {{if .Config.TCG}}checked{{end}}> CPU 兼容模式（TCG 软件模拟）</label><small>遇到 init 非法指令或 AVX 异常时可尝试。启动和运行会明显变慢，关闭后恢复 WHPX。</small>
+{{if .Machine.Image}}
+<input type="hidden" name="screen" value="auto">
+<label><input type="checkbox" name="full" {{if .Config.Full}}checked{{end}}> 启动时进入全屏</label>
+<label><input type="checkbox" name="offline" {{if .Config.Offline}}checked{{end}}> 离线运行</label>
+<p>FydeOS 临时试用使用 UEFI、基础 VGA 和 E1000e 网卡。重启或关机时丢弃更改。</p>
+{{else}}
 <label><input type="checkbox" name="standardxsave" {{if .Config.StandardXSAVE}}checked{{end}}> WHPX 标准 XSAVE（实验）</label><small>默认关闭。仅在默认模式报告 XSAVE 大小不一致时尝试，保存后重测。</small>
 <label>屏幕分辨率<select name="screen"><option {{if eq .Config.Screen "1024x576"}}selected{{end}}>1024x576</option><option {{if eq .Config.Screen "1440x810"}}selected{{end}}>1440x810</option><option {{if eq .Config.Screen "2560x1440"}}selected{{end}}>2560x1440</option><option {{if eq .Config.Screen "3840x2160"}}selected{{end}}>3840x2160</option><option value="auto" {{if eq .Config.Screen "auto"}}selected{{end}}>自动适配主屏</option><option {{if eq .Config.Screen "960x540"}}selected{{end}}>960x540（低负载）</option><option {{if eq .Config.Screen "1280x720"}}selected{{end}}>1280x720</option><option {{if eq .Config.Screen "1280x800"}}selected{{end}}>1280x800</option><option {{if eq .Config.Screen "1600x900"}}selected{{end}}>1600x900</option><option {{if eq .Config.Screen "1920x1080"}}selected{{end}}>1920x1080</option></select></label>
 <label><input type="checkbox" name="noaudio" {{if .Config.NoAudio}}checked{{end}}> 关闭虚拟声卡</label><small>标准镜像由 CPU 渲染。TCG 下可尝试 960×540 并关闭声卡，虚拟机将没有声音。</small>
@@ -428,18 +490,18 @@ footer.foot form{flex:none}
 <label><input type="checkbox" name="localtime" {{if .Config.LocalTime}}checked{{end}}> 硬件时钟使用本地时间（默认 UTC）</label>
 <label>只读光盘 · 本机 ISO 路径<input name="iso" value="{{.Config.ExtraISO}}" placeholder="留空即弹出"></label>
 </details>
-<details><summary>电源与磁盘</summary><label><input type="checkbox" name="renderer" {{if .Config.ProbeRenderer}}checked{{end}}> 读取 Android 实际渲染器（需要授权 ADB）</label><small>使用下方同一套平台工具与本机端口，查看活动页的 SurfaceFlinger 报告。</small>
+<details><summary>Android 增强与磁盘</summary><label><input type="checkbox" name="directfiles" {{if .Config.DirectFiles}}checked{{end}}> 文件直传与 APK 安装（ADB）</label><small>仅在可信电脑开启，需客体开放并授权 ADB。文件暂存于本机，传输后清理。</small><label><input type="checkbox" name="renderer" {{if .Config.ProbeRenderer}}checked{{end}}> 读取 Android 实际渲染器（需要授权 ADB）</label><small>使用下方同一套平台工具与本机端口，查看活动页的 SurfaceFlinger 报告。</small>
 <label><input type="checkbox" name="battery" {{if .Config.Battery}}checked{{end}}> 模拟接电与满电（实验）</label><small>开启后自动下载并校验 Google 平台工具，需要客体开启 ADB 并授权。仅转发至本机随机端口，虚拟机退出后关闭。模拟值不代表主机电量，重启客体并关闭本选项可恢复。</small>
 <label><input type="checkbox" name="discard" {{if .Config.Discard}}checked{{end}}> 临时运行，关机或重启丢弃本次磁盘写入</label>
 </details>
-<div class="row"><button class="primary" name="act" value="save">保存设置</button><small>{{if .Busy}}任务结束后可修改{{else}}下次安装或启动生效{{end}}</small></div></fieldset></form>
+{{end}}<div class="row"><button class="primary" name="act" value="save">保存设置</button><small>{{if .Busy}}任务结束后可修改{{else}}下次安装或启动生效{{end}}</small></div></fieldset></form>
 {{if and .Installed (not .Busy)}}<section><h3>加速诊断</h3><p>{{.Info}}</p>
 <form method="post" action="{{.Path}}"><input type="hidden" name="trust" value="yes"><button name="act" value="gpucheck">测试 AVX 和 OpenGL</button> <button name="act" value="graphics">Windows 图形设置</button></form>
 <small>{{.Home}}&#92;qemu-20261213&#92;qemu-system-x86_64.exe</small></section>{{end}}
-{{if not .Busy}}<section><details><summary>FydeOS for PC · 实验性试用</summary>
-<p>解压官方镜像后粘贴本机路径。使用 UEFI、独立临时磁盘和基础显示，不挂载 GBOS 磁盘。退出丢弃所有更改。兼容性待验证。</p>
-<form method="post" action="{{.Path}}"><input type="hidden" name="trust" value="yes"><label>镜像文件<input required name="fydeimage" placeholder="D:&#92;FydeOS.bin"></label>
-<a href="https://fydeos.io/download/pc/" target="_blank" rel="noreferrer">获取官方镜像 ↗</a> <button name="act" value="fyde">临时启动 FydeOS</button></form></details></section>{{end}}
+
+
+
+
 
 </div></div>
 <div class="panel" id="activity" role="dialog" aria-modal="true" aria-label="活动" {{if ne .Tab "tasks"}}hidden{{end}}><div class="between"><h2>活动</h2><a class="btn" data-close href="{{.Path}}">关闭</a></div>
@@ -457,7 +519,7 @@ footer.foot form{flex:none}
 {{else if .Task.Active}}<progress max="100" {{if .Task.Total}}value="{{.Task.Percent}}"{{end}}></progress>
 <div class="between"><p>{{.Task.Source}}　·　{{.Task.Volume}}</p><b>{{.Task.Rate}}</b></div>
 {{if .Task.ETA}}<small>{{.Task.ETA}}</small>{{end}}
-{{if eq .Task.Phase "qemu"}}<div class="note">正在准备运行环境（第 2 / 5 步）。百分比仅代表当前文件，下一步将检查系统镜像。</div>{{end}}
+{{if and (not .Fyde) (eq .Task.Phase "qemu")}}<div class="note">正在准备运行环境（第 2 / 5 步）。百分比仅代表当前文件，下一步将检查系统镜像。</div>{{end}}
 <form class="row line" method="post" action="{{.Path}}">{{if .Task.Paused}}<button class="primary" name="act" value="resume">继续下载</button>{{else}}<button name="act" value="pause">暂停下载</button>{{end}}<button class="danger" name="act" value="cancel">取消下载</button><small>{{if .Task.QEMUDownload}}取消后保留连续分片，重试时从已写入的位置继续。{{else if eq .Task.Phase "image"}}保留恢复镜像缓存，重试可续传。{{else}}临时组件中断后可能需要重新下载。{{end}}</small></form>
 {{else if .Busy}}<progress></progress>{{else if .Blocked}}<p>{{.Hypervisor}}。请检查 Windows 功能并重启电脑。</p>{{else if .Help.Title}}<p>{{.Help.Detail}}</p>{{else}}<p>{{if .Cache}}恢复镜像分片已保留 {{.Cache}}，再次安装会尝试续传。{{else}}当前没有正在执行的任务。{{end}}</p><a class="btn" href="{{.Path}}">返回虚拟机</a>{{end}}</section>
 </div>

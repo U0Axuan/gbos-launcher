@@ -24,6 +24,9 @@ func (s *server) startSession() {
 }
 func (s *server) finishSession() {
 	os.Remove(s.profileFile("session.json"))
+	if s.logfile != "" {
+		os.RemoveAll(s.logfile + ".inbox")
+	}
 	for _, suffix := range []string{".frame", ".png", ".power"} {
 		os.Remove(s.logfile + suffix)
 	}
@@ -106,6 +109,7 @@ func (s *server) restoreGood() {
 		return
 	}
 	c.China, c.Mirror, c.AutoCheck = s.cfg.China, s.cfg.Mirror, s.cfg.AutoCheck
+	c.DirectFiles = false
 	c.AutoShare, c.Battery, c.ProbeRenderer, c.Discard = false, false, false, false
 	if s.saveConfig(c) != nil {
 		s.status = "未能恢复配置"
