@@ -28,7 +28,7 @@ var workbench []byte
 var assets embed.FS
 var page = template.Must(template.ParseFS(assets, "page.html"))
 
-const title = "GBOS Launcher 0.15.3"
+const title = "GBOS Launcher 0.16.0"
 
 var upstreamFiles = []string{"install.ps1", "Start-Googlebook.bat", "launcher/launch_googlebook.py"}
 
@@ -248,11 +248,11 @@ func (s *server) serve(w http.ResponseWriter, r *http.Request) {
 		if s.busy && (act == "pause" || act == "resume" || act == "cancel") {
 			s.control(act)
 		}
-		if s.probing && (act == "launch" || act == "install" || act == "virgl" || act == "gpucheck" || act == "prepare" || act == "start") {
+		if s.probing && (act == "launch" || act == "install" || act == "virgl" || act == "fyde" || act == "gpucheck" || act == "prepare" || act == "start") {
 			s.status = "正在检查本机环境，请稍后重试。"
 		} else if !s.busy {
 			switch r.PostForm.Get("act") {
-			case "recycle", "purge", "undelete", "snapshot", "backup", "verify", "restore", "import-backup", "gpucheck", "virgl", "save", "update", "install", "launch", "migrate":
+			case "recycle", "purge", "undelete", "snapshot", "backup", "verify", "restore", "import-backup", "fyde", "gpucheck", "virgl", "save", "update", "install", "launch", "migrate":
 				s.manage(r)
 			case "check-release":
 				s.checkRelease()
@@ -345,7 +345,7 @@ func (s *server) serve(w http.ResponseWriter, r *http.Request) {
 			if r.PostForm.Get("inline") != "yes" {
 				dest += "?tab=tasks"
 			}
-		case "gpucheck", "virgl", "migrate", "shutdown", "restart", "update", "prepare", "start":
+		case "fyde", "gpucheck", "virgl", "migrate", "shutdown", "restart", "update", "prepare", "start":
 			dest += "?tab=tasks"
 		case "speed":
 			dest += "?tab=downloads"

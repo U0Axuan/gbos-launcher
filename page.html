@@ -206,12 +206,15 @@ footer.foot form{flex:none}
 <p>首次下载约 7.8 GB。确认安装位置和下载方式后，启动器将自动准备虚拟机。</p>
 </div><div class="operations"><a class="btn plancta" href="{{.Path}}?plan=1">下一步 · 确认方案 →</a>
 {{else}}
-<p>{{.Config.CPU}} 核　·　{{.Config.RAM}} GB　·　{{.Display}}{{if .Config.TCG}}　·　TCG 软件模拟{{end}}{{if .Config.Full}}　·　全屏{{end}}</p>
+<p>{{.Config.CPU}} 核　·　{{.Config.RAM}} GB　·　{{.Display}}　·　{{if .Config.SoftwareGPU}}软件图形 · 标准盘{{else}}VirGL · 加速盘{{end}}{{if .Config.TCG}}　·　TCG 软件模拟{{end}}{{if .Config.Full}}　·　全屏{{end}}</p>
 {{if .Archived}}<small class="hint">本地镜像 {{.Archived}}，通过 SHA-256 校验后可直接复用。</small>
 {{else if .Cache}}<small class="hint">已保留 {{.Cache}} 镜像分片。将尝试续传，不支持时重新下载。</small>{{end}}
 </div><div class="operations"><form method="post" action="{{.Path}}">
 {{if .Version}}<input type="hidden" name="trust" value="yes">{{else}}<label class="trust"><input type="checkbox" name="trust" value="yes" required>我信任 <a href="https://github.com/ArtemPozharov/gbos-win-whpx" target="_blank" rel="noreferrer">上游脚本</a>，允许下载便携组件，包括新版 QEMU。</label>{{end}}
 {{if .Warning}}<label class="trust"><input type="checkbox" name="space" value="yes" required>{{.Warning}} <a href="{{.Path}}?tab=storage">更换磁盘</a></label>{{end}}
+{{if or .Config.SoftwareGPU .Config.TCG}}<small class="hint">软件模拟可能明显卡顿，请在虚拟机配置中检查加速设置。</small>{{end}}
+{{if and (not .Config.SoftwareGPU) (not .VirGL)}}<small>首次构建 VirGL 会下载约 38 MiB 工具，独立加速盘不包含标准盘数据。</small>{{end}}
+{{if .Config.Discard}}<small>临时模式开启，关机后丢弃本次写入。</small>{{end}}
 <div class="row"><button class="primary" name="act" value="launch"><svg viewBox="0 0 24 24"><path d="M6 4v16l13-8z" style="fill:currentColor"/></svg>{{if .Unclean}}检查磁盘并启动{{else if .Installed}}启动虚拟机{{else if .Archived}}校验镜像并启动{{else if .Cache}}继续安装并启动{{else}}一键安装并启动{{end}}</button>
 {{if not .Installed}}<button name="act" value="install">仅安装</button>{{if and .Plan (not .Version) (not .Archived) (not .Cache) (not .Help.Title)}}<a href="{{.Path}}">上一步</a>{{end}}{{end}}
 
@@ -325,6 +328,19 @@ footer.foot form{flex:none}
 <form method="post" action="{{.Path}}"><fieldset {{if .Busy}}disabled{{end}}>
 <input type="hidden" name="scope" value="downloads"><section><h2>下载与加速</h2><label><input type="checkbox" name="autocheck" {{if .Config.AutoCheck}}checked{{end}}>启动时自动检查启动器新版（确认后安装）</label><label><input type="checkbox" name="china" {{if .Config.China}}checked{{end}}>启用中国区加速</label><p>首次下载组件优先使用 gh-proxy.org，失败后直连 GitHub。QEMU 安装包和 Google 恢复镜像分别尝试从官方站点四路并行下载，分段失败时回退单路。</p>
 <label class="line">自定义恢复镜像（可选）<input type="url" placeholder="https://…/recovery.zip" name="mirror" value="{{.Config.Mirror}}"></label><small>启用加速时优先使用此地址。仅支持 Ruby 16452207，校验失败自动回退。地址明文保存，请勿填写密钥。</small></section>
+<details><summary>网络与外设</summary>
+<label><input type="checkbox" name="offline" {{if .Config.Offline}}checked{{end}}> 离线运行（断开虚拟网卡）</label>
+<label>网卡型号<select name="nic"><option value="">VirtIO（推荐）</option><option value="e1000e" {{if eq .Config.NIC "e1000e"}}selected{{end}}>Intel E1000e</option><option value="rtl8139" {{if eq .Config.NIC "rtl8139"}}selected{{end}}>Realtek RTL8139</option></select></label>
+<label>本地 MAC 地址<input name="mac" placeholder="自动分配，如 02:00:00:00:00:01" value="{{.Config.MAC}}"></label><small>替换网卡需要客体驱动，断网时请恢复 VirtIO。</small>
+<label><input type="checkbox" name="tablet" {{if .Config.Tablet}}checked{{end}}> USB 绝对坐标指针</label>
+<label><input type="checkbox" name="rng" {{if .Config.RNG}}checked{{end}}> VirtIO 随机数设备</label>
+<label><input type="checkbox" name="localtime" {{if .Config.LocalTime}}checked{{end}}> 硬件时钟使用本地时间（默认 UTC）</label>
+<label>只读光盘 · 本机 ISO 路径<input name="iso" value="{{.Config.ExtraISO}}" placeholder="留空即弹出"></label>
+</details>
+<details><summary>电源与磁盘</summary>
+<label><input type="checkbox" name="battery" {{if .Config.Battery}}checked{{end}}> 模拟接电与满电（实验）</label><small>需要 Windows PATH 中的 adb.exe 和客体 ADB 授权。仅转发至本机随机端口，虚拟机退出后关闭。模拟值不代表主机电量，重启客体并关闭本选项可恢复。</small>
+<label><input type="checkbox" name="discard" {{if .Config.Discard}}checked{{end}}> 临时运行，关机或重启丢弃本次磁盘写入</label>
+</details>
 <div class="row"><button class="primary" name="act" value="save">保存设置</button><a class="btn" href="{{.Path}}">返回主页</a><small>{{if .Busy}}任务结束后可修改{{else}}下次安装或启动生效{{end}}</small></div></fieldset></form>
 
 {{if .Status}}<div class="note">{{.Status}}</div>{{end}}<div id="routes">
@@ -336,7 +352,7 @@ footer.foot form{flex:none}
 {{if and .Samples .Config.China}}<div class="note">当前策略　{{if .Routes.DirectGit}}GitHub 直连优先{{else}}GitHub 代理优先{{end}} · {{if and .Config.Mirror (not .Routes.DirectRecovery)}}自定义镜像优先{{else}}Google 官方优先{{end}} · QEMU 官方四路优先</div>{{end}}
 </section></div>
 {{else if eq .Tab "maintenance"}}
-<section><div class="between"><h2>GBOS Launcher　v0.15.2</h2><a target="_blank" rel="noreferrer" href="https://github.com/U0Axuan/gbos-launcher/releases">发布记录 ↗</a></div>
+<section><div class="between"><h2>GBOS Launcher　v0.16.0</h2><a target="_blank" rel="noreferrer" href="https://github.com/U0Axuan/gbos-launcher/releases">发布记录 ↗</a></div>
 <p>{{if .UpdateNote}}{{.UpdateNote}}{{else}}检查 Windows x64 测试版和正式版。{{end}}</p>
 <form method="post" action="{{.Path}}" class="row"><button name="act" value="check-release" {{if or .Busy .Checking .Updated}}disabled{{end}}>检查更新</button>
 {{if .Next}}<input type="hidden" name="tag" value="{{.Next}}"><button class="primary" name="act" value="upgrade" {{if or .Busy .Checking}}disabled{{end}}>下载并安装 {{.Next}}</button>{{end}}</form>
@@ -384,7 +400,7 @@ footer.foot form{flex:none}
 </div></main>
 <footer class="foot between">
  <small id="liveState">{{if .Busy}}<a data-panel="activity" href="{{.Path}}?tab=tasks">{{if .Task.VM}}虚拟机运行中　{{.Task.Uptime}}{{else}}{{.State}}{{if and .Task.Active .Task.Total}}　{{.Task.Percent}}%{{end}}{{end}}</a>{{else}}{{.State}}{{end}}</small>
- <form method="post" action="{{.Path}}"><small class="version">GBOS Launcher　v0.15.2</small><button id="exit" name="act" value="exit" {{if .Busy}}disabled{{end}}>退出启动器</button></form>
+ <form method="post" action="{{.Path}}"><small class="version">GBOS Launcher　v0.16.0</small><button id="exit" name="act" value="exit" {{if .Busy}}disabled{{end}}>退出启动器</button></form>
 </footer>
 <div id="shade" hidden></div>
 <div class="panel" id="hardware" role="dialog" aria-modal="true" aria-label="虚拟机配置" {{if ne .Tab "settings"}}hidden{{end}}><div class="between"><h2>虚拟机配置</h2><a class="btn" data-close href="{{.Path}}">关闭</a></div>
@@ -392,20 +408,21 @@ footer.foot form{flex:none}
 <form method="post" action="{{.Path}}"><fieldset {{if .Busy}}disabled{{end}}>
 <input type="hidden" name="scope" value="hardware"><section><h2>虚拟硬件</h2><p>建议为 Windows 保留至少一半的内存和处理器资源。</p>
 <div class="grid"><label>处理器核心数<input type="number" min="1" max="32" name="cpu" value="{{.Config.CPU}}" required></label><label>内存大小（GB）<input type="number" min="2" max="64" name="ram" value="{{.Config.RAM}}" required></label></div>
+<label><input type="checkbox" name="softwaregpu" {{if .Config.SoftwareGPU}}checked{{end}}> 使用软件图形和标准用户盘</label><small>默认启动 VirGL。仅在加速不可用或需要访问旧标准盘时切换。两个用户盘独立，当前快照仅保护标准盘。</small>
+<label>显示后端<select name="backend"><option value="">自动选择</option><option value="sdl" {{if eq .Config.Backend "sdl"}}selected{{end}}>SDL</option><option value="gtk" {{if eq .Config.Backend "gtk"}}selected{{end}}>GTK</option></select></label>
 <label><input type="checkbox" name="tcg" {{if .Config.TCG}}checked{{end}}> CPU 兼容模式（TCG 软件模拟）</label><small>遇到 init 非法指令或 AVX 异常时可尝试。启动和运行会明显变慢，关闭后恢复 WHPX。</small>
 <label><input type="checkbox" name="standardxsave" {{if .Config.StandardXSAVE}}checked{{end}}> WHPX 标准 XSAVE（实验）</label><small>默认关闭。仅在默认模式报告 XSAVE 大小不一致时尝试，保存后重测。</small>
-<label>屏幕分辨率<select name="screen"><option value="auto" {{if eq .Config.Screen "auto"}}selected{{end}}>自动适配主屏</option><option {{if eq .Config.Screen "960x540"}}selected{{end}}>960x540（低负载）</option><option {{if eq .Config.Screen "1280x720"}}selected{{end}}>1280x720</option><option {{if eq .Config.Screen "1280x800"}}selected{{end}}>1280x800</option><option {{if eq .Config.Screen "1600x900"}}selected{{end}}>1600x900</option><option {{if eq .Config.Screen "1920x1080"}}selected{{end}}>1920x1080</option></select></label>
+<label>屏幕分辨率<select name="screen"><option {{if eq .Config.Screen "1024x576"}}selected{{end}}>1024x576</option><option {{if eq .Config.Screen "1440x810"}}selected{{end}}>1440x810</option><option {{if eq .Config.Screen "2560x1440"}}selected{{end}}>2560x1440</option><option {{if eq .Config.Screen "3840x2160"}}selected{{end}}>3840x2160</option><option value="auto" {{if eq .Config.Screen "auto"}}selected{{end}}>自动适配主屏</option><option {{if eq .Config.Screen "960x540"}}selected{{end}}>960x540（低负载）</option><option {{if eq .Config.Screen "1280x720"}}selected{{end}}>1280x720</option><option {{if eq .Config.Screen "1280x800"}}selected{{end}}>1280x800</option><option {{if eq .Config.Screen "1600x900"}}selected{{end}}>1600x900</option><option {{if eq .Config.Screen "1920x1080"}}selected{{end}}>1920x1080</option></select></label>
 <label><input type="checkbox" name="noaudio" {{if .Config.NoAudio}}checked{{end}}> 关闭虚拟声卡</label><small>标准镜像由 CPU 渲染。TCG 下可尝试 960×540 并关闭声卡，虚拟机将没有声音。</small>
 <label><input type="checkbox" name="full" {{if .Config.Full}}checked{{end}}>启动时进入全屏</label><small id="resolution" data-window="{{.WindowResolution}}" data-full="{{.FullResolution}}">下次启动预计使用 {{.Display}}</small></section>
 <div class="row"><button class="primary" name="act" value="save">保存设置</button><small>{{if .Busy}}任务结束后可修改{{else}}下次安装或启动生效{{end}}</small></div></fieldset></form>
-{{if and .Installed (not .Busy)}}<section><h3>图形加速 · VirGL 测试版</h3>
-<p>{{.Info}}</p><p>标准启动使用 CPU 渲染。此入口请求 Intel、NVIDIA 或 AMD 的 OpenGL 驱动。{{if .Config.TCG}}已保存的 CPU 模式仍是 TCG，图形加速无法消除 CPU 模拟开销。{{else}}CPU 使用 WHPX。{{end}}</p>
+{{if and .Installed (not .Busy)}}<section><h3>加速诊断</h3><p>{{.Info}}</p>
 <form method="post" action="{{.Path}}"><input type="hidden" name="trust" value="yes"><button name="act" value="gpucheck">测试 AVX 和 OpenGL</button> <button name="act" value="graphics">Windows 图形设置</button></form>
-<small>双显卡可为 {{.Home}}&#92;qemu&#92;qemu-system-x86_64.exe 指定高性能 GPU。请先保存上面的配置。</small>
-<form method="post" action="{{.Path}}"><input type="hidden" name="trust" value="yes">
-{{if not .VirGL}}<input type="hidden" name="buildgpu" value="yes"><p>首次下载约 38 MiB 工具，复用本机基础盘。无需安装子系统，临时构建环境结束后自动清理。</p>{{end}}
-<label><input type="checkbox" name="confirm" value="yes" required>{{if not .VirGL}}同意下载校验工具并在本机离线构建。{{end}}使用独立用户盘，标准盘快照不包含此盘。</label>
-<button class="primary" name="act" value="virgl">{{if .VirGL}}启动 VirGL 虚拟机{{else}}构建并启动 VirGL{{end}}</button></form></section>{{end}}
+<small>{{.Home}}&#92;qemu-20261213&#92;qemu-system-x86_64.exe</small></section>{{end}}
+{{if not .Busy}}<section><details><summary>FydeOS for PC · 实验性试用</summary>
+<p>解压官方镜像后粘贴本机路径。使用 UEFI、独立临时磁盘和基础显示，不挂载 GBOS 磁盘。退出丢弃所有更改。兼容性待验证。</p>
+<form method="post" action="{{.Path}}"><input type="hidden" name="trust" value="yes"><label>镜像文件<input required name="fydeimage" placeholder="D:&#92;FydeOS.bin"></label>
+<a href="https://fydeos.io/download/pc/" target="_blank" rel="noreferrer">获取官方镜像 ↗</a> <button name="act" value="fyde">临时启动 FydeOS</button></form></details></section>{{end}}
 
 </div></div>
 <div class="panel" id="activity" role="dialog" aria-modal="true" aria-label="活动" {{if ne .Tab "tasks"}}hidden{{end}}><div class="between"><h2>活动</h2><a class="btn" data-close href="{{.Path}}">关闭</a></div>

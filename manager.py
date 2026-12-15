@@ -1,6 +1,6 @@
 """Run in isolated Python, embedded in the launcher."""
 import hashlib
-from vmops import xsave_cmdline, disk_op, launch_vm, migration, UnconfirmedShutdown, AcceleratorError, check_accelerator_error
+from vmops import monitor, xsave_cmdline, disk_op, launch_vm, migration, UnconfirmedShutdown, AcceleratorError, check_accelerator_error
 from vault import vault_action
 from gpu_builder import GPU_PACKAGES, gpu_build
 import http.client
@@ -650,18 +650,20 @@ def graphics_test(exe, kernel, cfg):
         begin('avx_test','正在测试客体 AVX 指令')
         kernel_test(exe, tmp, kernel, cfg)
         begin('gpu_device','正在检查 VirGL 设备')
-        backend = gpu_backend(exe)
+        backend = gpu_backend(exe, cfg.get('Backend'))
         begin('gl_test','正在创建 OpenGL 窗口并运行测试客体')
         guest_test(exe, tmp, tcg, backend)
         print('VirGL 设备与 OpenGL 窗口初始化通过',backend)
 
 
-def gpu_backend(exe):
+def gpu_backend(exe, preferred=None):
     devices = subprocess.run([exe, '-device', 'help'], capture_output=True, timeout=20, check=True)
     if b'virtio-gpu-gl-pci' not in devices.stdout + devices.stderr:
         raise RuntimeError('当前 QEMU 缺少 virtio-gpu-gl-pci，未回退到软件渲染')
     displays = subprocess.run([exe, '-display', 'help'], capture_output=True, timeout=20, check=True)
     for name in ('sdl', 'gtk'):
+        if preferred and preferred != name:
+            continue
         if name.encode() in (displays.stdout + displays.stderr).split():
             return name
     raise RuntimeError('QEMU 缺少 SDL 或 GTK 显示后端')
@@ -748,7 +750,50 @@ def assemble_disk(root, archive, tool):
         print('独立基础盘准备完成，原恢复包已保留')
 
 
+def fyde_command(runtime, cfg):
+    image = Path(cfg['Target'])
+    if not image.is_absolute() or image.suffix.lower() not in ('.bin','.img') or not image.is_file():
+        raise ValueError('请提供已解压的本地 FydeOS RAW 镜像')
+    with image.open('rb') as stream:
+        stream.seek(512)
+        if stream.read(8) != b'EFI PART':
+            raise ValueError('没有找到 GPT，请检查 FydeOS PC 镜像')
+    share = runtime/'share'
+    code = share/'edk2-x86_64-code.fd'
+    if not code.is_file():
+        raise ValueError('缺少 QEMU 的 x86_64 UEFI 固件')
+    tcg = cfg.get('TCG')
+    cmd = [runtime/'qemu-system-x86_64.exe','-L',share,'-name','FydeOS Live',
+           '-machine','q35','-accel','tcg' if tcg else 'whpx','-cpu','max' if tcg else WHPX_CPU,
+           '-m',str(cfg['RAM']*1024),'-smp',str(cfg['CPU']),'-bios',code,
+           '-drive','if=none,id=live,format=raw,snapshot=on,file='+str(image).replace(',',',,'),
+           '-device','ide-hd,drive=live,bus=ide.0,bootindex=1','-vga','std',
+           '-device','qemu-xhci,id=xhci','-device','usb-tablet,bus=xhci.0','-device','usb-kbd,bus=xhci.0',
+           '-display',cfg.get('Backend') or 'sdl','-nic','none' if cfg.get('Offline') else 'user,model=e1000e',
+           '-no-reboot','-qmp','stdio','-serial','file:serial.log']
+    return cmd + (['-full-screen'] if cfg.get('Full') else [])
+
+
+def fyde_live(root, cfg):
+    ensure_qemu(root, cfg['China'], bool(cfg.get('DirectGit')))
+    cmd = fyde_command(find_qemu(root), cfg)
+    session = root/'fyde-logs'/str(time.time_ns())
+    session.mkdir(parents=True)
+    print('FydeOS 临时试用，关闭或重启后丢弃更改。日志',session)
+    control = Path(task_file+'.power')
+    with (session/'qemu.log').open('wb') as log:
+        with subprocess.Popen(cmd,cwd=session,stdin=subprocess.PIPE,stdout=subprocess.PIPE,
+                              stderr=log,bufsize=0) as proc:
+            try:
+                monitor(proc,control,session/'serial.log',report)
+            except UnconfirmedShutdown:
+                print('未正常关机，临时写入已丢弃')
+
+
 def run(root, action, cfg):
+    if action == 'fyde':
+        begin('qemu','正在准备 FydeOS 试用环境')
+        return fyde_live(root, cfg)
     if (root/'prepared/.unclean').exists() and not find_qemu(root):
         begin('qemu', '正在准备磁盘检查工具')
         ensure_qemu(root, cfg['China'], bool(cfg.get('DirectGit')))
@@ -777,15 +822,6 @@ def run(root, action, cfg):
     if action == 'update':
         return
     runtime = find_qemu(root)
-    if action == 'virgl':
-        begin('gpu_device','正在检查 QEMU 的 VirGL 设备与显示后端')
-        gpu_dir = runtime
-        backend = gpu_backend(gpu_dir/'qemu-system-x86_64.exe')
-        if not (root/'prepared/base-virgl.qcow2').is_file() and not cfg.get('BuildGPU'):
-            raise ValueError('请重新确认构建 VirGL 图形镜像')
-        prepare_gpu(root, gpu_dir/'qemu-img.exe', cfg)
-        if not all((root/'prepared'/name).is_file() for name in DISKS):
-            raise ValueError('标准安装不完整')
     def ready():
         return all((root / 'prepared' / name).is_file() for name in DISKS)
     if not ready():
@@ -799,12 +835,25 @@ def run(root, action, cfg):
         assemble_disk(root, cache/'ruby-recovery.zip', runtime/'qemu-img.exe')
         if not ready():
             raise RuntimeError('磁盘准备不完整，请检查安装日志')
+    if action == 'virgl':
+        begin('gpu_device','正在检查 QEMU 的 VirGL 设备与显示后端')
+        gpu_dir = runtime
+        backend = gpu_backend(gpu_dir/'qemu-system-x86_64.exe',cfg.get('Backend'))
+        if not (root/'prepared/base-virgl.qcow2').is_file() and not cfg.get('BuildGPU'):
+            raise ValueError('请重新确认构建 VirGL 图形镜像')
+        prepare_gpu(root, gpu_dir/'qemu-img.exe', cfg)
+        if not all((root/'prepared'/name).is_file() for name in DISKS):
+            raise ValueError('标准安装不完整')
     if action in ('launch','virgl'):
         print('启动 Googlebook，关闭虚拟机后可更新组件。')
         begin('boot', '已调用启动程序，请查看 QEMU 窗口')
         args = [sys.executable,'-u','launcher/launch_googlebook.py',
                 '--qemu',str(runtime/'qemu-system-x86_64.exe'),'--cpus',str(cfg['CPU']),
                 '--memory-mb',str(cfg['RAM']*1024),'--resolution',cfg['Screen']]
+        if cfg.get('Offline'):
+            args.append('--offline')
+        if action != 'virgl' and cfg.get('Backend'):
+            args.extend(['--display-backend',cfg['Backend']])
         if cfg.get("NoAudio"):
             args.append("--no-audio")
         if cfg.get('TCG'):
@@ -814,7 +863,7 @@ def run(root, action, cfg):
             args.extend(['--gpu','virgl','--display-backend',backend])
         if cfg['Full']:
             args.append('--fullscreen')
-        launch_vm(root, args, runtime/'qemu-img.exe', task_file, report, standard_xsave=bool(cfg.get('StandardXSAVE') and not cfg.get('TCG')))
+        launch_vm(root, args, runtime/'qemu-img.exe', task_file, report, hardware=cfg, standard_xsave=bool(cfg.get('StandardXSAVE') and not cfg.get('TCG')))
 
 
 if __name__ == '__main__':

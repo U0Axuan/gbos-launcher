@@ -138,6 +138,9 @@ func (s *server) decorate(v *view, tab string) {
 		v.Exchange = s.exchangeData(false)
 	}
 	v.Unclean = filesExist(s.home, "prepared/.unclean")
+	if !s.cfg.SoftwareGPU {
+		v.Unclean = filesExist(s.home, "prepared/.unclean-virgl")
+	}
 	v.Hypervisor = "WHPX 未确认，点击检查"
 	if strings.Contains(s.hostInfo, "WHPX 已启用") {
 		v.Hypervisor = "WHPX 功能已启用"
@@ -172,7 +175,7 @@ func (s *server) record(label string) {
 	}
 }
 func actionName(action string) string {
-	names := map[string]string{"install": "安装虚拟机", "launch": "安装或启动", "gpucheck": "加速环境实测", "virgl": "VirGL 图形启动", "update": "更新组件", "migrate": "迁移磁盘", "snapshot": "创建快照", "verify": "校验快照", "restore": "恢复快照", "backup": "独立备份", "import-backup": "恢复备份", "recycle": "快照移入回收站", "undelete": "移回快照", "purge": "删除快照"}
+	names := map[string]string{"fyde": "FydeOS 临时试用", "install": "安装虚拟机", "launch": "安装或启动", "gpucheck": "加速环境实测", "virgl": "VirGL 图形启动", "update": "更新组件", "migrate": "迁移磁盘", "snapshot": "创建快照", "verify": "校验快照", "restore": "恢复快照", "backup": "独立备份", "import-backup": "恢复备份", "recycle": "快照移入回收站", "undelete": "移回快照", "purge": "删除快照"}
 	if n := names[action]; n != "" {
 		return n
 	}

@@ -50,3 +50,13 @@ jobs:
               folder = m.find_qemu(root)
               print((folder/'VERSION').read_text())
               print(m.gpu_backend(folder/'qemu-system-x86_64.exe'))
+              print([p.name for p in (folder/'share').glob('*edk2*')])
+              import subprocess
+              image = root/'probe.bin'
+              image.write_bytes(bytes(512)+b'EFI PART'+bytes(1048576-520))
+              cmd = m.fyde_command(folder, dict(Target=str(image), TCG=True, CPU=2, RAM=2, Offline=True))
+              cmd[cmd.index('-display')+1]='none'
+              result = subprocess.run([*cmd,'-S'],cwd=root,input=b'{"execute":"qmp_capabilities"}\n{"execute":"quit"}\n',capture_output=True,timeout=30)
+              print(result.stderr)
+              if result.returncode or b'"QMP"' not in result.stdout:
+                  raise SystemExit('FydeOS UEFI device setup failed')

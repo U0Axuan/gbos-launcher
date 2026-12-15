@@ -9,6 +9,7 @@ import (
 	"os"
 	"os/exec"
 	"path/filepath"
+	"regexp"
 	"strconv"
 	"strings"
 )
@@ -23,12 +24,18 @@ var vmops string
 var gpuBuilder string
 
 func workerScript() string {
-	src := strings.Replace(manager, "from vmops import xsave_cmdline, disk_op, launch_vm, migration, UnconfirmedShutdown, AcceleratorError, check_accelerator_error", vmops, 1)
+	src := strings.Replace(manager, "from vmops import monitor, xsave_cmdline, disk_op, launch_vm, migration, UnconfirmedShutdown, AcceleratorError, check_accelerator_error", vmops, 1)
 	src = strings.Replace(src, "from gpu_builder import GPU_PACKAGES, gpu_build", gpuBuilder, 1)
 	return strings.Replace(src, "from vault import vault_action", strings.Replace(vaultSource, "from vmops import check_disks, disk_op", "", 1), 1)
 }
 
+type devices struct {
+	SoftwareGPU, Offline, Tablet, RNG, LocalTime, Battery, Discard bool
+	Backend, NIC, MAC, ExtraISO                                    string
+}
+
 type settings struct {
+	devices
 	CPU, RAM                                            int
 	Screen, Mirror                                      string
 	China, Full, AutoCheck, TCG, NoAudio, StandardXSAVE bool
@@ -36,8 +43,14 @@ type settings struct {
 
 func (c settings) valid() bool {
 	u, e := url.Parse(c.Mirror)
+	if (c.Backend != "" && c.Backend != "sdl" && c.Backend != "gtk") ||
+		(c.NIC != "" && c.NIC != "e1000e" && c.NIC != "rtl8139") ||
+		(c.ExtraISO != "" && (!localPath(c.ExtraISO) || !strings.EqualFold(filepath.Ext(c.ExtraISO), ".iso"))) ||
+		(c.MAC != "" && !regexp.MustCompile(`(?i)^[0-9a-f][26ae](:[0-9a-f]{2}){5}$`).MatchString(c.MAC)) || (c.Offline && c.Battery) {
+		return false
+	}
 	return c.CPU >= 1 && c.CPU <= 32 && c.RAM >= 2 && c.RAM <= 64 &&
-		(c.Screen == "auto" || c.Screen == "960x540" || c.Screen == "1280x720" || c.Screen == "1280x800" || c.Screen == "1600x900" || c.Screen == "1920x1080") &&
+		(c.Screen == "1024x576" || c.Screen == "1440x810" || c.Screen == "2560x1440" || c.Screen == "3840x2160" || c.Screen == "auto" || c.Screen == "960x540" || c.Screen == "1280x720" || c.Screen == "1280x800" || c.Screen == "1600x900" || c.Screen == "1920x1080") &&
 		(c.Mirror == "" || (e == nil && u.Scheme == "https" && u.Hostname() != "" && u.User == nil && len(c.Mirror) <= 2048))
 }
 func (s *server) configPath() string { return filepath.Join(filepath.Dir(s.logDir), "settings.json") }
@@ -46,10 +59,15 @@ func (s *server) manage(r *http.Request) {
 	action := f("act")
 	cpu, _ := strconv.Atoi(f("cpu"))
 	ram, _ := strconv.Atoi(f("ram"))
-	c := settings{cpu, ram, f("screen"), strings.TrimSpace(f("mirror")), f("china") == "on", f("full") == "on", f("autocheck") == "on", f("tcg") == "on", f("noaudio") == "on", f("standardxsave") == "on"}
+	c := settings{s.cfg.devices, cpu, ram, f("screen"), strings.TrimSpace(f("mirror")), f("china") == "on", f("full") == "on", f("autocheck") == "on", f("tcg") == "on", f("noaudio") == "on", f("standardxsave") == "on"}
 	if action == "save" {
 		switch f("scope") {
 		case "hardware":
+			c.devices = devices{SoftwareGPU: f("softwaregpu") == "on", Offline: f("offline") == "on", Tablet: f("tablet") == "on", RNG: f("rng") == "on", LocalTime: f("localtime") == "on", Battery: f("battery") == "on", Discard: f("discard") == "on", Backend: f("backend"), NIC: f("nic"), MAC: strings.TrimSpace(f("mac")), ExtraISO: strings.Trim(strings.TrimSpace(f("iso")), "\"")}
+			if c.Offline && c.Battery {
+				s.status = "电量模拟需要本机 ADB，请关闭离线模式或取消电量模拟。"
+				return
+			}
 			c.Mirror, c.China, c.AutoCheck = s.cfg.Mirror, s.cfg.China, s.cfg.AutoCheck
 		case "downloads":
 			c.TCG, c.NoAudio = s.cfg.TCG, s.cfg.NoAudio
@@ -73,7 +91,19 @@ func (s *server) manage(r *http.Request) {
 		}
 		target = base
 	}
-	if action == "virgl" && (!filesExist(s.home, "prepared/base.qcow2", "prepared/vm.json") || f("confirm") != "yes") {
+	autoGPU := action == "launch" && !c.SoftwareGPU
+	if autoGPU {
+		action = "virgl"
+	}
+	if action == "fyde" {
+		target = strings.Trim(strings.TrimSpace(f("fydeimage")), "\"")
+		ext := strings.ToLower(filepath.Ext(target))
+		if !localPath(target) || (ext != ".bin" && ext != ".img") {
+			s.status = "请选择已解压的本机 FydeOS .bin 或 .img 文件。"
+			return
+		}
+	}
+	if !autoGPU && action == "virgl" && (!filesExist(s.home, "prepared/base.qcow2", "prepared/vm.json") || f("confirm") != "yes") {
 		s.status = "请先完成标准安装并确认独立用户盘。"
 		return
 	}
@@ -135,7 +165,7 @@ func (s *server) manage(r *http.Request) {
 		routing
 		Target, Label, Point string
 		BuildGPU             bool
-	}{c, s.routes, target, f("label"), f("point"), action == "virgl" && f("buildgpu") == "yes"})
+	}{c, s.routes, target, f("label"), f("point"), autoGPU || action == "virgl" && f("buildgpu") == "yes"})
 	s.logfile = file.Name()
 	s.installFault = ""
 
@@ -212,6 +242,6 @@ func (s *server) manage(r *http.Request) {
 			s.status = vaultStatus[action]
 			return
 		}
-		s.status = map[string]string{"gpucheck": "客体内核 AVX 与 OpenGL 初始化通过，实际渲染器仍需核实。", "virgl": "VirGL 虚拟机已退出。", "launch": "虚拟机进程已退出。", "install": "虚拟机已就绪。", "update": "脚本和 QEMU 检查更新完成。"}[action]
+		s.status = map[string]string{"fyde": "FydeOS 试用已结束，临时写入已丢弃。", "gpucheck": "客体内核 AVX 与 OpenGL 初始化通过，实际渲染器仍需核实。", "virgl": "VirGL 虚拟机已退出。", "launch": "虚拟机进程已退出。", "install": "虚拟机已就绪。", "update": "脚本和 QEMU 检查更新完成。"}[action]
 	}()
 }

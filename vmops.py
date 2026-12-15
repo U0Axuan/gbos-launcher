@@ -123,6 +123,7 @@ def monitor(proc, control, serial, report):
     """QMP uses the child pipes only. No TCP listener and no forced shutdown."""
     meter = ProcessMeter()
     messages = queue.Queue()
+    closing = threading.Event()
     clean = threading.Event()
     acknowledged = threading.Event()
 
@@ -133,6 +134,7 @@ def monitor(proc, control, serial, report):
                 if not isinstance(msg, dict):
                     continue
                 if msg.get('event') == 'SHUTDOWN':
+                    closing.set()
                     data = msg.get('data') or {}
                     if isinstance(data, dict) and data.get('guest') is True and data.get('reason') == 'guest-shutdown':
                         clean.set()
@@ -157,14 +159,14 @@ def monitor(proc, control, serial, report):
 
     def send(name):
         nonlocal ready, disconnected, pending
-        if disconnected:
+        if disconnected or closing.is_set():
             return False
         try:
             request(proc, name)
             return True
         except (OSError, ValueError) as err:
             disconnected, ready, pending = True, False, ''
-            if proc.poll() is None:
+            if not closing.wait(.25) and proc.poll() is None:
                 print('QMP 写入已断开，继续监测虚拟机，请从客体内关机。', err)
             return False
 
@@ -186,7 +188,7 @@ def monitor(proc, control, serial, report):
                 if 'return' not in msg:
                     print('关机请求未被接受', msg)
                     pending = ''
-            if ready and control.is_file():
+            if ready and not closing.is_set() and control.is_file():
                 action = control.read_text().strip()
                 control.unlink(missing_ok=True)
                 if action in ('shutdown','restart') and not pending:
@@ -201,7 +203,7 @@ def monitor(proc, control, serial, report):
                 pending = ''
             if now-last >= 1:
                 last = now
-                if ready:
+                if ready and not closing.is_set() and not pending:
                     send('query-status')
                 try:
                     with serial.open('rb') as f:
@@ -274,7 +276,86 @@ def xsave_cmdline(line):
     return line.rstrip() + ' noxsaves clearcpuid=321'
 
 
-def launch_vm(root, args, tool, task, report, standard_xsave=False):
+def configure_devices(cmd, cfg):
+    import socket
+    if cfg.get('Tablet'):
+        i = cmd.index('usb-mouse,bus=xhci.0')
+        cmd[i] = 'usb-tablet,bus=xhci.0'
+    if cfg.get('RNG'):
+        cmd.extend(['-device','virtio-rng-pci'])
+    if cfg.get('LocalTime'):
+        cmd.extend(['-rtc','base=localtime'])
+    if cfg.get('ExtraISO'):
+        iso = Path(cfg['ExtraISO'])
+        if not iso.is_absolute() or not iso.is_file() or iso.suffix.lower() != '.iso':
+            raise ValueError('找不到只读 ISO 光盘，请检查路径或清空设置')
+        cmd.extend(['-drive','media=cdrom,format=raw,readonly=on,file='+str(iso).replace(',',',,')])
+    if cfg.get('Discard'):
+        i = cmd.index('-drive')+1
+        if not cmd[i].startswith('if=none,id=os,format=qcow2,'):
+            raise ValueError('临时运行无法确认系统盘，已取消')
+        cmd[i] += ',snapshot=on'
+        print('临时运行，重启或关机将丢弃本次写入')
+    if cfg.get('Offline'):
+        if '-netdev' in cmd or cfg.get('Battery'):
+            raise ValueError('离线模式与网络设备或电量模拟冲突')
+        return
+    if cfg.get('NIC') or cfg.get('MAC'):
+        import re
+        nic = cfg.get('NIC') or 'virtio-net-pci'
+        mac = cfg.get('MAC')
+        if nic not in ('virtio-net-pci','e1000e','rtl8139') or (mac and not re.fullmatch(r'(?i)[0-9a-f][26ae](:[0-9a-f]{2}){5}',mac)):
+            raise ValueError('无效网卡或 MAC 地址')
+        cmd[cmd.index('virtio-net-pci,netdev=net0')] = nic+',netdev=net0'+(',mac='+mac if mac else '')
+    if cfg.get('Battery'):
+        adb = next((Path(d)/'adb.exe' for d in os.get_exec_path()
+                    if Path(d).is_absolute() and (Path(d)/'adb.exe').is_file()), None)
+        if not adb:
+            print('未找到 Android Platform Tools 的 adb.exe，已跳过电量模拟')
+            return
+        with socket.socket() as sock:
+            sock.bind(('127.0.0.1',0))
+            port = sock.getsockname()[1]
+        cmd[cmd.index('-netdev')+1] += f',hostfwd=tcp:127.0.0.1:{port}-:5555'
+        return adb, f'127.0.0.1:{port}'
+
+
+def battery_worker(adb, addr, stop):
+    def call(*args):
+        return subprocess.run([adb,*args], capture_output=True, timeout=8, text=True,
+                              errors='replace', check=True).stdout.strip()
+    try:
+        for _ in range(90):
+            if stop.wait(3):
+                return
+            try:
+                call('connect',addr)
+                if call('-s',addr,'shell','getprop','sys.boot_completed') != '1':
+                    continue
+            except subprocess.SubprocessError:
+                continue
+            for key, value in [('present',1),('ac',1),('level',100),('status',5)]:
+                if stop.is_set():
+                    return
+                call('-s',addr,'shell','cmd','battery','set',key,str(value))
+            status = call('-s',addr,'shell','dumpsys','battery').lower().splitlines()
+            if {'level: 100','ac powered: true','status: 5','present: true'} <= {x.strip() for x in status}:
+                print('已验证 Android 电量模拟，接电 100%')
+                return
+            call('-s',addr,'shell','cmd','battery','reset')
+            print('无法验证电量，已请求重置模拟')
+            return
+        print('电量模拟超时，请确认客体 ADB 服务与授权')
+    except (OSError, subprocess.SubprocessError) as err:
+        print('电量模拟失败，重启客体可恢复',err)
+    finally:
+        try:
+            call('disconnect',addr)
+        except (OSError, subprocess.SubprocessError):
+            pass
+
+
+def launch_vm(root, args, tool, task, report, standard_xsave=False, hardware=None):
     folder = root/'prepared'
     virgl = 'virgl' in args
     marker = folder/('.unclean-virgl' if virgl else '.unclean')
@@ -316,6 +397,7 @@ def launch_vm(root, args, tool, task, report, standard_xsave=False):
         if virgl:
             check_gpu_plan(cmd, 'tcg' in args)
             print('已请求 VirGL 图形加速，实际 GPU 使用需在宿主机核实。')
+        battery = configure_devices(cmd,hardware or {})
         session = folder/'logs'/('gbos-'+str(time.time_ns()))
         session.mkdir(parents=True)
         serial = session/'serial.log'
@@ -333,7 +415,13 @@ def launch_vm(root, args, tool, task, report, standard_xsave=False):
             # Windows buffered stdin can re-flush a failed write during __exit__.
             with subprocess.Popen(cmd,cwd=root,stdin=subprocess.PIPE,stdout=subprocess.PIPE,
                                   stderr=log,bufsize=0) as proc:
-                restart = monitor(proc,control,serial,report)
+                stop = threading.Event()
+                if battery:
+                    threading.Thread(target=battery_worker,args=(*battery,stop),daemon=True).start()
+                try:
+                    restart = monitor(proc,control,serial,report)
+                finally:
+                    stop.set()
         marker.unlink(missing_ok=True)
         if not restart:
             return
