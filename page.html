@@ -282,7 +282,7 @@ body main,body footer{grid-column:2;min-width:0}
 <div class="grid"><section><a class="linkcard" data-panel="hardware" href="{{.Path}}?tab=settings"><h2>虚拟机配置 →</h2><p>处理器、内存、显示和实验性图形加速</p></a></section>
 <section><a class="linkcard" href="{{.Path}}?tab=storage"><h2>存储与恢复 →</h2><p>可用 {{.Space}}　·　迁移、快照和独立备份</p></a></section></div>
 {{end}}</div>
-{{if and .Installed (not .Busy) (not .Machine.Image)}}<details><summary>启动恢复</summary><form class="row" method="post" action="{{.Path}}"><input type="hidden" name="trust" value="yes"><button name="act" value="safe-launch">本次安全启动</button><button name="act" value="last-good">恢复上次成功配置</button></form><small>安全启动保留所选盘和 CPU 加速方式，降低分辨率、核心和内存，关闭网络、音频和附加设备。</small></details>{{end}}
+{{if and .Installed (not .Busy) (not .Machine.Image) (not .Sleeping)}}<details><summary>启动恢复</summary><form class="row" method="post" action="{{.Path}}"><input type="hidden" name="trust" value="yes"><button name="act" value="safe-launch">本次安全启动</button><button name="act" value="last-good">恢复上次成功配置</button></form><small>安全启动保留所选盘和 CPU 加速方式，降低分辨率、核心和内存，关闭网络、音频和附加设备。</small></details>{{end}}
 
 {{if and (not .Machine.Image) (not .Installed) (not .Busy)}}
 

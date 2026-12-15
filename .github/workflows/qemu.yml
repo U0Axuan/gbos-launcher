@@ -92,6 +92,7 @@ jobs:
               if p.returncode or b'BdsDxe' not in serial:
                   raise SystemExit('FydeOS UEFI boot manager not detected')
               print(subprocess.check_output([m.battery_tools(root),'version']))
+              assert m.sleep_probe(folder/'qemu-system-x86_64.exe',dict(TCG=True,CPU=2),None)
               import os, sys
               subprocess.run([sys.executable, '-u', 'tests/sleep_smoke.py'],
                              env=dict(os.environ, PATH=str(folder)+os.pathsep+os.environ['PATH']),

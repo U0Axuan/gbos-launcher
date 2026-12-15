@@ -692,12 +692,39 @@ def sleep_probe(exe, cfg, backend):
                   'virtio-gpu-gl-pci,xres=960,yres=540,edid=off,romfile=,addr=02.0']
         else:
             cmd+=['-display','none']
-        result=subprocess.run(cmd+['-S','-monitor','stdio'],cwd=stage,input=b'savevm gbtest\nquit\n',
-                              capture_output=True,timeout=45)
+        # Windows stdio needs a reply between commands. The timer only owns
+        # this disposable probe, which never opens a real user's disk.
+        import threading
+        with (stage/'probe.log').open('wb') as log, subprocess.Popen(
+                cmd+['-S','-qmp','stdio'],cwd=stage,stdin=subprocess.PIPE,
+                stdout=subprocess.PIPE,stderr=log,bufsize=0) as proc:
+            timer=threading.Timer(45,proc.kill)
+            timer.start()
+            try:
+                if 'QMP' not in json.loads(proc.stdout.readline()):
+                    return False
+                for name,arguments in [('qmp_capabilities',{}),('human-monitor-command',{'command-line':'savevm gbtest'}),('quit',{})]:
+                    data=(json.dumps(dict(execute=name,id=name,arguments=arguments))+'\n').encode()
+                    if proc.stdin.write(data)!=len(data):
+                        return False
+                    for line in proc.stdout:
+                        reply=json.loads(line)
+                        if reply.get('id')==name:
+                            if 'error' in reply or (name=='human-monitor-command' and reply.get('return')):
+                                print('休眠探测',reply)
+                                return False
+                            break
+                    else:
+                        return False
+                proc.wait(timeout=10)
+            finally:
+                timer.cancel()
+                if proc.poll() is None:
+                    proc.kill()
         info=json.loads(disk_op(tool,'info','-f','qcow2','--output=json',disk))
-        if result.returncode or not any(s.get('name')=='gbtest' and s.get('vm-state-size')
+        if proc.returncode or not any(s.get('name')=='gbtest' and s.get('vm-state-size')
                                         for s in info.get('snapshots',[])):
-            print('设备未确认保存',result.stderr[-500:].decode('utf8','replace'))
+            print('设备未确认保存',(stage/'probe.log').read_bytes()[-500:].decode('utf8','replace'))
             return False
         restored=subprocess.run(cmd+['-loadvm','gbtest'],cwd=stage,capture_output=True,timeout=45)
         if restored.returncode!=33:

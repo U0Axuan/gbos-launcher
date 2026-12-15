@@ -234,7 +234,7 @@ def monitor(proc, control, serial, report, guest=None, sleep=None):
                 continue
     channel = threading.Thread(target=reader, daemon=True)
     channel.start()
-    start = last = time.monotonic()
+    start = last = last_poll = time.monotonic()
     requested = None
     pending = ''
     state = '连接中'
@@ -340,7 +340,8 @@ def monitor(proc, control, serial, report, guest=None, sleep=None):
                     if preview and not capture and snap:
                         if send('screendump',{'filename':str(snap),'format':'png'}):
                             capture=now
-                    else:
+                    elif now-last_poll>=5 and not capture:
+                        last_poll=now
                         send('query-status')
                 try:
                     with serial.open('rb') as f:

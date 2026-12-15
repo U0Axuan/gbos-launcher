@@ -38,3 +38,58 @@ func TestEmbeddedPython(t *testing.T) {
 		t.Fatalf("%v: %s", e, b)
 	}
 }
+
+func TestSleepControls(t *testing.T) {
+	root := t.TempDir()
+	p := filepath.Join(root, "job")
+	s := server{home: root, host: "localhost", token: "test", logDir: filepath.Join(root, "Logs")}
+	s.loadConfig()
+	s.home = root
+	s.logfile = p
+	s.busy = true
+	render := func(tab string) string { return send(&s, "GET", s.host, "/test?tab="+tab, "", nil).Body.String() }
+	for _, test := range []struct {
+		payload string
+		want    bool
+	}{
+		{`{"VM":true,"Frozen":false,"CanSleep":true,"PID":123}`, false},
+		{`{"VM":true,"Frozen":true,"CanSleep":false,"PID":123}`, false},
+		{`{"VM":true,"Frozen":true,"CanSleep":true,"PID":123}`, true},
+	} {
+		if err := os.WriteFile(p+".json", []byte(test.payload), 0600); err != nil {
+			t.Fatal(err)
+		}
+		if strings.Contains(render("tasks"), `value="hibernate"`) != test.want {
+			t.Fatal(test.payload)
+		}
+		s.power("hibernate", "123")
+		data, _ := os.ReadFile(p + ".power")
+		if (string(data) == "hibernate") != test.want {
+			t.Fatal(test.payload, string(data))
+		}
+	}
+	s.busy = false
+	if e := os.MkdirAll(filepath.Join(root, "prepared"), 0700); e != nil {
+		t.Fatal(e)
+	}
+	if err := os.MkdirAll(filepath.Join(root, "launcher"), 0700); err != nil {
+		t.Fatal(err)
+	}
+	if err := os.WriteFile(filepath.Join(root, "launcher", "launch_googlebook.py"), nil, 0600); err != nil {
+		t.Fatal(err)
+	}
+	for _, name := range []string{"userdata.qcow2", "userdata-virgl.qcow2", "kernel", "cmdline.txt", "initrd.gz", "base.qcow2", "vm.json"} {
+		if e := os.WriteFile(filepath.Join(root, "prepared", name), nil, 0600); e != nil {
+			t.Fatal(e)
+		}
+	}
+	if !strings.Contains(render("storage"), `value="grow"`) {
+		t.Fatal("no data growth")
+	}
+	if e := os.WriteFile(filepath.Join(root, "prepared", "userdata-virgl.sleep"), []byte("test"), 0600); e != nil {
+		t.Fatal(e)
+	}
+	if !strings.Contains(render(""), "恢复休眠会话") {
+		t.Fatal("resume not visible")
+	}
+}
