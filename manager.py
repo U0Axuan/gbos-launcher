@@ -546,8 +546,13 @@ class DiskUnavailable(RuntimeError):
 
 
 def guard_disk(root):
-    disk = root/'prepared/userdata.qcow2'
-    if not (root/'prepared/.unclean').exists() or not disk.exists():
+    for suffix in ('','-virgl'):
+        guard_layer(root, suffix)
+
+
+def guard_layer(root, suffix):
+    disk = root/'prepared'/('userdata'+suffix+'.qcow2')
+    if not (root/'prepared'/('.unclean'+suffix)).exists() or not disk.exists():
         return
     folder = find_qemu(root)
     if not folder:
@@ -815,7 +820,7 @@ def run(root, action, cfg):
     if action == 'fyde':
         begin('qemu','正在准备 FydeOS 试用环境')
         return fyde_live(root, cfg)
-    if (root/'prepared/.unclean').exists() and not find_qemu(root):
+    if any((root/'prepared'/flag).exists() for flag in ('.unclean','.unclean-virgl')) and not find_qemu(root):
         begin('qemu', '正在准备磁盘检查工具')
         ensure_qemu(root, cfg['China'], bool(cfg.get('DirectGit')))
     guard_disk(root)

@@ -431,12 +431,23 @@ def launch_vm(root, args, tool, task, report, standard_xsave=False, hardware=Non
         report('已正常退出，重新启动中')
 
 
+def check_mobile_virgl(folder,tool):
+    for name,parent in [('base-virgl.qcow2','base.qcow2'),('userdata-virgl.qcow2','base-virgl.qcow2')]:
+        disk = folder/name
+        if not disk.exists():
+            continue
+        info = json.loads(disk_op(tool,'info','-f','qcow2','--output=json',disk))
+        if not (folder/parent).is_file() or info.get('backing-filename',parent) != parent or info.get('data-file'):
+            raise ValueError('仅支持迁移使用同目录相对依赖的 VirGL 磁盘')
+        disk_op(tool,'check','-f','qcow2',disk)
+
+
 def migration(root, target, tool, report):
     root = root.resolve()
     target = target.resolve()
     if target == root or root in target.parents or target in root.parents or target.exists():
         raise ValueError('迁移需要不同位置且目标 VM 目录不能已存在')
-    if (root/'prepared/.unclean').exists():
+    if (root/'prepared/.unclean').exists() or (root/'prepared/.unclean-virgl').exists():
         raise ValueError('上次运行异常，请先启动完成磁盘检查并正常关机')
     target.parent.mkdir(parents=True,exist_ok=True)
     items = []
@@ -454,7 +465,7 @@ def migration(root, target, tool, report):
             if name in files and path != root/'.busy':
                 if not stat.S_ISREG(meta.st_mode):
                     raise ValueError('存在非普通文件')
-                if path.suffix.lower()=='.qcow2' and path.relative_to(root).parts[0]!='snapshots' and path.relative_to(root).as_posix() not in ('prepared/base.qcow2','prepared/userdata.qcow2'):
+                if path.suffix.lower()=='.qcow2' and path.relative_to(root).parts[0] not in ('snapshots','snapshots-virgl') and path.relative_to(root).as_posix() not in ('prepared/base.qcow2','prepared/userdata.qcow2','prepared/base-virgl.qcow2','prepared/userdata-virgl.qcow2'):
                     raise ValueError('附加磁盘暂不支持自动迁移')
                 items.append((path,meta.st_size,meta.st_mtime_ns))
     total=sum(x[1] for x in items)
@@ -462,6 +473,7 @@ def migration(root, target, tool, report):
         raise ValueError('目标空间不足，需要全部文件大小加 1 GiB 余量')
     report('只读检查源磁盘')
     check_disks(root/'prepared',tool,True)
+    check_mobile_virgl(root/'prepared',tool)
     with tempfile.TemporaryDirectory(dir=target.parent,prefix='.gbos-copy-') as tmp:
         stage=Path(tmp)/'VM'
         done=0
@@ -500,6 +512,7 @@ def migration(root, target, tool, report):
                 disk_op(tool,'compare',root/'prepared/userdata.qcow2',user)
         report('正在验证目标磁盘依赖')
         check_disks(stage/'prepared',tool,True)
+        check_mobile_virgl(stage/'prepared',tool)
         for src,size,modified in items:
             st=src.stat()
             if st.st_size!=size or st.st_mtime_ns!=modified:

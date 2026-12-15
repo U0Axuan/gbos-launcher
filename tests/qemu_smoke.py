@@ -38,9 +38,14 @@ with tempfile.TemporaryDirectory() as tmp:
 
 with tempfile.TemporaryDirectory() as d:
  root=Path(d)
- (root/'qemu').mkdir()
+ runtime=root/('qemu-'+m.QEMU_BUILD)
+ (runtime/'share').mkdir(parents=True)
+ (runtime/'VERSION').write_text('11.1.94')
+ (runtime/'.gbos-source').write_text(m.QEMU_HASH)
+ (runtime/'share/bios-256k.bin').touch()
+ (runtime/'libglib-2.0-0.dll').touch()
  for n in ['qemu-system-x86_64','qemu-img']:
-  (root/'qemu'/(n+'.exe')).symlink_to(Path(shutil.which(n)).resolve())
+  (runtime/(n+'.exe')).symlink_to(Path(shutil.which(n)).resolve())
  (root/'prepared').mkdir()
  (root/'prepared/.unclean').touch()
  disk=root/'prepared/userdata.qcow2'

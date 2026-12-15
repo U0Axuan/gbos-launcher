@@ -120,3 +120,17 @@ class VaultTest(unittest.TestCase):
         self.io(self.user,'read -P 22 4k 4k')
         with self.assertRaises((FileNotFoundError,ValueError)):
             self.op('verify',SoftwareGPU=True,Point=point.name)
+
+    def test_move_virgl_with_snapshot(self):
+        import vmops
+        folder=self.user.parent
+        for parent,child in [('base.qcow2','base-virgl.qcow2'),('base-virgl.qcow2','userdata-virgl.qcow2')]:
+            self.call('qemu-img','create','-f','qcow2','-F','qcow2','-b',parent,folder/child)
+        self.io(folder/'userdata-virgl.qcow2','write -P 55 8k 4k')
+        point=self.op('snapshot',SoftwareGPU=False)
+        target=self.root.parent/'moved'
+        vmops.migration(self.root,target,'qemu-img',lambda *a,**kw:None)
+        self.root.rename(self.root.parent/'old')
+        self.root=target
+        self.op('verify',SoftwareGPU=False,Point=point.name)
+        self.io(target/'prepared/userdata-virgl.qcow2','read -P 55 8k 4k')

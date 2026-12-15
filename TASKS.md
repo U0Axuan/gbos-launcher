@@ -86,3 +86,9 @@
 - [ ] Windows 10/11 WHPX 下实测 Googlebook 文件管理器挂载、保存与重连，记录兼容客户端
 
 - [ ] 0.15.3 实机验证默认 WHPX、Android 内核 AVX 和 VirGL 渲染器。上游 QEMU 变更时复核摘要并运行 Windows 部署测试。
+
+## 0.16.0 验收
+- [x] 用户反馈 0.15.3 WHPX + 标准 XSAVE 可启动，默认保留已存参数。
+- [x] 首页 VirGL 与软件图形分盘、独立快照恢复、迁移自测。
+- [x] Windows QEMU UEFI 与 QMP 逐条握手验证。
+- [ ] 实机检查 Android ADB 授权及电量状态、FydeOS 桌面、真实 GPU 渲染器、休眠唤醒和长时间关机。

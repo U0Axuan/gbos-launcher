@@ -131,3 +131,9 @@ Go race 38 项、Python 58 项、双平台 vet、Windows 交叉编译、原生�
 标准 XSAVE 在 Ryzen 3700U 上仍报 832 != 576。升级至 20261213 Windows QEMU，独立版本目录，取消旧版选择。每日比对上游日期和摘要。Windows 部署及实机 WHPX 分别验收。
 
 Windows CI 49445455246 实际部署 20261213 包，VERSION 与两个程序均为 11.1.94（v11.2.0-rc4），确认 VirGL 设备与 SDL 可枚举。按二进制结果校正官网历史记录中的版本差异并增加 VERSION 校验。64 项 Python 测试、Go race 和交叉编译通过。未实测宿主 WHPX。
+
+## 0.16.0 · 2026-12-15
+
+实机反馈 11.1.94 + WHPX 标准 XSAVE + VirGL 可运行。保留 XSAVE 配置，首页改用 VirGL。区分两条用户盘链，快照、恢复、迁移和异常退出检查同步更新。新增硬件选项、临时运行和 FydeOS 试用。
+Android 6.12.74 内核探针实测 CONFIG_ACPI_BATTERY 和 CONFIG_TEST_POWER 未启用，电源目录为空。可选 ADB 模拟接电并读回确认，未在用户电脑验证。
+Windows CI 49473056020 通过实际 QEMU 固件、QMP、SDL 枚举和平台工具校验。使用空白 GPT 测试盘进入 UEFI Boot Manager，未验证 FydeOS 桌面。Linux 实测关机、在用磁盘阻断、QCOW2 损坏检测、VirGL 快照隔离恢复和整机迁移通过。71 项 Python 测试通过。
