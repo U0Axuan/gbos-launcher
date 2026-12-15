@@ -130,16 +130,18 @@ class ManagerTest(unittest.TestCase):
     @patch('shutil.which',return_value=None)
     @patch('manager.portable_qemu', side_effect=RuntimeError('offline'))
     def test_dependency_before_recovery(self, portable, which, find, recovery, install):
-        with self.assertRaisesRegex(RuntimeError,'winget'):
+        with self.assertRaisesRegex(RuntimeError,'offline'):
             m.run(self.root, 'install', {'China':True})
         recovery.assert_not_called()
 
     @patch('subprocess.run')
     @patch.dict('os.environ')
     def test_local_qemu(self, run):
-        folder = self.root / 'qemu'
+        folder = self.root / 'qemu-20261213'
         folder.mkdir()
-        for name in ['qemu-img.exe','qemu-system-x86_64.exe']:
+        (folder/'share').mkdir()
+        (folder/'.gbos-source').write_text(m.QEMU_HASH)
+        for name in ['qemu-img.exe','qemu-system-x86_64.exe','VERSION','libglib-2.0-0.dll','share/bios-256k.bin']:
             (folder/name).touch()
         m.ensure_qemu(self.root)
         self.assertEqual(run.call_count,2)
@@ -163,13 +165,13 @@ class ManagerTest(unittest.TestCase):
                 for name in ('qemu-system-x86_64.exe','qemu-img.exe','SDL2.dll',
                              'libglib-2.0-0.dll','share/bios-256k.bin','qemu-system-arm.exe'):
                     (target/name).touch()
-                (target/'VERSION').write_text('11.1.0')
+                (target/'VERSION').write_text('12.0.0-rc4')
         run.side_effect = extract
         dest = m.portable_qemu(self.root,True)
-        self.assertEqual(dest,self.root/'qemu')
+        self.assertEqual(dest,self.root/'qemu-20261213')
         self.assertFalse((dest/'qemu-system-arm.exe').exists())
         self.assertEqual(download.call_count,2)
-        qemu.assert_called_once_with(self.root/'downloads/qemu-20260811.exe', True)
+        qemu.assert_called_once_with(self.root/'downloads/qemu-20261213.exe', True)
         with self.assertRaises(ValueError):
             m.portable_qemu(self.root,True)
 

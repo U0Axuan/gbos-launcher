@@ -31,7 +31,7 @@ func TestQEMUSample(t *testing.T) {
 }
 
 func TestFileProgress(t *testing.T) {
-	v := transfer{Phase: "qemu", Source: "QEMU 11.1.0 · 官方四路", Active: true, Total: 206615928, Done: 9 << 20, Speed: 0.1}
+	v := transfer{Phase: "qemu", Source: "QEMU 12.0.0-rc4 · 官方四路", Active: true, Total: 206615928, Done: 9 << 20, Speed: 0.1}
 	if !v.QEMUDownload() || v.Percent() != 4 || v.Rate() != "102 KiB/s" || !strings.Contains(v.ETA(), "31 分钟") {
 		t.Fatal(v.Rate(), v.ETA())
 	}

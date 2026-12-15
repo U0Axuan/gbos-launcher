@@ -36,7 +36,7 @@ func fixFor(code string) remedy {
 	case "network":
 		return remedy{"下载未完成", "请检查网络或更换线路。恢复镜像将尝试续传，临时组件包需要重新获取。", "downloads", "检查下载线路"}
 	case "avx_test":
-		return remedy{"客体 AVX 测试未通过", "查看日志中的 x86/fpu 结果。若出现 XSAVE 大小不一致，请尝试 WHPX 标准 XSAVE。", "tasks", "查看日志"}
+		return remedy{"客体 AVX 测试未通过", "若标准 XSAVE 测试仍失败，请保留内核日志，暂停硬件启动。尚未测试 OpenGL。", "tasks", "查看日志"}
 	case "gl_test":
 		return remedy{"OpenGL 初始化测试未通过", "CPU 测试已通过，请检查显卡驱动、QEMU 图形模块与 Windows 图形设置。", "tasks", "查看日志"}
 	case "gpu_device":
@@ -50,7 +50,7 @@ func fixFor(code string) remedy {
 	case "image_tool":
 		return remedy{"磁盘工具检查失败", "qemu-img.exe 未能返回版本，请查看任务日志。", "tasks", "查看日志"}
 	case "qemu":
-		return remedy{"QEMU 未就绪", "检查 QEMU、磁盘工具和 Windows 应用安装程序，处理后重试。", "tools", "查看本机环境"}
+		return remedy{"QEMU 未就绪", "检查下载线路、便携 QEMU 和磁盘工具，处理后重试。", "tools", "查看本机环境"}
 	case "disk":
 		return remedy{"虚拟磁盘准备失败", "重新安装会校验并复用已有 ZIP。请检查剩余空间和活动日志，已有磁盘不会被覆盖。", "tasks", "查看日志"}
 	case "diskbusy":

@@ -10,7 +10,7 @@ import (
 
 const upstreamSHA = "28a4878357c62684fe716f3c8a00c7fdc4025ac9"
 
-const qemuSetupURL = "https://qemu.weilnetz.de/w64/2026/qemu-w64-setup-20260811.exe"
+const qemuSetupURL = "https://qemu.weilnetz.de/w64/2026/qemu-w64-setup-20261213.exe"
 const qemuRoute = "QEMU 官方（单路）"
 
 type sample struct {

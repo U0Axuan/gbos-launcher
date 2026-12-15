@@ -1,0 +1,49 @@
+name: QEMU Windows upstream
+on:
+  schedule:
+    - cron: '17 1 * * *'
+  workflow_dispatch:
+  push:
+    branches: [main]
+    paths: [.github/workflows/qemu.yml, manager.py]
+permissions:
+  contents: read
+jobs:
+  check:
+    runs-on: windows-latest
+    timeout-minutes: 15
+    steps:
+      - uses: actions/checkout@11bd71901bbe5b1630ceea73d27597364c9af683
+      - name: Check latest Windows x64 installer and digest
+        shell: python
+        run: |
+          import manager as m, re, datetime, urllib.request
+          year = datetime.date.today().year
+          for y in range(year, int(m.QEMU_BUILD[:4])-1, -1):
+              base = f'https://qemu.weilnetz.de/w64/{y}/'
+              try:
+                  html = urllib.request.urlopen(base, timeout=30).read().decode()
+              except urllib.error.HTTPError as e:
+                  if e.code == 404: continue
+                  raise
+              builds = re.findall(r'qemu-w64-setup-(\d{8})\.exe', html)
+              if builds:
+                  latest = max(builds)
+                  sha = urllib.request.urlopen(base+'qemu-w64-setup-'+latest+'.sha512', timeout=30).read().decode().split()[0]
+                  print(latest, sha)
+                  if latest != m.QEMU_BUILD or sha != m.QEMU_HASH:
+                      raise SystemExit('Review new upstream QEMU build or changed checksum')
+                  break
+          else:
+              raise SystemExit('No installer found')
+      - name: Verify portable install and VirGL support
+        if: github.event_name != 'schedule'
+        shell: python
+        run: |
+          import manager as m, tempfile, pathlib
+          with tempfile.TemporaryDirectory() as tmp:
+              root = pathlib.Path(tmp)
+              m.ensure_qemu(root, True)
+              folder = m.find_qemu(root)
+              print((folder/'VERSION').read_text())
+              print(m.gpu_backend(folder/'qemu-system-x86_64.exe'))

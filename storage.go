@@ -105,15 +105,9 @@ func (s *server) storage(v *view) {
 		v.Space = fmt.Sprintf("%.1f GiB", float64(n)/gib)
 		v.Warning = diskWarning(n, freshInstall(s.home))
 	}
-	v.Qemu = "启动前自动检查"
-	for _, d := range []string{filepath.Join(s.home, "qemu"), filepath.Join(os.Getenv("ProgramFiles"), "qemu")} {
-		if filesExist(d, "qemu-img.exe", "qemu-system-x86_64.exe") {
-			v.Qemu = "已找到系统 QEMU"
-			if d == filepath.Join(s.home, "qemu") {
-				v.Qemu = "已找到虚拟机目录中的 QEMU"
-			}
-			break
-		}
+	v.Qemu = "将自动安装新版 QEMU"
+	if filesExist(filepath.Join(s.home, "qemu-20261213"), "qemu-img.exe", "qemu-system-x86_64.exe", ".gbos-source") {
+		v.Qemu = "已安装 QEMU 12.0.0-rc4"
 	}
 }
 func (s *server) diagnose() {

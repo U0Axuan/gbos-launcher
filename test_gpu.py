@@ -130,3 +130,27 @@ class TestLinuxProbe(unittest.TestCase):
             with self.assertRaises(ValueError):
                 vmops.xsave_cmdline('root=/dev/ram '+arg)
         self.assertEqual(vmops.xsave_cmdline('rdinit=/preinit'),'rdinit=/preinit noxsaves clearcpuid=321')
+
+class TestQemuUpgrade(unittest.TestCase):
+    def test_legacy_never_selected(self):
+        with tempfile.TemporaryDirectory() as tmp:
+            root = Path(tmp)
+            old = root/'qemu'
+            old.mkdir()
+            for name in ('qemu-img.exe', 'qemu-system-x86_64.exe'):
+                (old/name).touch()
+            self.assertIsNone(m.find_qemu(root))
+            with patch.object(m, 'portable_qemu', side_effect=ValueError('checksum')):
+                with self.assertRaisesRegex(ValueError, 'checksum'):
+                    m.ensure_qemu(root)
+            self.assertTrue((old/'qemu-img.exe').exists())
+
+    def test_sha512_cache(self):
+        import hashlib
+        with tempfile.TemporaryDirectory() as tmp:
+            path = Path(tmp)/'setup.exe'
+            path.write_bytes(b'test')
+            expected = hashlib.sha512(b'test').hexdigest()
+            self.assertTrue(m.matches_download(path, expected))
+            path.write_bytes(b'corrupt')
+            self.assertFalse(m.matches_download(path, expected))

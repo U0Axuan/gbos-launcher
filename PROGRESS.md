@@ -126,3 +126,6 @@ Go race 38 项、Python 58 项、双平台 vet、Windows 交叉编译、原生�
 使用上游固定内核、Linux TCG 四核跑通默认及 noxsaves clearcpuid=321，noxsave 负例复现 init 非法指令。未在 Windows WHPX 重现具体大小差异，仍需实机验证。Go race 38 项及 Python 62 项通过，首次本地 Go 测试两项路径断言因 TMPDIR 含 .. 失败，改用规范绝对路径后通过，未放宽校验。双平台 vet、Windows 交叉编译、自检、ZIP 校验、QEMU 关机及磁盘检查通过。
 
 发布准备：Windows x64 构建 49285181869 通过，发布流程锁定产物 16750918484，发布后回下载校验。
+
+## 0.15.3
+标准 XSAVE 在 Ryzen 3700U 上仍报 832 != 576。升级至 20261213 Windows QEMU，独立版本目录，取消旧版选择。每日比对上游日期和摘要。Windows 部署及实机 WHPX 分别验收。

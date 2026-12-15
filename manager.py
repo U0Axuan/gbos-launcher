@@ -105,11 +105,18 @@ def digest(path):
     return h.hexdigest()
 
 
+def matches_download(path, expected):
+    if len(expected) == 128:
+        with path.open('rb') as stream:
+            return hashlib.file_digest(stream, 'sha512').hexdigest() == expected
+    return digest(path) == expected
+
+
 def download(target, sources, expected):
     global route_note
     if phase != 'image' and expected != QEMU_HASH:
         route_note = ''
-    if target.exists() and (not expected or digest(target) == expected):
+    if target.exists() and (not expected or matches_download(target, expected)):
         print('复用缓存', target.name)
         return
     part = target.with_suffix('.part')
@@ -158,7 +165,7 @@ def download(target, sources, expected):
                             raise OSError('下载中断')
                 checkpoint(label, output.stat().st_size, total)
                 report('正在校验下载文件',label)
-                if expected and digest(output) != expected:
+                if expected and not matches_download(output, expected):
                     output.unlink()
                     raise DownloadError('checksum')
                 output.replace(target)
@@ -171,7 +178,7 @@ def download(target, sources, expected):
                     raise
                 print(label, err)
                 rejected = getattr(err, 'code', None) == 416
-                if rejected and offset and expected and digest(part) == expected:
+                if rejected and offset and expected and matches_download(part, expected):
                     part.replace(target)
                     route_note = ''
                     return
@@ -341,28 +348,29 @@ def recovery(path, cfg):
     download(path, sources, DIGEST)
 
 
+QEMU_BUILD = '20261213'
+
+
 def find_qemu(root):
-    found = shutil.which('qemu-system-x86_64.exe')
-    dirs = [root / 'qemu', root.parent / 'gbos-win-vm/qemu',
-            Path(os.environ.get('ProgramFiles', r'C:\Program Files')) / 'qemu']
-    if found:
-        dirs.append(Path(found).parent)
-    for folder in dirs:
-        if all((folder / name).is_file() for name in ('qemu-system-x86_64.exe', 'qemu-img.exe')):
-            return folder
-    return None
+    folder = root / ('qemu-' + QEMU_BUILD)
+    if not folder.exists():
+        return None
+    validate_bundle(folder)
+    if (folder / '.gbos-source').read_text().strip() != QEMU_HASH:
+        raise ValueError('QEMU 来源标记不匹配')
+    return folder
 
 
 SEVEN = 'https://github.com/ip7z/7zip/releases/download/26.06/'
-QEMU_URL = 'https://qemu.weilnetz.de/w64/2026/qemu-w64-setup-20260811.exe'
-QEMU_HASH = 'f98a8aeb5f7faea9765b6dee28316c266cd179d80354a2fed8e50176f9a2e59f'
+QEMU_URL = 'https://qemu.weilnetz.de/w64/2026/qemu-w64-setup-20261213.exe'
+QEMU_HASH = 'ab1bfb3038718415ca20fe1243ed5af6cd5aabd9a20884af003a2398361ce57a238e05377b80a1b0e077886bb26d8dbd162f40b9bd582b0c3b0f2b8cbca73bee'
 TOOLS = {
     '7zr.exe': 'e80db2dad715a6c5adabe292d31ed54e11f4e9b99ca349827b50573b175891bc',
     '7z2606-x64.exe': '9b697f65ecc2d9b0152f5ee96d72dde522a7827690349d9307935dacf40f42ec',
 }
 
 
-QEMU_SIZE = 206615928
+QEMU_SIZE = None  # Probe once per download when using ranges.
 QEMU_CHUNK = 2 * 1024 * 1024
 
 
@@ -372,12 +380,18 @@ def parallel_qemu(target):
     from concurrent.futures import ThreadPoolExecutor, wait
     from threading import Event, Lock
     part = target.with_suffix('.part')
+    size = QEMU_SIZE
+    if size is None:
+        with urllib.request.urlopen(urllib.request.Request(QEMU_URL, method='HEAD'), timeout=15) as resp:
+            size = int(resp.headers.get('Content-Length', 0))
+            if not resp.geturl().startswith('https://') or not 0 < size < 1024**3:
+                raise ValueError('无法确认安装包长度')
     start = part.stat().st_size if part.exists() else 0
-    if start > QEMU_SIZE:
+    if start > size:
         raise ValueError('QEMU 缓存大小异常')
     stop = Event()
-    source = 'QEMU 11.1.0 · 官方四路'
-    checkpoint(source, start, QEMU_SIZE)
+    source = 'QEMU 12.0.0-rc4 · 官方四路'
+    checkpoint(source, start, size)
     print(source, '续传起点', start, '字节')
 
     # Count unique bytes received, including ranges waiting for their turn
@@ -386,7 +400,7 @@ def parallel_qemu(target):
     lock = Lock()
 
     def fetch(offset):
-        end = min(offset+QEMU_CHUNK, QEMU_SIZE)-1
+        end = min(offset+QEMU_CHUNK, size)-1
         req = urllib.request.Request(QEMU_URL, headers={
             'Range': f'bytes={offset}-{end}', 'Accept-Encoding': 'identity'})
         for attempt in range(2):
@@ -395,7 +409,7 @@ def parallel_qemu(target):
             try:
                 with urllib.request.urlopen(req, timeout=15) as r:
                     if (r.status != 206 or not r.geturl().startswith('https://') or
-                            r.headers.get('Content-Range') != f'bytes {offset}-{end}/{QEMU_SIZE}'):
+                            r.headers.get('Content-Range') != f'bytes {offset}-{end}/{size}'):
                         raise ValueError('QEMU 分段响应无效')
                     buf = bytearray()
                     while len(buf) < end-offset+1:
@@ -414,7 +428,7 @@ def parallel_qemu(target):
 
     pool = ThreadPoolExecutor(4)
     pending = deque()
-    offsets = iter(range(start, QEMU_SIZE, QEMU_CHUNK))
+    offsets = iter(range(start, size, QEMU_CHUNK))
 
     def enqueue():
         offset = next(offsets, None)
@@ -438,10 +452,10 @@ def parallel_qemu(target):
                     done = start + sum(received.values())
                 speed = (done-start)/1048576/max(.01,now-begin)
                 if (now-last >= 4 and done > start) or not pending:
-                    print(f'{done >> 20} / {QEMU_SIZE >> 20} MiB · {speed:.2f} MiB/s')
+                    print(f'{done >> 20} / {size >> 20} MiB · {speed:.2f} MiB/s')
                     last = now
                 before = time.monotonic()
-                checkpoint(source, done, QEMU_SIZE, speed)
+                checkpoint(source, done, size, speed)
                 begin += time.monotonic()-before
                 if len(pending) < 4:
                     enqueue()
@@ -449,7 +463,7 @@ def parallel_qemu(target):
         stop.set()
         pool.shutdown(wait=True, cancel_futures=True)
     report('正在校验 QEMU 安装包', source)
-    if part.stat().st_size != QEMU_SIZE or digest(part) != QEMU_HASH:
+    if part.stat().st_size != size or not matches_download(part, QEMU_HASH):
         part.unlink()
         raise DownloadError('checksum')
     part.replace(target)
@@ -459,10 +473,10 @@ def download_qemu(target, china):
     global route_note
     route_note = ''
     part = target.with_suffix('.part')
-    if target.exists() and digest(target) == QEMU_HASH:
+    if target.exists() and matches_download(target, QEMU_HASH):
         print('复用已校验的 QEMU 安装包')
         return
-    if china or (part.exists() and part.stat().st_size == QEMU_SIZE):
+    if china or (QEMU_SIZE and part.exists() and part.stat().st_size == QEMU_SIZE):
         try:
             return parallel_qemu(target)
         except (OSError, EOFError, ValueError, http.client.HTTPException, DownloadError) as err:
@@ -470,20 +484,18 @@ def download_qemu(target, china):
                 raise
             print('QEMU 分段下载失败，回退单路', err)
             route_note = 'QEMU 分段请求未完成，已切换官方单路下载。'
-    download(target, [('QEMU 11.1.0 · 官方单路', QEMU_URL)], QEMU_HASH)
+    download(target, [('QEMU 12.0.0-rc4 · 官方单路', QEMU_URL)], QEMU_HASH)
 
 
 def validate_bundle(folder):
-    required = ('qemu-system-x86_64.exe', 'qemu-img.exe', 'SDL2.dll',
+    required = ('qemu-system-x86_64.exe', 'qemu-img.exe',
                 'libglib-2.0-0.dll', 'share/bios-256k.bin', 'VERSION')
     if not all((folder / name).is_file() for name in required):
         raise ValueError('便携 QEMU 文件不完整')
-    if (folder / 'VERSION').read_text().strip() != '11.1.0':
-        raise ValueError('QEMU 版本不符')
 
 
 def portable_qemu(root, china, direct=False):
-    dest = root / 'qemu'
+    dest = root / ('qemu-' + QEMU_BUILD)
     if dest.exists() and any(dest.iterdir()):
         raise ValueError('保留已有 qemu 目录')
     cache = root / 'downloads'
@@ -496,15 +508,16 @@ def portable_qemu(root, china, direct=False):
             if china:
                 sources.insert(int(direct), ('7-Zip 加速', 'https://gh-proxy.org/' + url))
             download(stage / name, sources, checksum)
-        installer = cache / 'qemu-20260811.exe'
+        installer = cache / f'qemu-{QEMU_BUILD}.exe'
         download_qemu(installer, china)
-        report('正在提取便携 QEMU 11.1.0')
+        report('正在提取便携 QEMU')
         bundle = stage / 'runtime'
         subprocess.run([stage/'7zr.exe', 'x', stage/'7z2606-x64.exe', '7z.exe', '7z.dll',
                         '-y', '-o'+str(stage/'tools')], cwd=stage, check=True, timeout=90)
         subprocess.run([stage/'tools/7z.exe', 'x', installer, '-y', '-o'+str(bundle),
                         '-bso0', '-bsp0'], cwd=stage, check=True, timeout=600)
         validate_bundle(bundle)
+        (bundle / '.gbos-source').write_text(QEMU_HASH)
         for item in bundle.glob('qemu-system-*.exe'):
             if item.name not in ('qemu-system-x86_64.exe', 'qemu-system-x86_64w.exe'):
                 item.unlink()
@@ -513,32 +526,13 @@ def portable_qemu(root, china, direct=False):
         if dest.exists():
             dest.rmdir()
         bundle.rename(dest)
-        print('便携 QEMU 11.1.0 已就绪')
+        print('便携 QEMU 已就绪', dest)
         return dest
 
 
 def ensure_qemu(root, china=False, direct=False):
     report('检查 QEMU 和磁盘工具')
-    folder = find_qemu(root)
-    if folder is None:
-        try:
-            folder = portable_qemu(root, china, direct)
-        except (RuntimeError, ValueError, OSError, subprocess.SubprocessError) as err:
-            if local_fault(err):
-                raise
-            print('便携部署失败，改用 winget：', err)
-    if folder is None:
-        winget = shutil.which('winget.exe')
-        if not winget:
-            raise RuntimeError('缺少 QEMU 和 winget。请安装 Windows 应用安装程序或手动安装 QEMU 后重试。')
-        report('正在通过 winget 安装 QEMU，请留意 Windows 确认窗口')
-        print('安装 SoftwareFreedomConservancy.QEMU')
-        code = subprocess.run([winget, 'install', '--exact', '--id', 'SoftwareFreedomConservancy.QEMU',
-                               '--source', 'winget', '--accept-source-agreements',
-                               '--accept-package-agreements']).returncode
-        folder = find_qemu(root)
-        if folder is None:
-            raise RuntimeError(f'QEMU 安装后仍缺少必需文件（winget 返回码 {code}）。请检查安装目录或重启启动器。')
+    folder = find_qemu(root) or portable_qemu(root, china, direct)
     os.environ['PATH'] = str(folder) + os.pathsep + os.environ.get('PATH', '')
     for name, step in [('qemu-system-x86_64.exe', 'emulator'), ('qemu-img.exe', 'image_tool')]:
         begin(step, '正在检查 ' + name)
@@ -753,6 +747,9 @@ def assemble_disk(root, archive, tool):
 
 
 def run(root, action, cfg):
+    if (root/'prepared/.unclean').exists() and not find_qemu(root):
+        begin('qemu', '正在准备磁盘检查工具')
+        ensure_qemu(root, cfg['China'], bool(cfg.get('DirectGit')))
     guard_disk(root)
     recover_components(root)
     if action in ('recycle','purge','undelete','snapshot','verify','backup','restore','import-backup'):
@@ -767,20 +764,20 @@ def run(root, action, cfg):
         migration(root, Path(cfg['Target']), qemu/'qemu-img.exe', report)
         return
     if action == 'gpucheck':
-        begin('qemu','检查已安装的 QEMU')
+        begin('qemu','检查并更新 QEMU')
+        ensure_qemu(root, cfg['China'], bool(cfg.get('DirectGit')))
         folder = find_qemu(root)
-        if not folder:
-            raise RuntimeError('请先安装 QEMU')
         return graphics_test(folder/'qemu-system-x86_64.exe', root/'prepared/kernel', cfg)
     begin('scripts', '正在检查运行组件')
     install_code(root, action == 'update', cfg['China'], bool(cfg.get('DirectGit')))
-    if action == 'update':
-        return
     begin('qemu', '正在准备 QEMU')
     ensure_qemu(root, cfg['China'], bool(cfg.get('DirectGit')))
+    if action == 'update':
+        return
+    runtime = find_qemu(root)
     if action == 'virgl':
         begin('gpu_device','正在检查 QEMU 的 VirGL 设备与显示后端')
-        gpu_dir = find_qemu(root)
+        gpu_dir = runtime
         backend = gpu_backend(gpu_dir/'qemu-system-x86_64.exe')
         if not (root/'prepared/base-virgl.qcow2').is_file() and not cfg.get('BuildGPU'):
             raise ValueError('请重新确认构建 VirGL 图形镜像')
@@ -797,14 +794,14 @@ def run(root, action, cfg):
         recovery(cache / 'ruby-recovery.zip', cfg)
         print('恢复镜像 SHA-256 校验通过，正在准备虚拟磁盘…')
         begin('disk', '正在准备虚拟磁盘')
-        assemble_disk(root, cache/'ruby-recovery.zip', find_qemu(root)/'qemu-img.exe')
+        assemble_disk(root, cache/'ruby-recovery.zip', runtime/'qemu-img.exe')
         if not ready():
             raise RuntimeError('磁盘准备不完整，请检查安装日志')
     if action in ('launch','virgl'):
         print('启动 Googlebook，关闭虚拟机后可更新组件。')
         begin('boot', '已调用启动程序，请查看 QEMU 窗口')
         args = [sys.executable,'-u','launcher/launch_googlebook.py',
-                '--qemu',str(find_qemu(root)/'qemu-system-x86_64.exe'),'--cpus',str(cfg['CPU']),
+                '--qemu',str(runtime/'qemu-system-x86_64.exe'),'--cpus',str(cfg['CPU']),
                 '--memory-mb',str(cfg['RAM']*1024),'--resolution',cfg['Screen']]
         if cfg.get("NoAudio"):
             args.append("--no-audio")
@@ -815,7 +812,7 @@ def run(root, action, cfg):
             args.extend(['--gpu','virgl','--display-backend',backend])
         if cfg['Full']:
             args.append('--fullscreen')
-        launch_vm(root, args, find_qemu(root)/'qemu-img.exe', task_file, report, standard_xsave=bool(cfg.get('StandardXSAVE') and not cfg.get('TCG')))
+        launch_vm(root, args, runtime/'qemu-img.exe', task_file, report, standard_xsave=bool(cfg.get('StandardXSAVE') and not cfg.get('TCG')))
 
 
 if __name__ == '__main__':

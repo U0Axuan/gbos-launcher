@@ -210,7 +210,7 @@ footer.foot form{flex:none}
 {{if .Archived}}<small class="hint">本地镜像 {{.Archived}}，通过 SHA-256 校验后可直接复用。</small>
 {{else if .Cache}}<small class="hint">已保留 {{.Cache}} 镜像分片。将尝试续传，不支持时重新下载。</small>{{end}}
 </div><div class="operations"><form method="post" action="{{.Path}}">
-{{if .Version}}<input type="hidden" name="trust" value="yes">{{else}}<label class="trust"><input type="checkbox" name="trust" value="yes" required>我信任 <a href="https://github.com/ArtemPozharov/gbos-win-whpx" target="_blank" rel="noreferrer">上游脚本</a>，允许下载便携组件，必要时通过 winget 安装 QEMU。</label>{{end}}
+{{if .Version}}<input type="hidden" name="trust" value="yes">{{else}}<label class="trust"><input type="checkbox" name="trust" value="yes" required>我信任 <a href="https://github.com/ArtemPozharov/gbos-win-whpx" target="_blank" rel="noreferrer">上游脚本</a>，允许下载便携组件，包括新版 QEMU。</label>{{end}}
 {{if .Warning}}<label class="trust"><input type="checkbox" name="space" value="yes" required>{{.Warning}} <a href="{{.Path}}?tab=storage">更换磁盘</a></label>{{end}}
 <div class="row"><button class="primary" name="act" value="launch"><svg viewBox="0 0 24 24"><path d="M6 4v16l13-8z" style="fill:currentColor"/></svg>{{if .Unclean}}检查磁盘并启动{{else if .Installed}}启动虚拟机{{else if .Archived}}校验镜像并启动{{else if .Cache}}继续安装并启动{{else}}一键安装并启动{{end}}</button>
 {{if not .Installed}}<button name="act" value="install">仅安装</button>{{if and .Plan (not .Version) (not .Archived) (not .Cache) (not .Help.Title)}}<a href="{{.Path}}">上一步</a>{{end}}{{end}}
@@ -346,7 +346,7 @@ footer.foot form{flex:none}
 <form method="post" action="{{.Path}}"><input type="hidden" name="trust" value="yes"><button name="act" value="update" {{if .Busy}}disabled{{end}}>更新上游脚本</button></form>
 {{else}}首次安装时自动获取。</p>{{end}}
 <div class="line between"><b>系统镜像</b><small>Ruby 16452207　·　当前不支持系统升级</small></div></section>
-<section><h2>QEMU 运行环境</h2><p>{{.Qemu}}。优先复用本机组件。缺失时自动下载并校验便携 QEMU 11.1.0，失败后尝试 winget。</p><small>主页的「更新组件」只更新上游虚拟机脚本。</small></section>
+<section><h2>QEMU 运行环境</h2><p>{{.Qemu}}。首次升级约 190 MiB，自动校验 SHA-512。启动、加速测试和更新组件均使用新版本。</p></section>
 {{else if eq .Tab "storage"}}
 <section><div class="between"><h2>当前虚拟机目录</h2><span class="pill {{if or .Warning (eq .Space "无法读取")}}wait{{else}}ok{{end}}">可用空间 {{.Space}}</span></div>
 <p class="path line">{{.Home}}</p>
@@ -393,7 +393,7 @@ footer.foot form{flex:none}
 <input type="hidden" name="scope" value="hardware"><section><h2>虚拟硬件</h2><p>建议为 Windows 保留至少一半的内存和处理器资源。</p>
 <div class="grid"><label>处理器核心数<input type="number" min="1" max="32" name="cpu" value="{{.Config.CPU}}" required></label><label>内存大小（GB）<input type="number" min="2" max="64" name="ram" value="{{.Config.RAM}}" required></label></div>
 <label><input type="checkbox" name="tcg" {{if .Config.TCG}}checked{{end}}> CPU 兼容模式（TCG 软件模拟）</label><small>遇到 init 非法指令或 AVX 异常时可尝试。启动和运行会明显变慢，关闭后恢复 WHPX。</small>
-<label><input type="checkbox" name="standardxsave" {{if .Config.StandardXSAVE}}checked{{end}}> WHPX 标准 XSAVE（实验）</label><small>仅用于 XSAVE 大小不一致、init 执行 AVX 崩溃的情况。请关闭上方 TCG 并保存，再测试 AVX 和 OpenGL。</small>
+<label><input type="checkbox" name="standardxsave" {{if .Config.StandardXSAVE}}checked{{end}}> WHPX 标准 XSAVE（实验）</label><small>默认关闭。仅在默认模式报告 XSAVE 大小不一致时尝试，保存后重测。</small>
 <label>屏幕分辨率<select name="screen"><option value="auto" {{if eq .Config.Screen "auto"}}selected{{end}}>自动适配主屏</option><option {{if eq .Config.Screen "960x540"}}selected{{end}}>960x540（低负载）</option><option {{if eq .Config.Screen "1280x720"}}selected{{end}}>1280x720</option><option {{if eq .Config.Screen "1280x800"}}selected{{end}}>1280x800</option><option {{if eq .Config.Screen "1600x900"}}selected{{end}}>1600x900</option><option {{if eq .Config.Screen "1920x1080"}}selected{{end}}>1920x1080</option></select></label>
 <label><input type="checkbox" name="noaudio" {{if .Config.NoAudio}}checked{{end}}> 关闭虚拟声卡</label><small>标准镜像由 CPU 渲染。TCG 下可尝试 960×540 并关闭声卡，虚拟机将没有声音。</small>
 <label><input type="checkbox" name="full" {{if .Config.Full}}checked{{end}}>启动时进入全屏</label><small id="resolution" data-window="{{.WindowResolution}}" data-full="{{.FullResolution}}">下次启动预计使用 {{.Display}}</small></section>
