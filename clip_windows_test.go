@@ -1,6 +1,7 @@
 package main
 
 import (
+	"bytes"
 	"golang.org/x/sys/windows"
 	"os"
 	"runtime"
@@ -30,5 +31,21 @@ func TestRunnerClipboard(t *testing.T) {
 	got, n, e := c.read()
 	if e != nil || got != text || seq != n {
 		t.Fatal("clipboard round trip", e, seq, n, len(got))
+	}
+
+	raw, e := encodePicture(samplePic())
+	if e != nil {
+		t.Fatal(e)
+	}
+	seq, e = c.writePicture(raw, toDIB(samplePic()))
+	if e != nil || seq == 0 {
+		t.Fatal("image write", e)
+	}
+	b, after, e := c.readPicture()
+	if e != nil || !bytes.Equal(b, raw) || after != seq {
+		t.Fatal("image round trip", len(b), seq, after, e)
+	}
+	if ok, _, _ := userUI.NewProc("IsClipboardFormatAvailable").Call(8); ok == 0 {
+		t.Fatal("DIB missing")
 	}
 }

@@ -56,11 +56,8 @@ func (c winClip) read() (string, uint32, error) {
 	}
 	defer userUI.NewProc("CloseClipboard").Call()
 	seq := c.sequence()
-	for _, name := range []string{"ExcludeClipboardContentFromMonitorProcessing", "CanIncludeInClipboardHistory"} {
-		f := clipFormat(name)
-		if found, _, _ := userUI.NewProc("IsClipboardFormatAvailable").Call(f); found != 0 || f == 0 {
-			return "", seq, nil
-		}
+	if clipPrivate() {
+		return "", seq, nil
 	}
 	h, _, _ := userUI.NewProc("GetClipboardData").Call(unicodeFormat)
 	if h == 0 {
@@ -123,4 +120,135 @@ func (c winClip) write(text string) (seq uint32, err error) {
 	}
 	h = 0
 	return 0, nil
+}
+
+func pictureBytes() (raw []byte, isPNG bool) {
+	oversized := false
+	for _, format := range []uintptr{clipFormat("PNG"), 8} {
+		if format == 0 {
+			continue
+		}
+		h, _, _ := userUI.NewProc("GetClipboardData").Call(format)
+		if h == 0 {
+			continue
+		}
+		max := uintptr(pixelLimit*4 + 128)
+		if format != 8 {
+			max = imageLimit + 16
+		}
+		n, _, _ := clipKernel.NewProc("GlobalSize").Call(h)
+		if n == 0 || n > max {
+			oversized = true
+			continue
+		}
+		p, _, _ := clipKernel.NewProc("GlobalLock").Call(h)
+		if p == 0 {
+			continue
+		}
+		data := make([]byte, n)
+		copyMemory.Call(uintptr(unsafe.Pointer(&data[0])), p, n)
+		clipKernel.NewProc("GlobalUnlock").Call(h)
+		return data, format != 8
+	}
+	return nil, oversized
+}
+func (c winClip) readPicture() ([]byte, uint32, error) {
+	runtime.LockOSThread()
+	if !c.open() {
+		runtime.UnlockOSThread()
+		return nil, 0, errClip
+	}
+	seq := c.sequence()
+	var raw []byte
+	var encoded bool
+	if !clipPrivate() {
+		raw, encoded = pictureBytes()
+	}
+	userUI.NewProc("CloseClipboard").Call()
+	runtime.UnlockOSThread()
+	if raw == nil && encoded {
+		return nil, seq, errPicture
+	}
+	if raw == nil {
+		return nil, seq, nil
+	}
+	if encoded {
+		if len(raw) > imageLimit {
+			raw = raw[:imageLimit]
+		}
+		img, e := decodePicture(raw)
+		if e != nil {
+			return nil, seq, errPicture
+		}
+		b, err := encodePicture(img)
+		if err != nil {
+			return nil, seq, errPicture
+		}
+		return b, seq, nil
+	}
+	img, e := fromDIB(raw)
+	if e != nil {
+		return nil, seq, errPicture
+	}
+	b, err := encodePicture(img)
+	if err != nil {
+		return nil, seq, errPicture
+	}
+	return b, seq, nil
+}
+func clipPrivate() bool {
+	for _, name := range []string{"ExcludeClipboardContentFromMonitorProcessing", "CanIncludeInClipboardHistory"} {
+		f := clipFormat(name)
+		if found, _, _ := userUI.NewProc("IsClipboardFormatAvailable").Call(f); found != 0 || f == 0 {
+			return true
+		}
+	}
+	return false
+}
+func allocateClip(block []byte) uintptr {
+	if len(block) == 0 {
+		return 0
+	}
+	h, _, _ := clipKernel.NewProc("GlobalAlloc").Call(0x42, uintptr(len(block)))
+	if h == 0 {
+		return 0
+	}
+	p, _, _ := clipKernel.NewProc("GlobalLock").Call(h)
+	if p == 0 {
+		clipKernel.NewProc("GlobalFree").Call(h)
+		return 0
+	}
+	copyMemory.Call(p, uintptr(unsafe.Pointer(&block[0])), uintptr(len(block)))
+	clipKernel.NewProc("GlobalUnlock").Call(h)
+	return h
+}
+func (c winClip) writePicture(data, dib []byte) (uint32, error) {
+	runtime.LockOSThread()
+	defer runtime.UnlockOSThread()
+	pngFormat := clipFormat("PNG")
+	if pngFormat == 0 {
+		return 0, errClip
+	}
+	blocks := [2]uintptr{allocateClip(data), allocateClip(dib)}
+	defer func() {
+		for _, h := range blocks {
+			if h != 0 {
+				clipKernel.NewProc("GlobalFree").Call(h)
+			}
+		}
+	}()
+	if blocks[0] == 0 || blocks[1] == 0 || !c.open() {
+		return 0, errClip
+	}
+	if ok, _, _ := userUI.NewProc("EmptyClipboard").Call(); ok != 0 {
+		for i, format := range []uintptr{pngFormat, 8} {
+			if h, _, _ := userUI.NewProc("SetClipboardData").Call(format, blocks[i]); h != 0 {
+				blocks[i] = 0
+			}
+		}
+	}
+	if ok, _, _ := userUI.NewProc("CloseClipboard").Call(); ok == 0 || blocks[0] != 0 && blocks[1] != 0 {
+		return 0, errClip
+	}
+	return c.sequence(), nil
 }

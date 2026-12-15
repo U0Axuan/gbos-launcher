@@ -20,7 +20,7 @@ import (
 var guestAPK []byte
 
 func verifiedTools() bool {
-	return fmt.Sprintf("%x", sha256.Sum256(guestAPK)) == "5b41d720711202c0d29495fc624521132d89f69e598bf85f82e32ec3889a5235"
+	return fmt.Sprintf("%x", sha256.Sum256(guestAPK)) == "6ca9f6d72b20088956389456e53422daa33c4678015483693a586aca93183751"
 }
 
 const maxPackage = 32 << 20
@@ -38,6 +38,8 @@ type exchange struct {
 	sent    [2]parcel
 }
 type exchangeView struct {
+	SyncStatus           string
+	Images               bool
 	Sync                 bool
 	SyncKey              string
 	URL, Until, Endpoint string
@@ -80,7 +82,26 @@ func (s *server) exchangeData(guest bool) exchangeView {
 		ep = "/" + x.key
 		url = ""
 	}
-	return exchangeView{SyncKey: x.key, Sync: !guest && x.clip != nil, URL: url, Endpoint: ep, Until: x.expires.Format("15:04:05"), Guest: guest, Inbox: x.sent[1-side], Outbox: x.sent[side]}
+	status := ""
+	if !guest && x.clip != nil {
+		c := x.clip
+		switch {
+		case c.seen.IsZero():
+			status = "等待 Guest Tools 开启同步"
+		case time.Since(c.seen) > 6*time.Second:
+			status = "未收到近期请求，请打开 Guest Tools 或显示 GBOS 键盘"
+		case c.peerImages:
+			status = "客体已连接 · 文字和图片"
+		case c.images:
+			status = "客体已连接 · 仅文字（客体未开启图片）"
+		default:
+			status = "客体已连接 · 仅文字"
+		}
+		if c.notice != "" {
+			status += " · " + c.notice
+		}
+	}
+	return exchangeView{SyncStatus: status, Images: !guest && x.clip != nil && x.clip.images, SyncKey: x.key, Sync: !guest && x.clip != nil, URL: url, Endpoint: ep, Until: x.expires.Format("15:04:05"), Guest: guest, Inbox: x.sent[1-side], Outbox: x.sent[side]}
 }
 func (s *server) startLink() error {
 	task := s.progress()
@@ -169,7 +190,7 @@ func (s *server) exchangeHTTP(w http.ResponseWriter, r *http.Request, guest bool
 	}
 	x := s.link
 	v := s.exchangeData(guest)
-	if v.Endpoint != "" && !guest && r.Method == "POST" && (op == "clip-on" || op == "clip-off") {
+	if v.Endpoint != "" && !guest && r.Method == "POST" && (op == "clip-on" || op == "clip-images" || op == "clip-off") {
 		if op == "clip-off" {
 			x.clip = nil
 		} else {
@@ -179,7 +200,7 @@ func (s *server) exchangeHTTP(w http.ResponseWriter, r *http.Request, guest bool
 				http.Error(w, "请在 Windows 桌面启动器重新开启 GBOS 互传。", 409)
 				return
 			}
-			x.clip = &clipSession{board: board, last: board.sequence()}
+			x.clip = &clipSession{images: op == "clip-images", board: board, last: board.sequence()}
 		}
 		s.mu.Unlock()
 		http.Redirect(w, r, r.URL.Path+"?tab=share", 303)
