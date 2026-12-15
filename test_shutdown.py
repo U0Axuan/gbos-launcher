@@ -44,7 +44,7 @@ class ShutdownTests(unittest.TestCase):
             plan=json.dumps(dict(command=['qemu-system-x86_64.exe','-serial','none'],disk=str(disk)))
             def launch():
                 vmops.launch_vm(root,[],None,str(root/'task'),lambda *a,**kw:None)
-            with patch('vmops.check_disks') as check, patch('subprocess.run') as dry, patch('subprocess.Popen') as popen:
+            with patch('vmops.SleepImage',return_value=None), patch('vmops.check_disks') as check, patch('subprocess.run') as dry, patch('subprocess.Popen') as popen:
                 dry.return_value.stdout=plan
                 popen.return_value=FinishedProcess('host-ui')
                 with self.assertRaises(vmops.UnconfirmedShutdown):

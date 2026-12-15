@@ -3,7 +3,7 @@ from pathlib import Path
 import os, tempfile, sys, shutil, subprocess
 sys.path.insert(0,str(Path(__file__).resolve().parents[1]))
 from test_capacity import layout
-from manager import grow_android
+from manager import maintain_disk, vault_action, report
 
 def call(*args):
     subprocess.run(args,check=True)
@@ -17,7 +17,10 @@ with tempfile.TemporaryDirectory() as tmp:
         h,t,n=layout(1)
         raw=root/'raw'
         data=root/'data'
-        image=root/'test.qcow2'
+        folder=root/'prepared'
+        folder.mkdir(exist_ok=True)
+        image=folder/'userdata.qcow2'
+        base=folder/'base.qcow2'
         with data.open('wb') as f:
             f.truncate(1024**3)
         call('mkfs.'+fs,'-F' if fs=='ext4' else '-f',data)
@@ -28,11 +31,17 @@ with tempfile.TemporaryDirectory() as tmp:
             out.seek(2048*512)
             shutil.copyfileobj(src,out)
             out.write(t)
-        call(tool,'convert','-O','qcow2',raw,image)
-        grow_android(root,{'Target':2},tool,image,n*512)
+        call(tool,'convert','-O','qcow2',raw,base)
+        call(tool,'create','-f','qcow2','-F','qcow2','-b',base.name,image)
+        maintain_disk(root,{'Target':'2','SoftwareGPU':True},tool,'grow')
         call(tool,'check',image)
         if fs=='ext4':
             call(tool,'dd','if='+str(image),'of='+str(data),'bs=1M','skip=1','count=2049')
             call('debugfs','-R','dump /sentinel '+str(root/'out'),data)
             assert (root/'out').read_bytes()==Path('/etc/hostname').read_bytes()
-        print(fs,'growth passed')
+        point=next((root/'snapshots').iterdir())
+        vault_action(root,'restore',{'Point':point.name,'SoftwareGPU':True},tool,report)
+        call(tool,'compare',image,base)
+        shutil.rmtree(root/'snapshots')
+        image.unlink()
+        print(fs,'growth and rollback passed')

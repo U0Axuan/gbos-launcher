@@ -60,6 +60,12 @@ func (s *server) configPath() string { return s.profileFile("settings.json") }
 func (s *server) manage(r *http.Request) {
 	f := r.PostForm.Get
 	action := f("act")
+	if filesExist(s.home, "prepared/userdata.sleep") || filesExist(s.home, "prepared/userdata-virgl.sleep") {
+		if action != "launch" && action != "gpucheck" {
+			s.status = "请先恢复休眠会话，正常关机后再更改配置或维护。"
+			return
+		}
+	}
 	cpu, _ := strconv.Atoi(f("cpu"))
 	ram, _ := strconv.Atoi(f("ram"))
 	c := settings{s.cfg.devices, cpu, ram, f("screen"), strings.TrimSpace(f("mirror")), f("china") == "on", f("full") == "on", f("autocheck") == "on", f("tcg") == "on", f("noaudio") == "on", f("standardxsave") == "on"}
@@ -105,7 +111,7 @@ func (s *server) manage(r *http.Request) {
 		if action == "expand" || action == "grow" {
 			target = f("size")
 			n, err := strconv.Atoi(target)
-			if err != nil || n < 1 || n > 2048 {
+			if err != nil || n < 1 || n > 2048 || action == "grow" && n > 1024 {
 				s.status = "容量无效"
 				return
 			}

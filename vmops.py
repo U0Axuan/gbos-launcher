@@ -132,6 +132,7 @@ class SleepImage:
         self.disabled=bool(hardware.get('Discard') or hardware.get('ExtraISO'))
         self.notice=''
         self.saved=False
+        self.verifying=False
         self.required=(int(hardware.get('RAM') or 4)+1)*1024**3
         # Serial output and the ephemeral ADB port change every session.
         args=[re.sub(r'hostfwd=tcp:127\.0\.0\.1:\d+-:5555','adb',x) for x in cmd]
@@ -139,7 +140,7 @@ class SleepImage:
             args[args.index('-serial')+1]='serial'
         with Path(cmd[0]).open('rb') as f:
             exe=hashlib.file_digest(f,'sha256').hexdigest()
-        self.key=hashlib.sha256(json.dumps([exe,args,hardware.get('HostFingerprint')]).encode()).hexdigest()
+        self.key=hashlib.sha256(json.dumps([exe,args,os.getenv('PROCESSOR_IDENTIFIER')]).encode()).hexdigest()
         present=self.present()
         if self.loading and not present:
             # Interrupted before save or after consumption. Never claim a clean resume.
@@ -185,14 +186,24 @@ class SleepImage:
             send('cont')
             print('已恢复休眠会话')
         elif self.saving:
+            if self.verifying:
+                import re
+                self.verifying=False
+                if re.search(r'(?m)^\s*(?:--|\d+)\s+'+re.escape(self.tag)+r'\s+[1-9]',str(msg.get('return',''))):
+                    self.saved=True
+                    send('quit')
+                else:
+                    self.notice='无法确认内存快照，保持暂停，请检查日志'
+                    print(self.notice,msg)
+                return
             if error:
                 self.saving=False
                 self.path.unlink(missing_ok=True)
                 self.notice='当前设备不支持保存，虚拟机仍暂停，可继续运行。'+str(error)[:160]
                 print(self.notice)
                 return
-            self.saved=True
-            send('quit')
+            self.verifying=True
+            send('human-monitor-command',{'command-line':'info snapshots'})
 
 
 def monitor(proc, control, serial, report, guest=None, sleep=None):
@@ -295,6 +306,8 @@ def monitor(proc, control, serial, report, guest=None, sleep=None):
                 elif action=='freeze' and state=='running' and not pending:
                     send('stop')
                 elif action=='thaw' and state=='paused':
+                    if sleep:
+                        sleep.notice=''
                     send('cont')
                 elif action in ('preview','hide-preview'):
                     preview=action=='preview'

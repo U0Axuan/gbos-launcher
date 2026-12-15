@@ -13,6 +13,8 @@ with tempfile.TemporaryDirectory() as tmp:
     command=[shutil.which('qemu-system-x86_64'),'-L',str(share/'qemu'),'-bios',str(share/'seabios/bios-256k.bin'),
              '-accel','tcg','-machine','q35','-display','none','-nodefaults','-nic','none','-m','64',
              '-drive','file='+str(user)+',format=qcow2,if=virtio','-qmp','stdio']
+    if os.name=='nt':
+        command[1:5]=['-L',str(Path(command[0]).parent/'share')]
     for loading in (False,True):
         cmd=command.copy()
         state=v.SleepImage(user,tool,cmd,{'RAM':1})

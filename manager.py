@@ -681,8 +681,18 @@ def graphics_test(exe, kernel, cfg):
         begin('gpu_device','正在检查 VirGL 设备')
         backend = gpu_backend(exe, cfg.get('Backend'))
         begin('gl_test','正在创建 OpenGL 窗口并运行测试客体')
-        guest_test(exe, tmp, tcg, backend)
+        try:
+            guest_test(exe,tmp,tcg,backend)
+        except AcceleratorError:
+            raise
+        except (RuntimeError,subprocess.TimeoutExpired):
+            if cfg.get('Backend') or backend!='sdl':
+                raise
+            print('SDL 初始化未通过，保持原加速器并尝试 GTK')
+            backend=gpu_backend(exe,'gtk')
+            guest_test(exe,tmp,tcg,backend)
         print('VirGL 设备与 OpenGL 窗口初始化通过',backend)
+        return backend
 
 
 def gpu_backend(exe, preferred=None):
@@ -965,16 +975,19 @@ def preflight(root, exe, cfg, force=False):
     except (OSError, ValueError):
         history=[]
     profile = {k:cfg.get(k) for k in ('CPU','StandardXSAVE','TCG','Backend','HostFingerprint')}
-    profile.update(kernel=digest(kernel),qemu=digest(exe))
+    profile.update(kernel=digest(kernel),qemu=digest(exe),probe=2,screen=cfg.get('Screen'),ram=cfg.get('RAM'))
     last = next((item for item in reversed(history) if isinstance(item,dict) and item.get('profile')==profile),{})
     now=int(time.time())
     if not force and last.get('passed') is True and type(last.get('time')) is int and 0<=now-last['time']<86400:
         print('复用 24 小时内通过的内核与图形初始化测试')
-        return
+        return last.get('backend')
     entry=dict(profile=profile,time=now,passed=False)
     try:
-        graphics_test(exe,kernel,cfg)
+        chosen=graphics_test(exe,kernel,cfg)
+        if chosen in ('gtk','sdl'):
+            entry['backend']=chosen
         entry['passed']=True
+        return entry.get('backend')
     finally:
         entry['phase']=phase
         tmp = path.with_suffix('.new')
@@ -1259,7 +1272,8 @@ def run(root, action, cfg):
         if not (root/'prepared/base-virgl.qcow2').is_file() and not cfg.get('BuildGPU'):
             raise ValueError('请重新确认构建 VirGL 图形镜像')
         if cfg.get('HostFingerprint'):
-            preflight(root,gpu_dir/'qemu-system-x86_64.exe',cfg)
+            backend=preflight(root,gpu_dir/'qemu-system-x86_64.exe',cfg,
+                              force=(root/'prepared/.unclean-virgl').exists() and not (root/'prepared/userdata-virgl.sleep').exists()) or backend
         prepare_gpu(root, gpu_dir/'qemu-img.exe', cfg)
         if not all((root/'prepared'/name).is_file() for name in DISKS):
             raise ValueError('标准安装不完整')
@@ -1289,7 +1303,15 @@ def run(root, action, cfg):
             args.extend(['--gpu','virgl','--display-backend',backend])
         if cfg['Full']:
             args.append('--fullscreen')
-        launch_vm(root, args, runtime/'qemu-img.exe', task_file, report, hardware=cfg, standard_xsave=bool(cfg.get('StandardXSAVE') and not cfg.get('TCG')))
+        try:
+            launch_vm(root, args, runtime/'qemu-img.exe', task_file, report, hardware=cfg, standard_xsave=bool(cfg.get('StandardXSAVE') and not cfg.get('TCG')))
+        except (OSError, RuntimeError, subprocess.SubprocessError):
+            if action=='virgl':
+                try:
+                    (root/'compatibility.json').unlink(missing_ok=True)
+                except OSError:
+                    pass
+            raise
 
 
 if __name__ == '__main__':

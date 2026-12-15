@@ -92,3 +92,7 @@ jobs:
               if p.returncode or b'BdsDxe' not in serial:
                   raise SystemExit('FydeOS UEFI boot manager not detected')
               print(subprocess.check_output([m.battery_tools(root),'version']))
+              import os, sys
+              subprocess.run([sys.executable, '-u', 'tests/sleep_smoke.py'],
+                             env=dict(os.environ, PATH=str(folder)+os.pathsep+os.environ['PATH']),
+                             check=True,timeout=90)
