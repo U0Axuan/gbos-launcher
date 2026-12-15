@@ -98,3 +98,37 @@ func TestLastGoodIsBoundToDisk(t *testing.T) {
 		t.Fatal(s.cfg)
 	}
 }
+
+func TestSimultaneousShares(t *testing.T) {
+	base, err := filepath.EvalSymlinks(t.TempDir())
+	if err != nil {
+		t.Fatal(err)
+	}
+	s := server{host: "localhost", token: "test", busy: true, logDir: filepath.Join(base, "settings", "Logs"), home: filepath.Join(base, "VM"), logfile: filepath.Join(base, "run")}
+	os.WriteFile(s.logfile+".json", []byte(`{"VM":true,"PID":123}`), 0600)
+	defer func() { s.mu.Lock(); s.unmount(); s.mu.Unlock() }()
+	for _, name := range []string{"one", "two"} {
+		path := filepath.Join(base, name)
+		os.Mkdir(path, 0700)
+		send(&s, "POST", s.host, "/test", "", url.Values{"act": {"folder-open"}, "folder": {path}})
+	}
+	if len(s.additional) != 1 || s.mount == nil || s.mount.Password == s.additional[0].Password {
+		t.Fatal(s.folderNote)
+	}
+	send(&s, "POST", s.host, "/test", "", url.Values{"act": {"folder-stop"}, "session": {s.additional[0].snapshot().Session}})
+	if len(s.additional) != 0 || s.mount == nil || filepath.Base(s.mount.Folder) != "two" {
+		t.Fatal("unrelated share closed")
+	}
+}
+
+func TestFrameBoundToLivePID(t *testing.T) {
+	s := server{host: "localhost", token: "test", busy: true, logfile: filepath.Join(t.TempDir(), "log")}
+	os.WriteFile(s.logfile+".json", []byte(`{"VM":true,"PID":12,"Preview":true}`), 0600)
+	os.WriteFile(s.logfile+".png", []byte("frame"), 0600)
+	if send(&s, "GET", "localhost", "/test?ui=frame&pid=13", "", nil).Code != 404 {
+		t.Fatal()
+	}
+	if send(&s, "GET", "localhost", "/test?ui=frame&pid=12", "", nil).Body.String() != "frame" {
+		t.Fatal()
+	}
+}

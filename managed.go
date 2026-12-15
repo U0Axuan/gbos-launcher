@@ -120,7 +120,7 @@ func (s *server) manage(r *http.Request) {
 		c.Screen = "960x540"
 		c.NoAudio = true
 		c.Full = false
-		c.devices = devices{SoftwareGPU: c.SoftwareGPU, Offline: true}
+		c.devices = devices{SoftwareGPU: c.SoftwareGPU, Offline: true, Discard: c.Discard}
 	}
 	autoGPU := action == "launch" && !c.SoftwareGPU
 	if autoGPU {

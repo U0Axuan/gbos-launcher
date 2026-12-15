@@ -89,3 +89,15 @@ class Devices(unittest.TestCase):
                     with self.assertRaises(ValueError):
                         m.preflight(root,exe,cfg)
                 self.assertEqual(probe.call_count,3)
+
+    def test_renderer_probe_no_battery_changes(self):
+        result={}
+        stop=Mock()
+        stop.wait.return_value=False
+        def call(args, **kwargs):
+            return Mock(stdout='GLES: Google, SwiftShader' if 'SurfaceFlinger' in args else '1')
+        with patch('subprocess.run',side_effect=call) as run:
+            v.battery_worker('adb','127.0.0.1:23456',stop,result,False)
+            self.assertTrue(result['boot'])
+            self.assertIn('软件渲染',result['renderer'])
+            self.assertFalse(any('battery' in c.args[0] for c in run.call_args_list))

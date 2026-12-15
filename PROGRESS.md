@@ -140,3 +140,5 @@ Windows CI 49473056020 通过实际 QEMU 固件、QMP、SDL 枚举和平台工�
 
 ## 0.17.0 · P0 第一轮
 多实例按目录隔离、显卡驱动变更后重新探测、QMP 暂停/继续/预览、诊断包、脚本回滚、关机磁盘压缩与扩容已接入。Android 工具在 49474108281 构建并通过 APK 签名检查。Linux QEMU 实测 stop、cont、screendump PNG，73 项 Python 测试与 Go race 通过。待 Windows 集成验证、Android 实机互传验证。仅支持进程内暂停。
+
+0.17 回归补充：核心提交 d1b4396 的 Windows/Linux CI 与上游 QEMU 工作流通过。新增并行共享、预览进程绑定、渲染探测与电量隔离回归。74 项 Python 测试通过。安全启动保留临时写入偏好。
