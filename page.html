@@ -301,7 +301,7 @@ footer.foot form{flex:none}
 {{else}}<a class="btn" href="{{.Path}}">先启动托管虚拟机 →</a>{{end}}</section>{{end}}
 {{else if eq .Tab "vault"}}
 {{if .Busy}}<div class="note">{{.Status}}　<a data-panel="activity" href="{{.Path}}?tab=tasks">查看活动 →</a></div>{{else if .Unclean}}<div class="note">上次运行没有正常结束。请先完成磁盘检查并正常关机。</div>{{else if not .Installed}}<div class="note">请先安装虚拟机。已有独立备份时，先准备相同版本的基础盘。</div>{{else}}<div class="note">{{.Status}}　<a href="{{.Path}}?tab=tasks">查看日志 →</a></div>{{end}}
-<section class="shelf"><div class="between"><h2>创建关机快照</h2><span class="pill">标准用户盘</span></div>
+<section class="shelf"><div class="between"><h2>创建关机快照</h2><span class="pill">{{if .Config.SoftwareGPU}}标准用户盘{{else}}VirGL 加速盘{{end}}</span></div>
 <p>升级或试装软件前保存当前状态。快照依赖原基础盘，建议另存独立备份。</p>
 <form method="post" action="{{.Path}}"><fieldset class="row" {{if or .Busy .Unclean (not .Installed) (not .UserDisk)}}disabled{{end}}>
 <input name="label" type="text" aria-label="快照名称" maxlength="48" placeholder="快照名称，例如：系统升级前">
@@ -408,7 +408,7 @@ footer.foot form{flex:none}
 <form method="post" action="{{.Path}}"><fieldset {{if .Busy}}disabled{{end}}>
 <input type="hidden" name="scope" value="hardware"><section><h2>虚拟硬件</h2><p>建议为 Windows 保留至少一半的内存和处理器资源。</p>
 <div class="grid"><label>处理器核心数<input type="number" min="1" max="32" name="cpu" value="{{.Config.CPU}}" required></label><label>内存大小（GB）<input type="number" min="2" max="64" name="ram" value="{{.Config.RAM}}" required></label></div>
-<label><input type="checkbox" name="softwaregpu" {{if .Config.SoftwareGPU}}checked{{end}}> 使用软件图形和标准用户盘</label><small>默认启动 VirGL。仅在加速不可用或需要访问旧标准盘时切换。两个用户盘独立，当前快照仅保护标准盘。</small>
+<label><input type="checkbox" name="softwaregpu" {{if .Config.SoftwareGPU}}checked{{end}}> 使用软件图形和标准用户盘</label><small>默认启动 VirGL。仅在加速不可用或需要访问旧标准盘时切换。两个用户盘独立，保存后快照和备份随所选模式切换。</small>
 <label>显示后端<select name="backend"><option value="">自动选择</option><option value="sdl" {{if eq .Config.Backend "sdl"}}selected{{end}}>SDL</option><option value="gtk" {{if eq .Config.Backend "gtk"}}selected{{end}}>GTK</option></select></label>
 <label><input type="checkbox" name="tcg" {{if .Config.TCG}}checked{{end}}> CPU 兼容模式（TCG 软件模拟）</label><small>遇到 init 非法指令或 AVX 异常时可尝试。启动和运行会明显变慢，关闭后恢复 WHPX。</small>
 <label><input type="checkbox" name="standardxsave" {{if .Config.StandardXSAVE}}checked{{end}}> WHPX 标准 XSAVE（实验）</label><small>默认关闭。仅在默认模式报告 XSAVE 大小不一致时尝试，保存后重测。</small>

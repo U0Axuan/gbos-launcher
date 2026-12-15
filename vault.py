@@ -55,7 +55,10 @@ def save_point(tool, parent, base, user, base_hash, name, kind, report):
         raise ValueError('请先启动一次并正常关机')
     if parent.is_symlink():
         raise ValueError('请选择普通目录')
-    original = stamp([base, user])
+    inputs = [base,user]
+    if base.name == 'base-virgl.qcow2':
+        inputs.append(base.with_name('base.qcow2'))
+    original = stamp(inputs)
     key = time.strftime('%Y%m%d-%H%M%S-') + uuid.uuid4().hex[:8]
     destination = parent/key
     with tempfile.TemporaryDirectory(dir=parent, prefix='.stage-') as tmp:
@@ -73,7 +76,7 @@ def save_point(tool, parent, base, user, base_hash, name, kind, report):
                     base=base_hash,size=data.stat().st_size,sha256=fingerprint(data))
         (stage/'point.json').write_text(json.dumps(meta,ensure_ascii=False),encoding='utf-8')
         validate_point(tool,stage,base,base_hash,kind)
-        if original != stamp([base,user]):
+        if original != stamp(inputs):
             raise ValueError('源盘发生变化，未发布恢复点')
         stage.rename(destination)
     print('已保存恢复点',destination)
@@ -83,9 +86,12 @@ def save_point(tool, parent, base, user, base_hash, name, kind, report):
 def vault_action(root, action, cfg, tool, report):
     folder = root/'prepared'
     base, user = folder/'base.qcow2', folder/'userdata.qcow2'
-    if (folder/'.unclean').exists():
+    virgl = cfg.get('SoftwareGPU') is False
+    if virgl:
+        base, user = folder/'base-virgl.qcow2', folder/'userdata-virgl.qcow2'
+    if (folder/('.unclean-virgl' if virgl else '.unclean')).exists():
         raise ValueError('请完成异常磁盘检查并正常关机后重试')
-    store = root/'snapshots'
+    store = root/('snapshots-virgl' if virgl else 'snapshots')
     if store.is_symlink() or store.resolve().parent != root.resolve():
         raise ValueError('快照路径无效')
     if action in ('recycle','undelete','purge'):
@@ -114,10 +120,23 @@ def vault_action(root, action, cfg, tool, report):
             raise ValueError('同名快照已存在')
         return src.rename(dest)
     report('只读检查当前磁盘')
-    check_disks(folder,tool,True)
-    original = stamp([base,user])
+    if virgl:
+        for disk,parent in ((folder/'base.qcow2',None),(base,folder/'base.qcow2'),(user,base)):
+            if disk == user and not disk.exists():
+                continue
+            backing = image_info(tool,disk).get('backing-filename')
+            if backing and (not parent or (folder/backing).resolve()!=parent.resolve()):
+                raise ValueError('VirGL 磁盘依赖异常，已停止')
+            disk_op(tool,'check','-f','qcow2',disk)
+    else:
+        check_disks(folder,tool,True)
+    inputs = [base,user] + ([folder/'base.qcow2'] if virgl else [])
+    original = stamp(inputs)
     report('核对基础盘版本')
     base_hash = fingerprint(base)
+    if virgl:
+        chain = 'virgl:'+fingerprint(folder/'base.qcow2')+':'+base_hash
+        base_hash = hashlib.sha256(chain.encode()).hexdigest()
     if action in ('snapshot','backup'):
         label = cfg.get('Label','').strip() or ('完整备份' if action=='backup' else '手动快照')
         parent = store
@@ -147,12 +166,12 @@ def vault_action(root, action, cfg, tool, report):
     candidate = folder/('.restore-'+uuid.uuid4().hex+'.tmp')
     try:
         if image_info(tool,data).get('backing-filename'):
-            disk_op(tool,'convert','-f','qcow2','-O','qcow2','-B','base.qcow2','-F','qcow2',data,candidate)
+            disk_op(tool,'convert','-f','qcow2','-O','qcow2','-B',base.name,'-F','qcow2',data,candidate)
         else:
             shutil.copyfile(data,candidate)
         disk_op(tool,'check','-f','qcow2',candidate)
         disk_op(tool,'compare','-f','qcow2','-F','qcow2',data,candidate)
-        if original != stamp([base,user]):
+        if original != stamp(inputs):
             raise ValueError('原盘发生变化，已取消替换')
         os.replace(candidate,user)
     finally:

@@ -21,8 +21,11 @@ type point struct {
 
 var pointID = regexp.MustCompile(`^[0-9]{8}-[0-9]{6}-[0-9a-f]{8}$`)
 
-func points(home string, bin bool) ([]point, string) {
+func points(home string, bin, virgl bool) ([]point, string) {
 	dir := filepath.Join(home, "snapshots")
+	if virgl {
+		dir = filepath.Join(home, "snapshots-virgl")
+	}
 	entries, err := os.ReadDir(dir)
 	if err != nil && !os.IsNotExist(err) {
 		return nil, "无法读取快照目录。"
@@ -62,8 +65,12 @@ func points(home string, bin bool) ([]point, string) {
 var vaultStatus = map[string]string{"recycle": "已移入回收站，可随时还原。", "undelete": "已移回快照列表，用户盘未变更。", "purge": "已永久删除该快照。", "snapshot": "快照已创建并校验。", "verify": "恢复点校验通过。", "restore": "用户盘已恢复，可从快照列表撤销。", "backup": "独立备份已完成，具体目录见任务日志。", "import-backup": "已从独立备份恢复。"}
 
 func (s *server) vaultRequest(action, base, key, confirm string) bool {
-	if !prepared(s.home) || filesExist(s.home, "prepared/.unclean") {
-		s.status = "请先完成标准虚拟机安装和磁盘检查，并正常关机。"
+	marker := "prepared/.unclean"
+	if !s.cfg.SoftwareGPU {
+		marker += "-virgl"
+	}
+	if !prepared(s.home) || filesExist(s.home, marker) || (!s.cfg.SoftwareGPU && !filesExist(s.home, "prepared/base-virgl.qcow2")) {
+		s.status = "请先完成当前模式的安装和磁盘检查，并正常关机。"
 		return false
 	}
 	if (action == "restore" || action == "import-backup") && confirm != "yes" {

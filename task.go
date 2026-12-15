@@ -112,9 +112,12 @@ func (s *server) decorate(v *view, tab string) {
 	s.storage(v)
 	v.VirGL = filesExist(s.home, "prepared/base-virgl.qcow2")
 	v.UserDisk = filesExist(s.home, "prepared/userdata.qcow2")
+	if !s.cfg.SoftwareGPU {
+		v.UserDisk = filesExist(s.home, "prepared/userdata-virgl.qcow2")
+	}
 	if v.Tab == "vault" {
-		v.Points, v.PointSummary = points(s.home, false)
-		v.Trashed, v.BinSummary = points(s.home, true)
+		v.Points, v.PointSummary = points(s.home, false, !s.cfg.SoftwareGPU)
+		v.Trashed, v.BinSummary = points(s.home, true, !s.cfg.SoftwareGPU)
 	}
 	v.Task = s.progress()
 	v.Events = append([]event(nil), s.events...)

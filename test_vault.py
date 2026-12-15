@@ -105,3 +105,18 @@ class VaultTest(unittest.TestCase):
         self.io(self.user,'write -P 41 4k 4k')
         self.op('restore',Point=point.name)
         self.io(self.user,'read -P 22 4k 4k')
+
+    def test_virgl_separate_restore(self):
+        gpu=self.base.parent/'base-virgl.qcow2'
+        disk=self.base.parent/'userdata-virgl.qcow2'
+        for parent, child in [(self.base,gpu),(gpu,disk)]:
+            self.call('qemu-img','create','-f','qcow2','-F','qcow2','-b',parent,child)
+        self.io(disk,'write -P 33 4k 4k')
+        point=self.op('snapshot',SoftwareGPU=False)
+        self.assertEqual(point.parent.name,'snapshots-virgl')
+        self.io(disk,'write -P 44 4k 4k')
+        self.op('restore',SoftwareGPU=False,Point=point.name)
+        self.io(disk,'read -P 33 4k 4k')
+        self.io(self.user,'read -P 22 4k 4k')
+        with self.assertRaises((FileNotFoundError,ValueError)):
+            self.op('verify',SoftwareGPU=True,Point=point.name)

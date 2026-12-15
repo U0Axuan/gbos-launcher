@@ -58,16 +58,37 @@ jobs:
               cmd[cmd.index('-display')+1]='none'
               import time
               print('firmware bytes', (folder/'share/edk2-x86_64-code.fd').stat().st_size)
-              with subprocess.Popen(cmd,cwd=root,stdin=subprocess.PIPE,stdout=subprocess.PIPE,stderr=subprocess.PIPE) as p:
-                  time.sleep(12)
-                  if p.poll() is None:
-                      out,err=p.communicate(b'{"execute":"qmp_capabilities"}\n{"execute":"query-status"}\n{"execute":"quit"}\n',timeout=20)
-                  else:
-                      out,err=p.communicate()
-              print(out[:600],err[-800:])
-              serial=root/'serial.log'
-              if serial.exists():
-                  print(serial.read_bytes()[-450:])
-              if p.returncode or b'"QMP"' not in out or b'"running"' not in out:
-                  raise SystemExit('FydeOS UEFI device setup failed')
+              import vmops, json, threading
+              with subprocess.Popen(cmd,cwd=root,stdin=subprocess.PIPE,stdout=subprocess.PIPE,bufsize=0) as p:
+                  timer=threading.Timer(50,p.kill)
+                  timer.start()
+                  try:
+                      if 'QMP' not in json.loads(p.stdout.readline()):
+                          raise RuntimeError('QMP hello failed')
+                      for name in ['qmp_capabilities','query-status','quit']:
+                          vmops.request(p,name)
+                          for line in p.stdout:
+                              msg=json.loads(line)
+                              if 'error' in msg:
+                                  raise RuntimeError(msg)
+                              if msg.get('id')==name:
+                                  print(name,msg)
+                                  if name=='query-status' and not msg['return']['running']:
+                                      raise RuntimeError(msg)
+                                  break
+                          else:
+                              raise RuntimeError('Missing QMP response')
+                          if name=='query-status':
+                              time.sleep(12)
+                  finally:
+                      if p.poll() is None:
+                          try:
+                              p.wait(timeout=3)
+                          except subprocess.TimeoutExpired:
+                              p.kill()
+                      timer.cancel()
+              serial=(root/'serial.log').read_bytes()
+              print(serial[-450:])
+              if p.returncode or b'BdsDxe' not in serial:
+                  raise SystemExit('FydeOS UEFI boot manager not detected')
               print(subprocess.check_output([m.battery_tools(root),'version']))
