@@ -277,7 +277,8 @@ def monitor(proc, control, serial, report, guest=None, sleep=None):
                 send('qmp_capabilities')
             if msg.get('id') == 'qmp_capabilities' and 'return' in msg:
                 ready = not disconnected
-                send('query-status')
+                if not sleep or not sleep.loading:
+                    send('query-status')
             if msg.get('id') == 'query-status' and 'return' in msg:
                 state = msg['return']['status']
             if msg.get('event') in ('STOP','RESUME'):
@@ -335,7 +336,7 @@ def monitor(proc, control, serial, report, guest=None, sleep=None):
                         preview=False
                         control.with_suffix('.png').unlink(missing_ok=True)
                         print('预览已自动停止，虚拟机继续运行')
-                if ready and not closing.is_set() and not pending:
+                if ready and not closing.is_set() and not pending and not (sleep and (sleep.saving or sleep.loading)):
                     if preview and not capture and snap:
                         if send('screendump',{'filename':str(snap),'format':'png'}):
                             capture=now

@@ -11,7 +11,7 @@ import (
 
 type transfer struct {
 	CanSleep, Preview, Frozen, Desktop bool
-	Renderer, DataUsage                string
+	SleepProbe, Renderer, DataUsage    string
 	Phase, RouteNote, Failure          string
 	Sampled                            bool
 	CPUPercent, Reads, Writes          float64
@@ -150,6 +150,9 @@ func (s *server) decorate(v *view, tab string) {
 		v.SharedRecovery = s.recoverySource() != ""
 	}
 	v.Task = s.progress()
+	if s.safeRun {
+		v.Task.CanSleep = false
+	}
 	s.rememberGood(v.Task)
 	v.Events = append([]event(nil), s.events...)
 	v.Sharing = s.link != nil && time.Now().Before(s.link.expires) && s.link.pid == v.Task.PID && v.Task.VM

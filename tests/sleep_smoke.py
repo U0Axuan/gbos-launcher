@@ -24,15 +24,18 @@ with tempfile.TemporaryDirectory() as tmp:
             timer.start()
             actions=[]
             def report(label,**t):
-                print(label,t.get('Boot'))
+                print(label,t.get('Boot'),actions,t['CanPower'])
                 if not actions and t['CanPower']:
                     if loading:
                         assert not state.path.exists()
                         actions.append('restored')
-                        v.request(proc,'quit')
+                        control.write_text('freeze')
                     else:
                         actions.append('freeze')
                         control.write_text('freeze')
+                elif actions==['restored'] and t['Frozen']:
+                    v.request(proc,'quit')
+                    actions.append('confirmed')
                 elif actions==['freeze'] and t['Frozen'] and t['CanSleep']:
                     actions.append('save')
                     control.write_text('hibernate')
@@ -46,7 +49,7 @@ with tempfile.TemporaryDirectory() as tmp:
                 else:
                     raise AssertionError('incompatible restore allowed')
             except v.UnconfirmedShutdown:
-                assert loading and actions==['restored']
+                assert loading and actions==['restored','confirmed']
             finally:
                 timer.cancel()
                 if proc.poll() is None: proc.kill()

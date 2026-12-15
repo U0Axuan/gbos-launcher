@@ -669,6 +669,43 @@ def kernel_test(exe, medium, kernel, cfg):
     print('Android 内核用户态 AVX 与 YMM 测试通过')
 
 
+def sleep_probe(exe, cfg, backend):
+    """Use only a disposable AVX boot disk. Never attach an installed VM."""
+    tcg=cfg.get('TCG',False)
+    with tempfile.TemporaryDirectory() as tmp:
+        stage=Path(tmp)
+        tool=exe.with_name('qemu-img.exe')
+        disk=stage/'probe.qcow2'
+        with (stage/'boot.img').open('wb') as f:
+            f.write(AVX_BOOT)
+            f.truncate(4*1024**2)
+        disk_op(tool,'convert','-f','raw','-O','qcow2',stage/'boot.img',disk)
+        cmd=[exe]
+        if (exe.parent/'share').is_dir():
+            cmd+=['-L',exe.parent/'share']
+        cmd+=['-machine','q35','-accel','tcg' if tcg else 'whpx',
+              '-cpu','max' if tcg else WHPX_CPU,'-m','256','-nic','none','-vga','none',
+              '-smp',str(cfg['CPU']),'-no-reboot','-device','isa-debug-exit,iobase=0xf4,iosize=4',
+              '-drive','file=probe.qcow2,format=qcow2,if=virtio']
+        if backend:
+            cmd+=['-display',backend+',gl=on','-device',
+                  'virtio-gpu-gl-pci,xres=960,yres=540,edid=off,romfile=,addr=02.0']
+        else:
+            cmd+=['-display','none']
+        result=subprocess.run(cmd+['-S','-monitor','stdio'],cwd=stage,input=b'savevm gbtest\nquit\n',
+                              capture_output=True,timeout=45)
+        info=json.loads(disk_op(tool,'info','-f','qcow2','--output=json',disk))
+        if result.returncode or not any(s.get('name')=='gbtest' and s.get('vm-state-size')
+                                        for s in info.get('snapshots',[])):
+            print('设备未确认保存',result.stderr[-500:].decode('utf8','replace'))
+            return False
+        restored=subprocess.run(cmd+['-loadvm','gbtest'],cwd=stage,capture_output=True,timeout=45)
+        if restored.returncode!=33:
+            print('恢复后测试客体未完成 AVX 指令',restored.stderr[-500:].decode('utf8','replace'))
+            return False
+        return True
+
+
 def graphics_test(exe, kernel, cfg):
     tcg = cfg.get('TCG',False)
     with tempfile.TemporaryDirectory() as tmp:
@@ -1227,7 +1264,18 @@ def run(root, action, cfg):
         begin('qemu','检查并更新 QEMU')
         ensure_qemu(root, cfg['China'], bool(cfg.get('DirectGit')))
         folder = find_qemu(root)
-        return preflight(root,folder/'qemu-system-x86_64.exe',cfg,force=True)
+        exe=folder/'qemu-system-x86_64.exe'
+        backend=preflight(root,exe,cfg,force=True)
+        begin('gl_test','正在用临时客体测试当前加速器和 VirGL 跨进程恢复')
+        try:
+            passed=sleep_probe(exe,cfg,backend)
+        except (OSError,ValueError,subprocess.SubprocessError) as err:
+            print('无法完成临时休眠测试',err)
+            passed=False
+        result='临时客体已跨进程恢复并通过 AVX 测试' if passed else '休眠测试未通过，请使用暂停或正常关机'
+        print(result)
+        report(result,SleepProbe=result)
+        return
     if action=='update':
         for software,name in ((True,'userdata.qcow2'),(False,'userdata-virgl.qcow2')):
             if (root/'prepared'/name).is_file():
