@@ -11,6 +11,9 @@ permissions:
 jobs:
   check:
     runs-on: windows-latest
+    env:
+      PYTHONPATH: ${{ github.workspace }}
+      PYTHONUTF8: "1"
     timeout-minutes: 15
     steps:
       - uses: actions/checkout@11bd71901bbe5b1630ceea73d27597364c9af683
