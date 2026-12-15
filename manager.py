@@ -390,7 +390,7 @@ def parallel_qemu(target):
     if start > size:
         raise ValueError('QEMU 缓存大小异常')
     stop = Event()
-    source = 'QEMU 12.0.0-rc4 · 官方四路'
+    source = 'QEMU 11.1.94 · 官方四路'
     checkpoint(source, start, size)
     print(source, '续传起点', start, '字节')
 
@@ -484,7 +484,7 @@ def download_qemu(target, china):
                 raise
             print('QEMU 分段下载失败，回退单路', err)
             route_note = 'QEMU 分段请求未完成，已切换官方单路下载。'
-    download(target, [('QEMU 12.0.0-rc4 · 官方单路', QEMU_URL)], QEMU_HASH)
+    download(target, [('QEMU 11.1.94 · 官方单路', QEMU_URL)], QEMU_HASH)
 
 
 def validate_bundle(folder):
@@ -492,6 +492,8 @@ def validate_bundle(folder):
                 'libglib-2.0-0.dll', 'share/bios-256k.bin', 'VERSION')
     if not all((folder / name).is_file() for name in required):
         raise ValueError('便携 QEMU 文件不完整')
+    if (folder / "VERSION").read_text().strip() != "11.1.94":
+        raise ValueError("QEMU 版本与已验证的 20261213 构建不符")
 
 
 def portable_qemu(root, china, direct=False):

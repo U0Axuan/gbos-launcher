@@ -342,8 +342,8 @@ footer.foot form{flex:none}
 {{if .Next}}<input type="hidden" name="tag" value="{{.Next}}"><button class="primary" name="act" value="upgrade" {{if or .Busy .Checking}}disabled{{end}}>下载并安装 {{.Next}}</button>{{end}}</form>
 <p class="line">校验 SHA-256 后，替换前后各执行一次启动自检。替换后自检失败会尝试恢复旧版，成功更新则保留备份。退出后重新打开生效，虚拟磁盘保持原样。</p></section>
 
-<section><h2>上游启动脚本</h2><p>{{if .Version}}当前版本 {{.Version}}。只更新上游脚本和配套资源，保留现有虚拟磁盘。</p>
-<form method="post" action="{{.Path}}"><input type="hidden" name="trust" value="yes"><button name="act" value="update" {{if .Busy}}disabled{{end}}>更新上游脚本</button></form>
+<section><h2>上游启动脚本</h2><p>{{if .Version}}当前版本 {{.Version}}。只更新组件和配套资源，保留现有虚拟磁盘。</p>
+<form method="post" action="{{.Path}}"><input type="hidden" name="trust" value="yes"><button name="act" value="update" {{if .Busy}}disabled{{end}}>更新组件</button></form>
 {{else}}首次安装时自动获取。</p>{{end}}
 <div class="line between"><b>系统镜像</b><small>Ruby 16452207　·　当前不支持系统升级</small></div></section>
 <section><h2>QEMU 运行环境</h2><p>{{.Qemu}}。首次升级约 190 MiB，自动校验 SHA-512。启动、加速测试和更新组件均使用新版本。</p></section>

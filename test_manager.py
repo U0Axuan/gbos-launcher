@@ -143,6 +143,7 @@ class ManagerTest(unittest.TestCase):
         (folder/'.gbos-source').write_text(m.QEMU_HASH)
         for name in ['qemu-img.exe','qemu-system-x86_64.exe','VERSION','libglib-2.0-0.dll','share/bios-256k.bin']:
             (folder/name).touch()
+        (folder/"VERSION").write_text("11.1.94")
         m.ensure_qemu(self.root)
         self.assertEqual(run.call_count,2)
         self.assertEqual(run.call_args.args[0][1],'--version')
@@ -165,7 +166,7 @@ class ManagerTest(unittest.TestCase):
                 for name in ('qemu-system-x86_64.exe','qemu-img.exe','SDL2.dll',
                              'libglib-2.0-0.dll','share/bios-256k.bin','qemu-system-arm.exe'):
                     (target/name).touch()
-                (target/'VERSION').write_text('12.0.0-rc4')
+                (target/'VERSION').write_text('11.1.94')
         run.side_effect = extract
         dest = m.portable_qemu(self.root,True)
         self.assertEqual(dest,self.root/'qemu-20261213')

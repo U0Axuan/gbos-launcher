@@ -212,6 +212,6 @@ func (s *server) manage(r *http.Request) {
 			s.status = vaultStatus[action]
 			return
 		}
-		s.status = map[string]string{"gpucheck": "客体内核 AVX 与 OpenGL 初始化通过，实际渲染器仍需核实。", "virgl": "VirGL 虚拟机已退出。", "launch": "虚拟机进程已退出。", "install": "虚拟机已就绪。", "update": "上游脚本检查更新完成。"}[action]
+		s.status = map[string]string{"gpucheck": "客体内核 AVX 与 OpenGL 初始化通过，实际渲染器仍需核实。", "virgl": "VirGL 虚拟机已退出。", "launch": "虚拟机进程已退出。", "install": "虚拟机已就绪。", "update": "脚本和 QEMU 检查更新完成。"}[action]
 	}()
 }

@@ -129,3 +129,5 @@ Go race 38 项、Python 58 项、双平台 vet、Windows 交叉编译、原生�
 
 ## 0.15.3
 标准 XSAVE 在 Ryzen 3700U 上仍报 832 != 576。升级至 20261213 Windows QEMU，独立版本目录，取消旧版选择。每日比对上游日期和摘要。Windows 部署及实机 WHPX 分别验收。
+
+Windows CI 49445455246 实际部署 20261213 包，VERSION 与两个程序均为 11.1.94（v11.2.0-rc4），确认 VirGL 设备与 SDL 可枚举。按二进制结果校正官网历史记录中的版本差异并增加 VERSION 校验。64 项 Python 测试、Go race 和交叉编译通过。未实测宿主 WHPX。

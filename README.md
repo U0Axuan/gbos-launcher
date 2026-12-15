@@ -1,4 +1,8 @@
-# GBOS Launcher 0.15.2 · Windows x64 测试版
+# GBOS Launcher 0.15.3 · Windows x64 测试版
+
+## 0.15.3 运行时升级
+
+启动、更新组件或测试时自动部署上游 Windows 20261213 版 QEMU，保留原有磁盘。切换后请重新为 VM/qemu-20261213/qemu-system-x86_64.exe 设置显卡偏好。先关闭「CPU 兼容模式」和「WHPX 标准 XSAVE」，保存并测试 AVX 和 OpenGL。测试通过再启动。
 
 通过 WebView2 独立窗口管理 Googlebook OS 社区虚拟机。基于 [gbos-win-whpx](https://github.com/ArtemPozharov/gbos-win-whpx)，与 Google、Lenovo 无隶属关系。
 
@@ -42,7 +46,7 @@
 
 备份未加密。只导入自己信任的备份，校验值只用于识别损坏。请保留足够空间容纳恢复前快照和新盘副本。标准迁移会复制本地快照，外部备份保留在原位置。
 
-## 0.15.2 图形加速测试版
+## 0.15.3 图形加速测试版
 
 1. 在「虚拟机配置」保存 CPU 模式。取消 CPU 兼容模式使用 WHPX，勾选后使用 TCG。标准启动仍使用 SwiftShader。
 2. 双显卡电脑可打开 Windows 图形设置，为实际使用的 qemu-system-x86_64.exe 指定目标 GPU。显卡列表只表示 Windows 枚举结果。
@@ -83,16 +87,16 @@
 ## 更新与测速
 
 - 「设置 → 下载与加速」可开启启动时检查更新，默认关闭。也可在「设置 → 版本与组件」手动查询。检查会访问 GitHub 官方 Releases API，包含测试版，仅识别 v主版.次版.修订号 和对应的 GBOS-Launcher-v版本号-windows-x64.zip。仅推送源码不会触发更新。
-- 点击「下载并安装」后，验证 GitHub API 提供的 SHA-256 与 Windows x64 文件格式。只替换当前 EXE，保留同目录 .v0.15.2.bak 文件。退出后重新打开生效。目标不可写时请手动解压新版。需要回退时，退出后将当前 EXE 移到其他目录，再把备份改名为 GBOS-Launcher.exe。EXE 未签名。
+- 点击「下载并安装」后，验证 GitHub API 提供的 SHA-256 与 Windows x64 文件格式。只替换当前 EXE，保留同目录 .v0.15.3.bak 文件。退出后重新打开生效。目标不可写时请手动解压新版。需要回退时，退出后将当前 EXE 移到其他目录，再把备份改名为 GBOS-Launcher.exe。EXE 未签名。
 - 「开始测速」并发访问 GitHub 直连、gh-proxy.org、Google、QEMU 官方站和已填写的镜像。即使关闭加速，主动测速仍会访问这些服务。每条线路最多读取 512 KiB 并检查 ZIP 或 EXE 文件头，速度包含连接耗时。仅在启用加速时，本次会话按两组测试结果调整下载顺序。失败后尝试备选源。更改加速开关、镜像地址或重启会清除测速结果。
-- 下载 [Windows QEMU 12.0.0-rc4](https://qemu.weilnetz.de/w64/2026/)（SHA-512）与 7-Zip（SHA-256），校验后解压至 VM/qemu-20261213。不覆盖旧目录，不再使用旧版。
+- 下载 [Windows QEMU 11.1.94](https://qemu.weilnetz.de/w64/2026/)（SHA-512）与 7-Zip（SHA-256），校验后解压至 VM/qemu-20261213。不覆盖旧目录，不再使用旧版。
 - 通过测试的范围包括实际 Windows 压缩包内容检查、模拟线路回退、下载校验和临时文件替换。Windows 上正在运行的 EXE 更新和完整 WHPX 启动仍需实测。
 
 ## 下载和更新
 
 - 中国区加速默认开启。首装经第三方 gh-proxy.org 获取固定版本源码，失败回退 GitHub。两条线路都核对固定 SHA-256。关闭加速可全程直连。
 - Ruby 16452207 恢复包默认尝试 Google 官方四路分段下载，不支持时回退单路。可选填同版本 HTTPS 镜像直链，失败回退 Google。重试会尝试从 .part 续传。始终校验恢复包 SHA-256。没有内置第三方 Google 恢复包托管站。
-- 关机后「设置 → 版本与组件 → 更新上游脚本」从 GitHub 官方 API 获取上游 HEAD 并下载对应代码，后续启动会运行新版本。仅在信任上游时操作。更新保留 prepared 和 downloads，替换失败尝试回滚，旧代码位于 VM 同级 backup-*。不更新客体系统、QEMU 或启动器本身。
+- 关机后「设置 → 版本与组件 → 更新组件」从 GitHub 官方 API 获取上游 HEAD 并下载对应代码，后续启动会运行新版本。仅在信任上游时操作。更新保留 prepared 和 downloads，替换失败尝试回滚，旧代码位于 VM 同级 backup-*。不更新客体系统、QEMU 或启动器本身。
 - 默认数据位于 %LOCALAPPDATA%/GBOS Launcher/VM，设置和日志位于 %APPDATA%/GBOS Launcher。镜像地址明文保存。重要磁盘请自行备份。
 - 未签名。上游可能开放本机 ADB 端口。不要使用主账号或放入敏感资料。未完成 Windows 实机启动及中国大陆网络测速。
 

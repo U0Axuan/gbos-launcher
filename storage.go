@@ -107,7 +107,7 @@ func (s *server) storage(v *view) {
 	}
 	v.Qemu = "将自动安装新版 QEMU"
 	if filesExist(filepath.Join(s.home, "qemu-20261213"), "qemu-img.exe", "qemu-system-x86_64.exe", ".gbos-source") {
-		v.Qemu = "已安装 QEMU 12.0.0-rc4"
+		v.Qemu = "已安装 QEMU 11.1.94"
 	}
 }
 func (s *server) diagnose() {
