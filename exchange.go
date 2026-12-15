@@ -2,6 +2,7 @@ package main
 
 import (
 	"crypto/rand"
+	"crypto/sha256"
 	"crypto/subtle"
 	"encoding/base32"
 	"fmt"
@@ -9,6 +10,7 @@ import (
 	"mime"
 	"net"
 	"net/http"
+	"os"
 	"path/filepath"
 	"strings"
 	"time"
@@ -162,6 +164,43 @@ func (s *server) exchangeHTTP(w http.ResponseWriter, r *http.Request, guest bool
 		http.Error(w, "连接已失效，请返回启动器重新开启。", 410)
 		return
 	}
+	if guest && op == "apk" && r.Method == http.MethodGet {
+		exe, e := os.Executable()
+		if e != nil {
+			http.NotFound(w, r)
+			return
+		}
+		data, e := os.ReadFile(filepath.Join(filepath.Dir(exe), "GBOS-Guest-Tools.apk"))
+		if e != nil || fmt.Sprintf("%x", sha256.Sum256(data)) != "08403fc1b929021e2d6a5fdfe3957423a393d357911bbbda2a1cfa6be9600564" {
+			http.Error(w, "请在电脑上解压包含 Guest Tools 的完整测试包。", 404)
+			return
+		}
+		w.Header().Set("Content-Type", "application/vnd.android.package-archive")
+		w.Header().Set("Content-Disposition", "attachment; filename=GBOS-Guest-Tools.apk")
+		w.Write(data)
+		return
+	}
+	if guest && op == "text" {
+		w.Header().Set("Content-Type", "text/plain; charset=utf-8")
+		if r.Method == http.MethodGet {
+			io.WriteString(w, v.Inbox.Text)
+			return
+		}
+		data, e := io.ReadAll(http.MaxBytesReader(w, r.Body, 65536))
+		if e != nil || len(data) == 0 {
+			http.Error(w, "invalid text", 400)
+			return
+		}
+		s.mu.Lock()
+		defer s.mu.Unlock()
+		if s.link != x || !s.validExchange() {
+			http.Error(w, "expired", 410)
+			return
+		}
+		x.sent[1] = parcel{Text: string(data), Size: fmt.Sprintf("%d B", len(data))}
+		w.WriteHeader(200)
+		return
+	}
 	if r.Method == http.MethodGet {
 		if op == "get" && v.Inbox.Name != "" {
 			w.Header().Set("Content-Type", "application/octet-stream")
@@ -210,3 +249,4 @@ func (s *server) exchangeHTTP(w http.ResponseWriter, r *http.Request, guest bool
 	}
 	http.Redirect(w, r, dest, 303)
 }
+func (p parcel) PNG() bool { return len(p.data) > 8 && http.DetectContentType(p.data) == "image/png" }

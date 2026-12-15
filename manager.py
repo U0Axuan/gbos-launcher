@@ -248,10 +248,12 @@ def swap_components(root, src, version):
         raise
 
 
-def install_code(root, update, china, direct=False):
+def install_code(root, update, china, direct=False, reset=False):
     marker = root / '.version'
     current = marker.read_text().strip() if marker.exists() else ''
     intact = all((root / name).is_file() for name in CORE)
+    if reset:
+        current=''
     if current and intact and not update:
         return
     version = current or PIN
@@ -816,7 +818,101 @@ def fyde_live(root, cfg):
                 print('未正常关机，临时写入已丢弃')
 
 
+def preflight(root, exe, cfg, force=False):
+    kernel = root/'prepared/kernel'
+    path = root/'compatibility.json'
+    try:
+        history = json.loads(path.read_text(encoding='utf-8'))
+        if not isinstance(history,list):
+            history=[]
+    except (OSError, ValueError):
+        history=[]
+    profile = {k:cfg.get(k) for k in ('CPU','StandardXSAVE','TCG','Backend','HostFingerprint')}
+    profile.update(kernel=digest(kernel),qemu=digest(exe))
+    last = next((item for item in reversed(history) if isinstance(item,dict) and item.get('profile')==profile),{})
+    now=int(time.time())
+    if not force and last.get('passed') is True and type(last.get('time')) is int and 0<=now-last['time']<86400:
+        print('复用 24 小时内通过的内核与图形初始化测试')
+        return
+    entry=dict(profile=profile,time=now,passed=False)
+    try:
+        graphics_test(exe,kernel,cfg)
+        entry['passed']=True
+    finally:
+        entry['phase']=phase
+        tmp = path.with_suffix('.new')
+        try:
+            tmp.write_text(json.dumps(history[-19:]+[entry]),encoding='utf-8')
+            tmp.replace(path)
+        except OSError:
+            print('未保存兼容性记录，下次将重新测试')
+
+
+def maintain_disk(root, cfg, tool, expand):
+    folder = root/'prepared'
+    suffix = '' if cfg.get('SoftwareGPU',True) else '-virgl'
+    user = folder/('userdata'+suffix+'.qcow2')
+    base = folder/('base'+suffix+'.qcow2')
+    if (folder/('.unclean'+suffix)).exists() or user.is_symlink() or not user.is_file():
+        raise ValueError('请先正常启动并关机')
+    before = user.stat()
+    info = json.loads(disk_op(tool,'info','-f','qcow2','--output=json',user))
+    size = info['virtual-size']
+    target = int(cfg['Target']) * 1024**3 if expand else size
+    if expand and not size < target <= 2048*1024**3:
+        raise ValueError('新容量须大于当前容量且不超过 2048 GiB')
+    if shutil.disk_usage(folder).free < before.st_size*2 + 1024**3:
+        raise OSError(28,'空间不足，请为临时副本和快照留出空间')
+    vault_action(root,'snapshot',dict(cfg,Label='扩容前' if expand else '压缩前'),tool,report)
+    candidate=folder/('.maint-'+str(time.time_ns())+'.tmp')
+    try:
+        options=[]
+        if info.get('backing-filename'):
+            options=['-B',base.name,'-F','qcow2']
+        report('正在生成磁盘副本')
+        disk_op(tool,'convert','-f','qcow2','-O','qcow2',*options,user,candidate)
+        if expand:
+            disk_op(tool,'resize','-f','qcow2',candidate,str(target))
+        disk_op(tool,'check','-f','qcow2',candidate)
+        disk_op(tool,'compare','-f','qcow2','-F','qcow2',user,candidate)
+        current = user.stat()
+        if (before.st_size,before.st_mtime_ns)!=(current.st_size,current.st_mtime_ns):
+            raise ValueError('操作期间源盘发生变化')
+        if not expand and candidate.stat().st_size>=before.st_size:
+            print('没有额外可回收空间，保留原盘')
+            return
+        candidate.replace(user)
+        print('磁盘校验通过，原文件字节数',before.st_size,'当前',user.stat().st_size)
+    finally:
+        candidate.unlink(missing_ok=True)
+
+
+def repair_qemu(root, cfg):
+    dest=root/('qemu-'+QEMU_BUILD)
+    old=root/('qemu-backup-'+str(time.time_ns()))
+    with tempfile.TemporaryDirectory(dir=root.parent) as tmp:
+        stage=Path(tmp)
+        fresh=portable_qemu(stage,cfg['China'],bool(cfg.get('DirectGit')))
+        if dest.exists():
+            dest.rename(old)
+        try:
+            fresh.rename(dest)
+        except Exception:
+            if old.exists():
+                old.rename(dest)
+            raise
+
+
 def run(root, action, cfg):
+    if action=='repair':
+        begin('qemu','正在重装校验过的 QEMU')
+        repair_qemu(root,cfg)
+        return
+    if action=='rollback':
+        begin('scripts','恢复经过验证的上游脚本')
+        recover_components(root)
+        install_code(root,False,cfg['China'],bool(cfg.get('DirectGit')),reset=True)
+        return
     if action == 'fyde':
         begin('qemu','正在准备 FydeOS 试用环境')
         return fyde_live(root, cfg)
@@ -830,6 +926,9 @@ def run(root, action, cfg):
         if not qemu:
             raise RuntimeError('请先准备 QEMU')
         return vault_action(root, action, cfg, qemu/'qemu-img.exe', report)
+    if action in ('compact','expand'):
+        ensure_qemu(root,cfg['China'],bool(cfg.get('DirectGit')))
+        return maintain_disk(root,cfg,find_qemu(root)/'qemu-img.exe',action=='expand')
     if action == 'migrate':
         qemu = find_qemu(root)
         if not qemu:
@@ -840,7 +939,14 @@ def run(root, action, cfg):
         begin('qemu','检查并更新 QEMU')
         ensure_qemu(root, cfg['China'], bool(cfg.get('DirectGit')))
         folder = find_qemu(root)
-        return graphics_test(folder/'qemu-system-x86_64.exe', root/'prepared/kernel', cfg)
+        return preflight(root,folder/'qemu-system-x86_64.exe',cfg,force=True)
+    if action=='update':
+        for software,name in ((True,'userdata.qcow2'),(False,'userdata-virgl.qcow2')):
+            if (root/'prepared'/name).is_file():
+                begin('snapshot','正在创建组件更新前的恢复点')
+                ensure_qemu(root,cfg['China'],bool(cfg.get('DirectGit')))
+                vault_action(root,'snapshot',dict(cfg,SoftwareGPU=software,Label='更新组件前'),
+                             find_qemu(root)/'qemu-img.exe',report)
     begin('scripts', '正在检查运行组件')
     install_code(root, action == 'update', cfg['China'], bool(cfg.get('DirectGit')))
     begin('qemu', '正在准备 QEMU')
@@ -868,17 +974,19 @@ def run(root, action, cfg):
     if action == 'virgl':
         if not (root/'prepared/base-virgl.qcow2').is_file() and not cfg.get('BuildGPU'):
             raise ValueError('请重新确认构建 VirGL 图形镜像')
+        if cfg.get('HostFingerprint'):
+            preflight(root,gpu_dir/'qemu-system-x86_64.exe',cfg)
         prepare_gpu(root, gpu_dir/'qemu-img.exe', cfg)
         if not all((root/'prepared'/name).is_file() for name in DISKS):
             raise ValueError('标准安装不完整')
     if action in ('launch','virgl'):
-        if cfg.get('Battery'):
+        if cfg.get('Battery') or cfg.get('ProbeRenderer'):
             begin('battery','准备 Android 电量模拟工具')
             try:
                 cfg['ADB'] = battery_tools(root)
             except (OSError,DownloadError,KeyError,zipfile.BadZipFile) as err:
                 print('电量工具不可用，本次跳过模拟',err)
-                cfg['Battery'] = False
+                cfg['Battery'] = cfg['ProbeRenderer'] = False
         print('启动 Googlebook，关闭虚拟机后可更新组件。')
         begin('boot', '已调用启动程序，请查看 QEMU 窗口')
         args = [sys.executable,'-u','launcher/launch_googlebook.py',

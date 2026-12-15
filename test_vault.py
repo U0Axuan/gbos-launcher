@@ -134,3 +134,15 @@ class VaultTest(unittest.TestCase):
         self.root=target
         self.op('verify',SoftwareGPU=False,Point=point.name)
         self.io(target/'prepared/userdata-virgl.qcow2','read -P 55 8k 4k')
+
+    def test_expand_and_compact_copy(self):
+        import manager
+        manager.maintain_disk(self.root,dict(Target='1'),'qemu-img',True)
+        info=json.loads(subprocess.check_output(['qemu-img','info','--output=json',self.user]))
+        self.assertEqual(info['virtual-size'],1024**3)
+        self.io(self.user,'read -P 22 4k 4k')
+        with self.assertRaises(ValueError):
+            manager.maintain_disk(self.root,dict(Target='1'),'qemu-img',True)
+        manager.maintain_disk(self.root,{},'qemu-img',False)
+        self.io(self.user,'read -P 22 4k 4k')
+        self.assertEqual(len(list((self.root/'snapshots').glob('*/point.json'))),2)

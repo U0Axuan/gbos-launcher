@@ -10,6 +10,8 @@ import (
 )
 
 type transfer struct {
+	Preview, Frozen, Desktop  bool
+	Renderer                  string
 	Phase, RouteNote, Failure string
 	Sampled                   bool
 	CPUPercent, Reads, Writes float64
@@ -29,7 +31,24 @@ func (t transfer) Uptime() string {
 }
 func (s *server) power(act, pid string) {
 	t := s.progress()
-	if (s.activeFyde && act == "restart") || !t.VM || !t.CanPower || t.PID <= 0 || fmt.Sprint(t.PID) != pid || (act != "shutdown" && act != "restart") {
+	if !t.VM || t.PID <= 0 || fmt.Sprint(t.PID) != pid {
+		return
+	}
+	switch act {
+	case "shutdown", "restart":
+		if !t.CanPower || s.activeFyde && act == "restart" {
+			return
+		}
+	case "freeze":
+		if !t.CanPower {
+			return
+		}
+	case "thaw":
+		if !t.Frozen {
+			return
+		}
+	case "preview", "hide-preview":
+	default:
 		return
 	}
 	path := s.logfile + ".power"
@@ -120,12 +139,24 @@ func (s *server) decorate(v *view, tab string) {
 		v.Trashed, v.BinSummary = points(s.home, true, !s.cfg.SoftwareGPU)
 	}
 	v.Task = s.progress()
+	s.rememberGood(v.Task)
 	v.Events = append([]event(nil), s.events...)
 	v.Sharing = s.link != nil && time.Now().Before(s.link.expires) && s.link.pid == v.Task.PID && v.Task.VM
 	v.Blocked = !s.cfg.TCG && hostBlock(s.hostInfo) != ""
 	if s.mount != nil && v.Task.PID > 0 && v.Task.PID != s.mount.pid {
 		s.unmount()
 		s.folderNote = "虚拟机进程已更换，原共享已停止。"
+	}
+	if s.sharedPID != v.Task.PID && v.Task.VM && v.Task.PID > 0 && !s.activeFyde && !s.safeRun && s.cfg.AutoShare && !s.cfg.Offline {
+		s.sharedPID = v.Task.PID
+		for _, item := range s.favorites() {
+			if note := s.mountFolder(item.Path, false); note != "" {
+				s.folderNote = note
+			}
+		}
+	}
+	for _, item := range s.additional {
+		v.MoreShares = append(v.MoreShares, item.snapshot())
 	}
 	if s.mount != nil {
 		v.Mount = s.mount.snapshot()
@@ -178,7 +209,7 @@ func (s *server) record(label string) {
 	}
 }
 func actionName(action string) string {
-	names := map[string]string{"fyde": "FydeOS 临时试用", "install": "安装虚拟机", "launch": "安装或启动", "gpucheck": "加速环境实测", "virgl": "VirGL 图形启动", "update": "更新组件", "migrate": "迁移磁盘", "snapshot": "创建快照", "verify": "校验快照", "restore": "恢复快照", "backup": "独立备份", "import-backup": "恢复备份", "recycle": "快照移入回收站", "undelete": "移回快照", "purge": "删除快照"}
+	names := map[string]string{"compact": "压缩磁盘", "expand": "扩容磁盘", "repair": "修复 QEMU", "rollback": "回滚脚本", "fyde": "FydeOS 临时试用", "install": "安装虚拟机", "launch": "安装或启动", "gpucheck": "加速环境实测", "virgl": "VirGL 图形启动", "update": "更新组件", "migrate": "迁移磁盘", "snapshot": "创建快照", "verify": "校验快照", "restore": "恢复快照", "backup": "独立备份", "import-backup": "恢复备份", "recycle": "快照移入回收站", "undelete": "移回快照", "purge": "删除快照"}
 	if n := names[action]; n != "" {
 		return n
 	}

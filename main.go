@@ -28,7 +28,7 @@ var workbench []byte
 var assets embed.FS
 var page = template.Must(template.ParseFS(assets, "page.html"))
 
-const title = "GBOS Launcher 0.16.0"
+const title = "GBOS Launcher 0.17.0"
 
 var upstreamFiles = []string{"install.ps1", "Start-Googlebook.bat", "launcher/launch_googlebook.py"}
 
@@ -49,6 +49,12 @@ func prepared(dir string) bool {
 }
 
 type server struct {
+	goodPID                                             int
+	safeRun                                             bool
+	sharedPID                                           int
+	catalog                                             catalog
+	primary                                             string
+	additional                                          []*folderShare
 	activeFyde                                          bool
 	hostCtx                                             context.Context
 	probing                                             bool
@@ -77,6 +83,10 @@ type server struct {
 	command                                             func(string, string) (*exec.Cmd, error)
 }
 type view struct {
+	MemoryWarning                           string
+	Machine                                 instance
+	Machines                                []instance
+	MoreShares                              []*shareView
 	Fyde                                    bool
 	Probing                                 bool
 	Display                                 string
@@ -143,7 +153,11 @@ func (s *server) serve(w http.ResponseWriter, r *http.Request) {
 	w.Header().Set("Cache-Control", "no-store")
 	w.Header().Set("Referrer-Policy", "same-origin")
 	w.Header().Set("X-Content-Type-Options", "nosniff")
-	w.Header().Set("Content-Security-Policy", "default-src 'none'; img-src data:; script-src 'self'; connect-src 'self'; style-src 'unsafe-inline'; form-action 'self'; frame-ancestors 'none'; base-uri 'none'")
+	w.Header().Set("Content-Security-Policy", "default-src 'none'; img-src 'self' data:; script-src 'self'; connect-src 'self'; style-src 'unsafe-inline'; form-action 'self'; frame-ancestors 'none'; base-uri 'none'")
+	if r.Method == http.MethodGet && r.URL.Query().Get("ui") == "frame" {
+		s.frame(w, r)
+		return
+	}
 	if r.Method == http.MethodGet && r.URL.Query().Get("ui") == "window-state" {
 		s.mu.Lock()
 		busy := s.busy
@@ -182,7 +196,7 @@ func (s *server) serve(w http.ResponseWriter, r *http.Request) {
 				s.mu.Lock()
 				if err != nil {
 					s.folderNote = "无法打开目录选择器，请直接输入路径。"
-				} else if chosen != "" && s.mount == nil {
+				} else if chosen != "" {
 					s.folderDraft = chosen
 				}
 			case "folder-forget":
@@ -229,6 +243,14 @@ func (s *server) serve(w http.ResponseWriter, r *http.Request) {
 						}
 					}
 				}
+			case "folder-stop":
+				for idx, item := range s.additional {
+					if item.snapshot().Session == r.PostForm.Get("session") {
+						item.stop()
+						s.additional = append(s.additional[:idx], s.additional[idx+1:]...)
+						break
+					}
+				}
 			case "folder-close":
 				if session := r.PostForm.Get("session"); session != "" && s.mount != nil && session != s.mount.snapshot().Session {
 					s.folderNote = "共享会话已变更，请确认当前目录后再停止。"
@@ -237,14 +259,21 @@ func (s *server) serve(w http.ResponseWriter, r *http.Request) {
 				if s.mount != nil {
 					s.record("已停止电脑目录共享")
 				}
-				s.unmount()
+				if len(s.additional) > 0 {
+					s.mount.stop()
+					i := len(s.additional) - 1
+					s.mount = s.additional[i]
+					s.additional = s.additional[:i]
+				} else {
+					s.unmount()
+				}
 				s.folderNote = "已停止共享，原地址与密码已失效。"
 			}
 			s.mu.Unlock()
 			http.Redirect(w, r, "/"+s.token+"?tab=folders", 303)
 			return
 		}
-		if s.busy && (act == "shutdown" || act == "restart") && r.PostForm.Get("power") == "yes" {
+		if s.busy && (act == "shutdown" || act == "restart" || act == "freeze" || act == "thaw" || act == "preview" || act == "hide-preview") && r.PostForm.Get("power") == "yes" {
 			s.power(act, r.PostForm.Get("pid"))
 		}
 		if s.busy && (act == "pause" || act == "resume" || act == "cancel") {
@@ -254,14 +283,20 @@ func (s *server) serve(w http.ResponseWriter, r *http.Request) {
 			s.status = "正在检查本机环境，请稍后重试。"
 		} else if !s.busy {
 			switch r.PostForm.Get("act") {
-			case "recycle", "purge", "undelete", "snapshot", "backup", "verify", "restore", "import-backup", "fyde", "gpucheck", "virgl", "save", "update", "install", "launch", "migrate":
+			case "safe-launch", "compact", "expand", "repair", "rollback", "recycle", "purge", "undelete", "snapshot", "backup", "verify", "restore", "import-backup", "fyde", "gpucheck", "virgl", "save", "update", "install", "launch", "migrate":
 				s.manage(r)
+			case "last-good":
+				s.restoreGood()
+			case "machine-new", "machine-switch":
+				s.manageMachine(r)
 			case "check-release":
 				s.checkRelease()
 			case "upgrade":
 				s.applyRelease(r.PostForm.Get("tag"))
 			case "speed":
 				s.testRoutes()
+			case "bundle":
+				s.bundle()
 			case "diagnose":
 				s.diagnose()
 			case "browse", "vault-browse":
@@ -347,7 +382,7 @@ func (s *server) serve(w http.ResponseWriter, r *http.Request) {
 			if r.PostForm.Get("inline") != "yes" {
 				dest += "?tab=tasks"
 			}
-		case "fyde", "gpucheck", "virgl", "migrate", "shutdown", "restart", "update", "prepare", "start":
+		case "safe-launch", "compact", "expand", "repair", "rollback", "fyde", "gpucheck", "virgl", "migrate", "shutdown", "restart", "update", "prepare", "start":
 			dest += "?tab=tasks"
 		case "speed":
 			dest += "?tab=downloads"
@@ -359,7 +394,7 @@ func (s *server) serve(w http.ResponseWriter, r *http.Request) {
 			dest += "?tab=maintenance"
 		case "location", "browse", "default-location":
 			dest += "?tab=storage"
-		case "choose", "check", "diagnose":
+		case "choose", "check", "bundle", "diagnose":
 			dest += "?tab=tools"
 		}
 		http.Redirect(w, r, dest, http.StatusSeeOther)
@@ -374,7 +409,7 @@ func (s *server) serve(w http.ResponseWriter, r *http.Request) {
 	if len(version) > 10 {
 		version = version[:10]
 	}
-	v := view{Fyde: s.activeFyde, ConfigNotice: s.configNotice, Pending: s.pending, Report: s.report, Config: s.cfg, Home: s.home, Version: string(version), Installed: prepared(s.home) && filesExist(s.home, "prepared/kernel", "prepared/initrd.gz", "prepared/cmdline.txt", "launcher/launch_googlebook.py"), Path: "/" + s.token, Folder: s.dir, Info: s.hostInfo, Status: s.status, LogDir: s.logDir, Log: tail(s.logfile), Valid: filesExist(s.dir, upstreamFiles...), Ready: prepared(s.dir), Busy: s.busy}
+	v := view{MemoryWarning: memoryWarning(s.cfg.RAM), Machine: s.machine(), Machines: append([]instance{}, s.catalog.List...), Fyde: s.activeFyde, ConfigNotice: s.configNotice, Pending: s.pending, Report: s.report, Config: s.cfg, Home: s.home, Version: string(version), Installed: prepared(s.home) && filesExist(s.home, "prepared/kernel", "prepared/initrd.gz", "prepared/cmdline.txt", "launcher/launch_googlebook.py"), Path: "/" + s.token, Folder: s.dir, Info: s.hostInfo, Status: s.status, LogDir: s.logDir, Log: tail(s.logfile), Valid: filesExist(s.dir, upstreamFiles...), Ready: prepared(s.dir), Busy: s.busy}
 	v.Probing = s.probing
 	v.WindowResolution, v.FullResolution = hostResolution(false), hostResolution(true)
 	v.Display = s.cfg.resolved()
@@ -504,6 +539,8 @@ func runMain() error {
 	}
 	sv.home = filepath.Join(local, "GBOS Launcher", "VM")
 	sv.restoreLocation()
+	sv.loadMachines()
+	sv.reconnect()
 	if path, err := os.Executable(); err == nil {
 		p := filepath.Join(filepath.Dir(path), "gbos-win-whpx")
 		if filesExist(p, upstreamFiles...) {

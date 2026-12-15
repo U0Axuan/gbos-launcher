@@ -1,6 +1,7 @@
 package main
 
 import (
+	"archive/zip"
 	"encoding/json"
 	"fmt"
 	"os"
@@ -10,7 +11,7 @@ import (
 
 const gib = 1 << 30
 
-func (s *server) locationFile() string { return filepath.Join(filepath.Dir(s.logDir), "location.json") }
+func (s *server) locationFile() string { return s.profileFile("location.json") }
 func (s *server) restoreLocation() {
 	s.original = s.home
 	b, e := os.ReadFile(s.locationFile())
@@ -32,7 +33,7 @@ func (s *server) changeLocation(input string) {
 		}
 		p = filepath.Join(base, "GBOS Launcher", "VM")
 	}
-	if !localPath(p) {
+	if !localPath(p) || s.conflicts(p) {
 		s.status = "目录无效。"
 		return
 	}
@@ -118,8 +119,12 @@ func (s *server) diagnose() {
 		version = version[:10]
 	}
 	summary := map[string]any{"launcher": title, "host": s.runtimeInfo(), "runtime": string(version), "qemu": v.Qemu, "free": v.Space, "cores": s.cfg.CPU, "memory_GiB": s.cfg.RAM, "screen": s.cfg.Screen, "china": s.cfg.China, "custom_mirror": s.cfg.Mirror != "", "base_disk": prepared(s.home), "kernel": filesExist(s.home, "prepared/kernel"), "initrd": filesExist(s.home, "prepared/initrd.gz"), "userdata": filesExist(s.home, "prepared/userdata.qcow2")}
-	summary["qemu_img_local"] = filesExist(s.home, "qemu/qemu-img.exe")
+	summary["qemu_img_local"] = filesExist(s.home, "qemu-20261213/qemu-img.exe")
 	summary["disk_check_pending"] = filesExist(s.home, "prepared/.unclean")
+	summary["virgl_disk_check_pending"] = filesExist(s.home, "prepared/.unclean-virgl")
+	summary["virgl_user_disk"] = filesExist(s.home, "prepared/userdata-virgl.qcow2")
+	summary["software_graphics"] = s.cfg.SoftwareGPU
+	summary["memory_warning"] = memoryWarning(s.cfg.RAM)
 	summary["tcg"] = s.cfg.TCG
 	summary["standard_xsave"] = s.cfg.StandardXSAVE && !s.cfg.TCG
 	summary["audio_disabled"] = s.cfg.NoAudio
@@ -141,4 +146,61 @@ func (s *server) diagnose() {
 	}
 	s.report = f.Name()
 	s.status = "诊断报告已生成。"
+}
+
+// Export known event names only. Never include arbitrary guest lines, paths or keys.
+func (s *server) bundle() {
+	s.report = ""
+	s.diagnose()
+	if s.report == "" {
+		return
+	}
+	summary, e := os.ReadFile(s.report)
+	if e != nil {
+		return
+	}
+	var history []map[string]bool
+	dir := filepath.Join(s.home, "prepared", "logs")
+	entries, _ := os.ReadDir(dir)
+	for i := len(entries) - 1; i >= 0 && len(history) < 8; i-- {
+		item := entries[i]
+		if !item.IsDir() || !strings.HasPrefix(item.Name(), "gbos-") {
+			continue
+		}
+		flags := map[string]bool{}
+		for _, name := range []string{"serial.log", "qemu.log"} {
+			data := strings.ToLower(tail(filepath.Join(dir, item.Name(), name)))
+			for _, tag := range []string{"kernel panic", "xsave consistency problem", "trap invalid opcode", "failed to initialize whpx", "virtio_gpu", "+virgl", "surfaceflinger", "bootanim", "sys.boot_completed=1", "llvmpipe", "swiftshader", "opengl", "display output is not active", "reboot: power down"} {
+				if strings.Contains(data, tag) {
+					flags[tag] = true
+				}
+			}
+		}
+		history = append(history, flags)
+	}
+	signs, _ := json.MarshalIndent(history, "", "  ")
+	f, e := os.CreateTemp(s.logDir, "GBOS-support-*.zip")
+	if e != nil {
+		s.status = "创建诊断包失败"
+		return
+	}
+	z := zip.NewWriter(f)
+	for name, data := range map[string][]byte{"summary.json": summary, "boot-signals.json": signs} {
+		w, err := z.Create(name)
+		if err != nil {
+			e = err
+			break
+		}
+		if _, e = w.Write(data); e != nil {
+			break
+		}
+	}
+	ze, fe := z.Close(), f.Close()
+	if e != nil || ze != nil || fe != nil {
+		os.Remove(f.Name())
+		s.status = "写入诊断包失败"
+		return
+	}
+	s.report = f.Name()
+	s.status = "已生成脱敏诊断包，最多包含八次启动的事件标记。"
 }

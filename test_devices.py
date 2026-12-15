@@ -70,3 +70,22 @@ class Devices(unittest.TestCase):
                 self.assertIn('virgl',launch.call_args.args[1])
                 self.assertIn('--offline',launch.call_args.args[1])
                 self.assertTrue(launch.call_args.kwargs['standard_xsave'])
+
+    def test_preflight_invalidates_on_driver_change(self):
+        with tempfile.TemporaryDirectory() as tmp:
+            root=Path(tmp)
+            (root/'prepared').mkdir()
+            (root/'prepared/kernel').touch()
+            exe=root/'qemu'
+            exe.touch()
+            cfg=dict(HostFingerprint='one',CPU=4)
+            with patch.object(m,'graphics_test') as probe:
+                m.preflight(root,exe,cfg)
+                m.preflight(root,exe,cfg)
+                self.assertEqual(probe.call_count,1)
+                cfg['HostFingerprint']='two'
+                probe.side_effect=ValueError('GPU')
+                for _ in range(2):
+                    with self.assertRaises(ValueError):
+                        m.preflight(root,exe,cfg)
+                self.assertEqual(probe.call_count,3)

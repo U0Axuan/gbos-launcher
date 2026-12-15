@@ -131,3 +131,63 @@
   schedule(body.dataset.probing === 'true' ? 500 : 2000);
   window.addEventListener('pageshow',e => { if (e.persisted) location.reload(); });
 })();
+
+document.addEventListener('click',async e=>{
+  if (!e.target.matches('[data-copy-text]')) return;
+  const box=e.target.closest('section').querySelector('textarea');
+  box.select();
+  try {await navigator.clipboard.writeText(box.value);e.target.textContent='已复制';}
+  catch {e.target.textContent='请按 Ctrl+C';}
+});
+for(const type of ['dragover','drop']) document.addEventListener(type,e=>{
+  const target=document.querySelector('input[type=file][name=file]');
+  if(!target || !e.dataTransfer.types.includes('Files'))return;
+  e.preventDefault();
+  if(type==='drop'){
+    const items=e.dataTransfer.files;
+    if(items.length!==1||items[0].size>32*1024*1024){alert('每次限一个 32 MiB 以内的文件');return;}
+    target.files=items;
+    target.closest('form').requestSubmit();
+  }
+});
+
+// Inspect only frames requested by the user. Black pixels do not prove a hang.
+let darkSince=0, darkSession='';
+document.addEventListener('load',e=>{
+  const img=e.target;
+  if(!img.matches?.('img[data-frame]'))return;
+  const session=img.dataset.frame;
+  if(session!==darkSession){darkSince=0;darkSession=session;}
+  const canvas=document.createElement('canvas');
+  canvas.width=48;canvas.height=27;
+  const ctx=canvas.getContext('2d',{willReadFrequently:true});
+  ctx.drawImage(img,0,0,48,27);
+  const samples=ctx.getImageData(0,0,48,27).data;
+  const blank=!samples.some((v,i)=>i%4!==3 && v>18);
+  if(!blank){darkSince=0;return;}
+  if(!darkSince)darkSince=Date.now();
+  if(Date.now()-darkSince>30000){
+    const warning=document.createElement('p');
+    warning.textContent='预览持续黑屏超过 30 秒。请先尝试唤醒屏幕，再检查启动阶段和串口日志。';
+    img.after(warning);
+  }
+},true);
+document.addEventListener('paste',e=>{
+  const input=document.querySelector('input[type=file][name=file]');
+  const image=e.clipboardData?.files?.[0];
+  if(!input || !image?.type.startsWith('image/'))return;
+  e.preventDefault();
+  if(image.size>32*1024*1024){alert('图片超过 32 MiB');return;}
+  const files=new DataTransfer();files.items.add(image);input.files=files.files;
+});
+document.addEventListener('click',async e=>{
+  const b=e.target;
+  if(!b.matches('[data-clip-image]'))return;
+  try {
+    const response=await fetch(b.dataset.clipImage);
+    if(!response.ok)throw Error();
+    const data=await response.blob();
+    await navigator.clipboard.write([new ClipboardItem({'image/png':data.slice(0,data.size,'image/png')})]);
+    b.textContent='已复制图片';
+  }catch{b.textContent='复制失败，请下载文件';}
+});

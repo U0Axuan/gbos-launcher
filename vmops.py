@@ -34,8 +34,8 @@ def check_disks(folder, tool, repair_check=False):
             disk_op(tool, 'check', '-f', 'qcow2', path)
 
 
-def request(proc, name):
-    data = (json.dumps({'execute': name, 'id': name})+'\n').encode()
+def request(proc, name, arguments=None):
+    data = (json.dumps({'execute': name, 'id': name, **({'arguments':arguments} if arguments else {})})+'\n').encode()
     while data:
         n = proc.stdin.write(data)
         if not n:
@@ -119,7 +119,7 @@ def panic_reason(log):
     return '客体内核异常，请检查串口日志'
 
 
-def monitor(proc, control, serial, report):
+def monitor(proc, control, serial, report, guest=None):
     """QMP uses the child pipes only. No TCP listener and no forced shutdown."""
     meter = ProcessMeter()
     messages = queue.Queue()
@@ -157,12 +157,18 @@ def monitor(proc, control, serial, report):
     disconnected = False
     timed_out = False
 
-    def send(name):
+    preview = False
+    capture = 0
+    snap = None
+    if control:
+        snap = control.with_suffix('.frame')
+    stage_rank = 0
+    def send(name, arguments=None):
         nonlocal ready, disconnected, pending
         if disconnected or closing.is_set():
             return False
         try:
-            request(proc, name)
+            request(proc, name, arguments)
             return True
         except (OSError, ValueError) as err:
             disconnected, ready, pending = True, False, ''
@@ -184,6 +190,18 @@ def monitor(proc, control, serial, report):
                 send('query-status')
             if msg.get('id') == 'query-status' and 'return' in msg:
                 state = msg['return']['status']
+            if msg.get('event') in ('STOP','RESUME'):
+                state = 'paused' if msg.get('event')=='STOP' else 'running'
+            if msg.get('id')=='screendump':
+                if 'return' in msg and preview and snap and snap.is_file():
+                    try:
+                        snap.replace(control.with_suffix('.png'))
+                    except OSError:
+                        pass
+                elif preview:
+                    preview=False
+                    print('无法获取当前画面',msg.get('error',{}))
+                capture=0
             if msg.get('id') == 'system_powerdown':
                 if 'return' not in msg:
                     print('关机请求未被接受', msg)
@@ -191,7 +209,15 @@ def monitor(proc, control, serial, report):
             if ready and not closing.is_set() and control.is_file():
                 action = control.read_text().strip()
                 control.unlink(missing_ok=True)
-                if action in ('shutdown','restart') and not pending:
+                if action=='freeze' and state=='running' and not pending:
+                    send('stop')
+                elif action=='thaw' and state=='paused':
+                    send('cont')
+                elif action in ('preview','hide-preview'):
+                    preview=action=='preview'
+                    if not preview:
+                        control.with_suffix('.png').unlink(missing_ok=True)
+                elif action in ('shutdown','restart') and not pending:
                     acknowledged.clear()
                     if send('system_powerdown'):
                         pending, requested, timed_out = action, now, False
@@ -204,7 +230,11 @@ def monitor(proc, control, serial, report):
             if now-last >= 1:
                 last = now
                 if ready and not closing.is_set() and not pending:
-                    send('query-status')
+                    if preview and not capture and snap:
+                        if send('screendump',{'filename':str(snap),'format':'png'}):
+                            capture=now
+                    else:
+                        send('query-status')
                 try:
                     with serial.open('rb') as f:
                         f.seek(max(0,serial.stat().st_size-131072))
@@ -215,14 +245,19 @@ def monitor(proc, control, serial, report):
                         print(reason, flush=True)
                     if panic:
                         stage = panic
-                    elif b'sys.boot_completed=1' in log or b'GBRUNCH_DESKTOP_PROVISION' in log:
-                        stage='已收到桌面启动标记'
-                    elif b'surfaceflinger' in log:
-                        stage='正在启动图形界面'
-                    elif b'Initialized virtio_gpu' in log:
-                        stage='显示驱动已加载'
-                    elif stage=='等待串口输出' and len(log)>0:
-                        stage='内核启动中'
+                    else:
+                        markers=[(b'Linux version','内核已加载'),(b'Initialized virtio_gpu','显示驱动已加载'),
+                                 (b'Run /preinit','正在启动 Android'),(b'surfaceflinger','正在启动图形界面'),
+                                 (b"ctl.start for 'bootanim'",'正在播放开机动画'),
+                                 (b'GBRUNCH_DESKTOP_PROVISION','已收到桌面启动标记'),
+                                 (b'sys.boot_completed=1','系统启动完成')]
+                        for rank,(key,text) in enumerate(markers,1):
+                            if rank>stage_rank and key in log:
+                                stage_rank,stage=rank,text
+                        if guest and guest.get('boot'):
+                            stage_rank,stage=7,'系统启动完成'
+                        if not stage_rank and log:
+                            stage='固件启动中'
                 except OSError:
                     pass
                 label={'running':'运行中','paused':'已暂停','shutdown':'关机中'}.get(state,state)
@@ -234,7 +269,10 @@ def monitor(proc, control, serial, report):
                 if not panic and (timed_out or disconnected):
                     label = '控制通道断开' if disconnected else '等待关机超时'
                     note = stage + '。请在客体系统内关机，未强制结束进程。'
-                report(label, VM=True, PID=proc.pid, Elapsed=int(now-start), Boot=note,
+                if not panic and stage_rank<6 and now-start>180 and not pending and state=='running':
+                    note+=' · 等待超过 3 分钟，可开启画面预览并检查串口日志'
+                report(label, VM=True, Frozen=state=='paused', Preview=preview, Desktop=stage_rank>=6 and not panic,
+                       Renderer=(guest or {}).get('renderer',''), PID=proc.pid, Elapsed=int(now-start), Boot=note,
                        CanPower=ready and not panic and not pending and state=='running', **meter.sample(proc,now))
         except (OSError, ValueError) as err:
             if proc.poll() is None:
@@ -307,7 +345,7 @@ def configure_devices(cmd, cfg):
         if nic not in ('virtio-net-pci','e1000e','rtl8139') or (mac and not re.fullmatch(r'(?i)[0-9a-f][26ae](:[0-9a-f]{2}){5}',mac)):
             raise ValueError('无效网卡或 MAC 地址')
         cmd[cmd.index('virtio-net-pci,netdev=net0')] = nic+',netdev=net0'+(',mac='+mac if mac else '')
-    if cfg.get('Battery'):
+    if cfg.get('Battery') or cfg.get('ProbeRenderer'):
         adb = cfg['ADB']
         with socket.socket() as sock:
             sock.bind(('127.0.0.1',0))
@@ -316,7 +354,7 @@ def configure_devices(cmd, cfg):
         return adb, f'127.0.0.1:{port}'
 
 
-def battery_worker(adb, addr, stop):
+def battery_worker(adb, addr, stop, guest=None, battery=True):
     def call(*args):
         return subprocess.run([adb,*args], capture_output=True, timeout=8, text=True,
                               errors='replace', check=True).stdout.strip()
@@ -331,6 +369,21 @@ def battery_worker(adb, addr, stop):
                     continue
             except subprocess.SubprocessError:
                 continue
+            if guest is not None:
+                guest['boot']=True
+                try:
+                    output=call('-s',addr,'shell','dumpsys','SurfaceFlinger')
+                    line=next((x.strip() for x in output.splitlines() if x.strip().startswith('GLES:')), '')
+                    if line:
+                        software=any(x in line.lower() for x in ('swiftshader','llvmpipe','softpipe','software rasterizer'))
+                        guest['renderer']=('软件渲染 · ' if software else '客体报告 · ')+line[:220]
+                        print(guest['renderer'])
+                    else:
+                        guest['renderer']='未获得渲染器信息，请检查客体授权'
+                except subprocess.SubprocessError:
+                    guest['renderer']='渲染器读取失败'
+            if not battery:
+                return
             for key, value in [('present',1),('ac',1),('level',100),('status',5)]:
                 if stop.is_set():
                     return
@@ -419,10 +472,11 @@ def launch_vm(root, args, tool, task, report, standard_xsave=False, hardware=Non
             with subprocess.Popen(cmd,cwd=root,stdin=subprocess.PIPE,stdout=subprocess.PIPE,
                                   stderr=log,bufsize=0) as proc:
                 stop = threading.Event()
+                guest = {}
                 if battery:
-                    threading.Thread(target=battery_worker,args=(*battery,stop),daemon=True).start()
+                    threading.Thread(target=battery_worker,args=(*battery,stop,guest,hardware.get("Battery",False)),daemon=True).start()
                 try:
-                    restart = monitor(proc,control,serial,report)
+                    restart = monitor(proc,control,serial,report,guest)
                 finally:
                     stop.set()
         marker.unlink(missing_ok=True)

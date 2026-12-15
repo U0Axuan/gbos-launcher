@@ -1,6 +1,7 @@
 package main
 
 import (
+	"crypto/sha256"
 	_ "embed"
 	"encoding/json"
 	"fmt"
@@ -30,6 +31,7 @@ func workerScript() string {
 }
 
 type devices struct {
+	ProbeRenderer, AutoShare                                       bool
 	SoftwareGPU, Offline, Tablet, RNG, LocalTime, Battery, Discard bool
 	Backend, NIC, MAC, ExtraISO                                    string
 }
@@ -46,14 +48,14 @@ func (c settings) valid() bool {
 	if (c.Backend != "" && c.Backend != "sdl" && c.Backend != "gtk") ||
 		(c.NIC != "" && c.NIC != "e1000e" && c.NIC != "rtl8139") ||
 		(c.ExtraISO != "" && (!localPath(c.ExtraISO) || !strings.EqualFold(filepath.Ext(c.ExtraISO), ".iso"))) ||
-		(c.MAC != "" && !regexp.MustCompile(`(?i)^[0-9a-f][26ae](:[0-9a-f]{2}){5}$`).MatchString(c.MAC)) || (c.Offline && c.Battery) {
+		(c.MAC != "" && !regexp.MustCompile(`(?i)^[0-9a-f][26ae](:[0-9a-f]{2}){5}$`).MatchString(c.MAC)) || (c.Offline && (c.Battery || c.ProbeRenderer)) {
 		return false
 	}
 	return c.CPU >= 1 && c.CPU <= 32 && c.RAM >= 2 && c.RAM <= 64 &&
 		(c.Screen == "1024x576" || c.Screen == "1440x810" || c.Screen == "2560x1440" || c.Screen == "3840x2160" || c.Screen == "auto" || c.Screen == "960x540" || c.Screen == "1280x720" || c.Screen == "1280x800" || c.Screen == "1600x900" || c.Screen == "1920x1080") &&
 		(c.Mirror == "" || (e == nil && u.Scheme == "https" && u.Hostname() != "" && u.User == nil && len(c.Mirror) <= 2048))
 }
-func (s *server) configPath() string { return filepath.Join(filepath.Dir(s.logDir), "settings.json") }
+func (s *server) configPath() string { return s.profileFile("settings.json") }
 func (s *server) manage(r *http.Request) {
 	f := r.PostForm.Get
 	action := f("act")
@@ -63,9 +65,9 @@ func (s *server) manage(r *http.Request) {
 	if action == "save" {
 		switch f("scope") {
 		case "hardware":
-			c.devices = devices{SoftwareGPU: f("softwaregpu") == "on", Offline: f("offline") == "on", Tablet: f("tablet") == "on", RNG: f("rng") == "on", LocalTime: f("localtime") == "on", Battery: f("battery") == "on", Discard: f("discard") == "on", Backend: f("backend"), NIC: f("nic"), MAC: strings.TrimSpace(f("mac")), ExtraISO: strings.Trim(strings.TrimSpace(f("iso")), "\"")}
-			if c.Offline && c.Battery {
-				s.status = "电量模拟需要本机 ADB，请关闭离线模式或取消电量模拟。"
+			c.devices = devices{ProbeRenderer: f("renderer") == "on", AutoShare: f("autoshare") == "on", SoftwareGPU: f("softwaregpu") == "on", Offline: f("offline") == "on", Tablet: f("tablet") == "on", RNG: f("rng") == "on", LocalTime: f("localtime") == "on", Battery: f("battery") == "on", Discard: f("discard") == "on", Backend: f("backend"), NIC: f("nic"), MAC: strings.TrimSpace(f("mac")), ExtraISO: strings.Trim(strings.TrimSpace(f("iso")), "\"")}
+			if c.Offline && (c.Battery || c.ProbeRenderer) {
+				s.status = "渲染器检测和电量模拟需要本机 ADB，请关闭离线模式或取消电量模拟。"
 				return
 			}
 			c.Mirror, c.China, c.AutoCheck = s.cfg.Mirror, s.cfg.China, s.cfg.AutoCheck
@@ -84,12 +86,41 @@ func (s *server) manage(r *http.Request) {
 	}
 	base := strings.Trim(strings.TrimSpace(f("base")), "\"")
 	target := ""
+	maintenance := action == "compact" || action == "expand" || action == "repair" || action == "rollback"
+	if maintenance {
+		if f("confirm") != "yes" {
+			s.status = "请先确认维护操作。"
+			return
+		}
+		if action == "expand" {
+			target = f("size")
+			n, err := strconv.Atoi(target)
+			if err != nil || n < 1 || n > 2048 {
+				s.status = "容量无效"
+				return
+			}
+		}
+	}
 	_, vault := vaultStatus[action]
 	if vault {
 		if !s.vaultRequest(action, base, f("point"), f("confirm")) {
 			return
 		}
 		target = base
+	}
+	if m := s.machine(); m.Image != "" && action == "launch" {
+		action = "fyde"
+		r.PostForm.Set("fydeimage", m.Image)
+	}
+	safe := action == "safe-launch"
+	if safe {
+		action = "launch"
+		c.CPU = min(c.CPU, 2)
+		c.RAM = min(c.RAM, 4)
+		c.Screen = "960x540"
+		c.NoAudio = true
+		c.Full = false
+		c.devices = devices{SoftwareGPU: c.SoftwareGPU, Offline: true}
 	}
 	autoGPU := action == "launch" && !c.SoftwareGPU
 	if autoGPU {
@@ -113,6 +144,10 @@ func (s *server) manage(r *http.Request) {
 			return
 		}
 		target = filepath.Join(base, "GBOS Launcher", "VM")
+		if s.conflicts(target) {
+			s.status = "目标目录属于其他实例。"
+			return
+		}
 		if _, e := os.Stat(target); !os.IsNotExist(e) {
 			s.status = "目标 VM 目录必须不存在，请更换父目录。"
 			return
@@ -139,11 +174,11 @@ func (s *server) manage(r *http.Request) {
 		s.status = err.Error()
 		return
 	}
-	if !vault && action != "migrate" && action != "update" && !c.TCG && hostBlock(s.hostInfo) != "" {
+	if !maintenance && !vault && action != "migrate" && action != "update" && !c.TCG && hostBlock(s.hostInfo) != "" {
 		s.status = hostBlock(s.hostInfo)
 		return
 	}
-	if !vault && action != "migrate" && action != "update" {
+	if !maintenance && !vault && action != "migrate" && action != "update" {
 		if n, e := diskAvailable(s.home); e == nil {
 			if msg := diskWarning(n, freshInstall(s.home)); msg != "" && f("space") != "yes" {
 				s.status = msg
@@ -165,14 +200,21 @@ func (s *server) manage(r *http.Request) {
 	b, _ := json.Marshal(struct {
 		settings
 		routing
+		HostFingerprint      string
 		Target, Label, Point string
 		BuildGPU             bool
-	}{c, s.routes, target, f("label"), f("point"), autoGPU || action == "virgl" && f("buildgpu") == "yes"})
+	}{c, s.routes, fmt.Sprintf("%x", sha256.Sum256([]byte(s.hostInfo+os.Getenv("PROCESSOR_IDENTIFIER")))), target, f("label"), f("point"), autoGPU || action == "virgl" && f("buildgpu") == "yes"})
 	s.logfile = file.Name()
 	s.installFault = ""
 
+	s.safeRun = safe
+	s.goodPID = 0
 	s.activeFyde = action == "fyde"
+	s.sharedPID = 0
 	s.busy = true
+	if action == "virgl" || action == "launch" || action == "fyde" {
+		s.startSession()
+	}
 	s.record("开始 · " + actionName(action))
 	s.status = "正在检查 Python 运行环境…"
 	go func() {
@@ -196,6 +238,9 @@ func (s *server) manage(r *http.Request) {
 		defer s.mu.Unlock()
 		last := s.progress()
 		setup := action == "gpucheck" || action == "install" || action == "launch" || action == "virgl"
+		s.rememberGood(last)
+		s.finishSession()
+		s.safeRun = false
 		s.busy = false
 		s.activeFyde = false
 		s.activeScreen = ""
@@ -246,6 +291,6 @@ func (s *server) manage(r *http.Request) {
 			s.status = vaultStatus[action]
 			return
 		}
-		s.status = map[string]string{"fyde": "FydeOS 试用已结束，临时写入已丢弃。", "gpucheck": "客体内核 AVX 与 OpenGL 初始化通过，实际渲染器仍需核实。", "virgl": "VirGL 虚拟机已退出。", "launch": "虚拟机进程已退出。", "install": "虚拟机已就绪。", "update": "脚本和 QEMU 检查更新完成。"}[action]
+		s.status = map[string]string{"compact": "磁盘压缩检查完成。", "expand": "虚拟磁盘已扩容，客体分区未修改。", "repair": "QEMU 已重装并验证。", "rollback": "已恢复适配版本的上游脚本。", "fyde": "FydeOS 试用已结束，临时写入已丢弃。", "gpucheck": "客体内核 AVX 与 OpenGL 初始化通过，实际渲染器仍需核实。", "virgl": "VirGL 虚拟机已退出。", "launch": "虚拟机进程已退出。", "install": "虚拟机已就绪。", "update": "脚本和 QEMU 检查更新完成。"}[action]
 	}()
 }

@@ -57,7 +57,7 @@ func hostCheck(parent context.Context) string {
 	ctx, cancel := context.WithTimeout(parent, 12*time.Second)
 	defer cancel()
 	p := exec.CommandContext(ctx, shell(), "-NoProfile", "-NonInteractive", "-Command",
-		"$f=Get-CimInstance Win32_OptionalFeature -Filter \"Name='HypervisorPlatform'\" -ErrorAction SilentlyContinue; $m=Get-CimInstance Win32_ComputerSystem -ErrorAction SilentlyContinue; Write-Output ([Environment]::OSVersion.Version.Build); Write-Output (\"{0:0}\" -f ($m.TotalPhysicalMemory/1GB)); if($f.InstallState -eq 1){'ON'} elseif($f.InstallState -in 2,3){'OFF'} else {'UNKNOWN'}; [Console]::OutputEncoding=[Text.Encoding]::UTF8; Get-CimInstance Win32_VideoController -ErrorAction SilentlyContinue | ForEach-Object { $_.Name }")
+		"$f=Get-CimInstance Win32_OptionalFeature -Filter \"Name='HypervisorPlatform'\" -ErrorAction SilentlyContinue; $m=Get-CimInstance Win32_ComputerSystem -ErrorAction SilentlyContinue; Write-Output ([Environment]::OSVersion.Version.Build); Write-Output (\"{0:0}\" -f ($m.TotalPhysicalMemory/1GB)); if($f.InstallState -eq 1){'ON'} elseif($f.InstallState -in 2,3){'OFF'} else {'UNKNOWN'}; [Console]::OutputEncoding=[Text.Encoding]::UTF8; Get-CimInstance Win32_VideoController -ErrorAction SilentlyContinue | ForEach-Object { $_.Name + ' (' + $_.DriverVersion + ')' }")
 	hide(p)
 	info := strings.Fields(string(mustOutput(p)))
 	system := "系统状态未知"
@@ -119,4 +119,23 @@ func openFeatures() error {
 
 func lockInstance(f *os.File) error {
 	return windows.LockFileEx(windows.Handle(f.Fd()), windows.LOCKFILE_EXCLUSIVE_LOCK|windows.LOCKFILE_FAIL_IMMEDIATELY, 0, 1, 0, &windows.Overlapped{})
+}
+
+func memoryWarning(ram int) string {
+	var mem struct {
+		Length, Load                                                         uint32
+		Total, Available, Commit, FreeCommit, Virtual, FreeVirtual, Extended uint64
+	}
+	mem.Length = uint32(unsafe.Sizeof(mem))
+	ok, _, _ := windows.NewLazySystemDLL("kernel32.dll").NewProc("GlobalMemoryStatusEx").Call(uintptr(unsafe.Pointer(&mem)))
+	if ok == 0 {
+		return ""
+	}
+	if mem.FreeCommit < uint64(ram)*gib {
+		return "Windows 可提交内存不足，请降低虚拟机内存或关闭其他应用。"
+	}
+	if mem.Available < uint64(ram)*gib {
+		return "主机可用物理内存低于虚拟机分配量，可能出现卡顿。"
+	}
+	return ""
 }

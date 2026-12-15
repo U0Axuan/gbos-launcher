@@ -137,3 +137,6 @@ Windows CI 49445455246 实际部署 20261213 包，VERSION 与两个程序均为
 实机反馈 11.1.94 + WHPX 标准 XSAVE + VirGL 可运行。保留 XSAVE 配置，首页改用 VirGL。区分两条用户盘链，快照、恢复、迁移和异常退出检查同步更新。新增硬件选项、临时运行和 FydeOS 试用。
 Android 6.12.74 内核探针实测 CONFIG_ACPI_BATTERY 和 CONFIG_TEST_POWER 未启用，电源目录为空。可选 ADB 模拟接电并读回确认，未在用户电脑验证。
 Windows CI 49473056020 通过实际 QEMU 固件、QMP、SDL 枚举和平台工具校验。使用空白 GPT 测试盘进入 UEFI Boot Manager，未验证 FydeOS 桌面。Linux 实测关机、在用磁盘阻断、QCOW2 损坏检测、VirGL 快照隔离恢复和整机迁移通过。71 项 Python 测试通过。
+
+## 0.17.0 · P0 第一轮
+多实例按目录隔离、显卡驱动变更后重新探测、QMP 暂停/继续/预览、诊断包、脚本回滚、关机磁盘压缩与扩容已接入。Android 工具在 49474108281 构建并通过 APK 签名检查。Linux QEMU 实测 stop、cont、screendump PNG，73 项 Python 测试与 Go race 通过。待 Windows 集成验证、Android 实机互传验证。仅支持进程内暂停。

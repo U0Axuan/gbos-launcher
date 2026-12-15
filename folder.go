@@ -15,6 +15,7 @@ import (
 	"os"
 	"path"
 	"path/filepath"
+	"slices"
 	"strings"
 	"sync"
 	"time"
@@ -42,14 +43,20 @@ type folderShare struct {
 }
 
 func (s *server) unmount() {
-	if m := s.mount; m != nil {
-		s.mount = nil
-		m.listener.Close()
-		m.httpd.Close()
-		m.writes.Lock()
-		m.root.Close()
-		m.writes.Unlock()
+	for _, m := range append(s.additional, s.mount) {
+		if m != nil {
+			m.stop()
+		}
 	}
+	s.additional = nil
+	s.mount = nil
+}
+func (m *folderShare) stop() {
+	m.listener.Close()
+	m.httpd.Close()
+	m.writes.Lock()
+	m.root.Close()
+	m.writes.Unlock()
 }
 func overlaps(a, b string) bool {
 	if b == "" {
@@ -63,14 +70,19 @@ func (s *server) mountFolder(dir string, writable bool) string {
 	if !t.VM || t.PID <= 0 {
 		return "请先启动托管虚拟机。"
 	}
-	if s.mount != nil {
-		return "请先停止当前共享。"
+	if len(s.additional) >= 4 {
+		return "最多同时共享五个目录。"
 	}
 	dir = strings.Trim(strings.TrimSpace(dir), "\"")
 	if !localVolume(dir) || !filepath.IsAbs(dir) || strings.HasPrefix(dir, `\\`) {
 		return "请选择本机文件夹的完整路径。"
 	}
 	dir = filepath.Clean(dir)
+	for _, existing := range append(append([]*folderShare{}, s.additional...), s.mount) {
+		if existing != nil && (overlaps(dir, existing.Folder) || overlaps(existing.Folder, dir)) {
+			return "目录已共享或与现有共享重叠。"
+		}
+	}
 	real, e := filepath.EvalSymlinks(dir)
 	if e != nil || !strings.EqualFold(real, dir) || filepath.Dir(dir) == dir {
 		return "请使用存在的普通文件夹，不支持整盘或链接。"
@@ -108,7 +120,7 @@ func (s *server) mountFolder(dir string, writable bool) string {
 	m.httpd = &http.Server{ReadHeaderTimeout: 5 * time.Second, IdleTimeout: 60 * time.Second, ReadTimeout: 30 * time.Minute, WriteTimeout: 30 * time.Minute, Handler: http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
 		s.mu.Lock()
 		task := s.progress()
-		valid := s.mount == m && task.VM && task.PID == m.pid
+		valid := (s.mount == m || slices.Contains(s.additional, m)) && task.VM && task.PID == m.pid
 		s.mu.Unlock()
 		if !valid {
 			http.Error(w, "Offline", 410)
@@ -116,6 +128,9 @@ func (s *server) mountFolder(dir string, writable bool) string {
 		}
 		m.serve(w, r)
 	})}
+	if s.mount != nil {
+		s.additional = append(s.additional, s.mount)
+	}
 	s.mount = m
 	s.folderDraft = dir
 	go func() {
