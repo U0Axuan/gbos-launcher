@@ -31,6 +31,7 @@ func workerScript() string {
 }
 
 type devices struct {
+	DataGiB                                                        int
 	DirectFiles, ProbeRenderer, AutoShare                          bool
 	SoftwareGPU, Offline, Tablet, RNG, LocalTime, Battery, Discard bool
 	Backend, NIC, MAC, ExtraISO                                    string
@@ -51,7 +52,7 @@ func (c settings) valid() bool {
 		(c.MAC != "" && !regexp.MustCompile(`(?i)^[0-9a-f][26ae](:[0-9a-f]{2}){5}$`).MatchString(c.MAC)) || (c.Offline && (c.DirectFiles || c.Battery || c.ProbeRenderer)) {
 		return false
 	}
-	return c.CPU >= 1 && c.CPU <= 32 && c.RAM >= 2 && c.RAM <= 64 &&
+	return (c.DataGiB == 0 || allowedDataSize(c.DataGiB)) && c.CPU >= 1 && c.CPU <= 32 && c.RAM >= 2 && c.RAM <= 64 &&
 		(c.Screen == "1024x576" || c.Screen == "1440x810" || c.Screen == "2560x1440" || c.Screen == "3840x2160" || c.Screen == "auto" || c.Screen == "960x540" || c.Screen == "1280x720" || c.Screen == "1280x800" || c.Screen == "1600x900" || c.Screen == "1920x1080") &&
 		(c.Mirror == "" || (e == nil && u.Scheme == "https" && u.Hostname() != "" && u.User == nil && len(c.Mirror) <= 2048))
 }
@@ -65,7 +66,16 @@ func (s *server) manage(r *http.Request) {
 	if action == "save" {
 		switch f("scope") {
 		case "hardware":
-			c.devices = devices{DirectFiles: f("directfiles") == "on", ProbeRenderer: f("renderer") == "on", AutoShare: f("autoshare") == "on", SoftwareGPU: f("softwaregpu") == "on", Offline: f("offline") == "on", Tablet: f("tablet") == "on", RNG: f("rng") == "on", LocalTime: f("localtime") == "on", Battery: f("battery") == "on", Discard: f("discard") == "on", Backend: f("backend"), NIC: f("nic"), MAC: strings.TrimSpace(f("mac")), ExtraISO: strings.Trim(strings.TrimSpace(f("iso")), "\"")}
+			capacity := s.cfg.DataGiB
+			if f("datasize") != "" && s.machine().Image == "" && !filesExist(s.home, "prepared/base.qcow2") {
+				n, err := strconv.Atoi(f("datasize"))
+				if err != nil || !allowedDataSize(n) {
+					s.status = "请选择支持的分区容量"
+					return
+				}
+				capacity = n
+			}
+			c.devices = devices{DataGiB: capacity, DirectFiles: f("directfiles") == "on", ProbeRenderer: f("renderer") == "on", AutoShare: f("autoshare") == "on", SoftwareGPU: f("softwaregpu") == "on", Offline: f("offline") == "on", Tablet: f("tablet") == "on", RNG: f("rng") == "on", LocalTime: f("localtime") == "on", Battery: f("battery") == "on", Discard: f("discard") == "on", Backend: f("backend"), NIC: f("nic"), MAC: strings.TrimSpace(f("mac")), ExtraISO: strings.Trim(strings.TrimSpace(f("iso")), "\"")}
 			if c.Offline && (c.DirectFiles || c.Battery || c.ProbeRenderer) {
 				s.status = "离线模式不能使用 ADB 直传、渲染器检测或电量模拟。"
 				return
@@ -120,7 +130,7 @@ func (s *server) manage(r *http.Request) {
 		c.Screen = "960x540"
 		c.NoAudio = true
 		c.Full = false
-		c.devices = devices{SoftwareGPU: c.SoftwareGPU, Offline: true, Discard: c.Discard}
+		c.devices = devices{DataGiB: c.DataGiB, SoftwareGPU: c.SoftwareGPU, Offline: true, Discard: c.Discard}
 	}
 	autoGPU := action == "launch" && !c.SoftwareGPU
 	if autoGPU {
@@ -200,10 +210,10 @@ func (s *server) manage(r *http.Request) {
 	b, _ := json.Marshal(struct {
 		settings
 		routing
-		HostFingerprint      string
-		Target, Label, Point string
-		BuildGPU             bool
-	}{c, s.routes, fmt.Sprintf("%x", sha256.Sum256([]byte(s.hostInfo+os.Getenv("PROCESSOR_IDENTIFIER")))), target, f("label"), f("point"), autoGPU || action == "virgl" && f("buildgpu") == "yes"})
+		RecoverySource, HostFingerprint string
+		Target, Label, Point            string
+		BuildGPU                        bool
+	}{c, s.routes, s.recoverySource(), fmt.Sprintf("%x", sha256.Sum256([]byte(s.hostInfo+os.Getenv("PROCESSOR_IDENTIFIER")))), target, f("label"), f("point"), autoGPU || action == "virgl" && f("buildgpu") == "yes"})
 	s.logfile = file.Name()
 	s.installFault = ""
 

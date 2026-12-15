@@ -247,7 +247,7 @@ body main,body footer{grid-column:2;min-width:0}
 {{else if .Machine.Image}}<p>FydeOS · {{if eq .Machine.Image "official:iris"}}官网 23.1 · Intel{{else if eq .Machine.Image "official:apu"}}官网 23.1 · AMD{{else}}本地镜像{{end}} · 关机丢弃更改</p></div><div class="operations"><form action="{{.Path}}" method="post"><input type="hidden" name="trust" value="yes"><button class="primary" name="act" value="launch">{{if or (eq .Machine.Image "official:iris") (eq .Machine.Image "official:apu")}}获取并试用{{else}}试用 FydeOS{{end}}</button></form>
 
 {{else if and (not .Installed) (not $review)}}
-<p>首次下载约 7.8 GB。确认安装位置和下载方式后，启动器将自动准备虚拟机。</p>
+<p>{{if .SharedRecovery}}检测到其他实例的恢复包，将先校验并复用。{{else}}首次下载约 7.8 GB。{{end}}确认安装位置和下载方式后，启动器将自动准备虚拟机。</p>
 </div><div class="operations"><a class="btn plancta" href="{{.Path}}?plan=1">下一步 · 确认方案 →</a>
 {{else}}
 <p>{{.Config.CPU}} 核　·　{{.Config.RAM}} GB　·　{{.Display}}　·　{{if .Config.SoftwareGPU}}软件图形 · 标准盘{{else}}VirGL · 加速盘{{end}}{{if .Config.TCG}}　·　TCG 软件模拟{{end}}{{if .Config.Full}}　·　全屏{{end}}</p>
@@ -275,7 +275,7 @@ body main,body footer{grid-column:2;min-width:0}
 <div class="between line"><a href="{{.Path}}?tab=share">临时互传</a><small>{{if .Sharing}}已开启{{else}}未开启{{end}}</small></div></section>
 <section><div class="between"><h2>运行概况</h2><a data-panel="activity" href="{{.Path}}?tab=tasks">详细信息 →</a></div>
 {{if .Task.Sampled}}<div class="between line">主机 CPU 占比<b>{{.Task.CPUPercent}}%</b></div><div class="between line">常驻内存<b>{{.Task.Resident}} MiB</b></div>{{else}}<p>正在等待进程采样。</p>{{end}}</section></div>
-<small>{{if .Task.Renderer}}{{.Task.Renderer}}{{else}}实际渲染器尚未确认。{{end}}</small>
+{{if .Task.DataUsage}}<p>Android /data · 开机时{{.Task.DataUsage}}</p>{{end}}<small>{{if .Task.Renderer}}{{.Task.Renderer}}{{else}}实际渲染器尚未确认。{{end}}</small>
 {{else if and .Machine.Image (not .Busy)}}
 <section><div class="between"><div><h2>启动镜像</h2><p>{{if eq .Machine.Image "official:iris"}}FydeOS for PC · 现代 Intel 23.1{{else if eq .Machine.Image "official:apu"}}FydeOS for PC · AMD 23.1{{else}}{{.Machine.Image}}{{end}}</p></div><button type="button" id="editImage" data-image="{{.Machine.Image}}" data-id="{{.Machine.ID}}">更换来源…</button></div><small>可随时改用本地镜像。仅临时试用，关机不保留写入。</small></section>
 {{else if and .Installed (not .Busy)}}
@@ -291,6 +291,7 @@ body main,body footer{grid-column:2;min-width:0}
 <div class="planline"><small>虚拟化</small><b>{{if .Probing}}正在检测…{{else}}{{.Hypervisor}}{{end}}</b><a href="{{.Path}}?tab=tools">本机与诊断 →</a></div>
 <div class="planline"><small>安装位置</small><b>{{.Home}}<br><small>可用 {{.Space}}　·　建议预留 40 GiB</small></b><a href="{{.Path}}?tab=storage">更换位置 →</a></div>
 <div class="planline"><small>虚拟硬件</small><b>{{.Config.CPU}} 核　·　{{.Config.RAM}} GB　·　{{.Display}}</b><a data-panel="hardware" href="{{.Path}}?tab=settings">修改配置 →</a></div>
+{{if not .HasBase}}<div class="planline"><small>Android 数据分区</small><b>{{.Config.InitialGiB}} GiB · 安装后固定</b><a data-panel="hardware" href="{{.Path}}?tab=settings">调整容量 →</a></div>{{end}}
 <div class="planline"><small>下载策略</small><b>{{if .Config.China}}中国区加速已开启{{else}}中国区加速已关闭{{end}}<br><small>恢复镜像　·　{{.RoutePlan}}</small></b><a href="{{.Path}}?tab=downloads">选源与测速 →</a></div>
 {{if $review}}<div class="planline"><small>运行环境</small><b>{{.Qemu}}<br><small>启动器按需准备 Python 3.11+、QEMU 和上游脚本。</small></b><a href="{{.Path}}?tab=maintenance">查看组件 →</a></div>{{end}}
 </section>
@@ -397,7 +398,7 @@ body main,body footer{grid-column:2;min-width:0}
 {{if and .Samples .Config.China}}<div class="note">当前策略　{{if .Routes.DirectGit}}GitHub 直连优先{{else}}GitHub 代理优先{{end}} · {{if and .Config.Mirror (not .Routes.DirectRecovery)}}自定义镜像优先{{else}}Google 官方优先{{end}} · QEMU 官方四路优先</div>{{end}}
 </section></div>
 {{else if eq .Tab "maintenance"}}
-<section><div class="between"><h2>GBOS Launcher　v0.19.0</h2><a target="_blank" rel="noreferrer" href="https://github.com/U0Axuan/gbos-launcher/releases">发布记录 ↗</a></div>
+<section><div class="between"><h2>GBOS Launcher　v0.20.0</h2><a target="_blank" rel="noreferrer" href="https://github.com/U0Axuan/gbos-launcher/releases">发布记录 ↗</a></div>
 <p>{{if .UpdateNote}}{{.UpdateNote}}{{else}}检查 Windows x64 测试版和正式版。{{end}}</p>
 <form method="post" action="{{.Path}}" class="row"><button name="act" value="check-release" {{if or .Busy .Checking .Updated}}disabled{{end}}>检查更新</button>
 {{if .Next}}<input type="hidden" name="tag" value="{{.Next}}"><button class="primary" name="act" value="upgrade" {{if or .Busy .Checking}}disabled{{end}}>下载并安装 {{.Next}}</button>{{end}}</form>
@@ -410,11 +411,16 @@ body main,body footer{grid-column:2;min-width:0}
 <div class="line between"><b>系统镜像</b><small>Ruby 16452207　·　当前不支持系统升级</small></div></section>
 <section><h2>QEMU 运行环境</h2><p>{{.Qemu}}。首次升级约 190 MiB，自动校验 SHA-512。启动、加速测试和更新组件均使用新版本。</p></section>
 {{else if eq .Tab "storage"}}
+{{if and .HasBase (not .Machine.Image)}}<section><div class="between"><h2>Android 存储</h2><small>{{if .Config.SoftwareGPU}}标准盘{{else}}VirGL 加速盘{{end}}</small></div>
+{{if .DiskTotal}}<div class="line between"><span>整块虚拟盘容量</span><b>{{.DiskTotal}}</b></div><div class="line between"><span>用户盘文件大小</span><b>{{.DiskFile}}</b></div>{{end}}
+{{if .DataCreated}}<div class="line between"><span>安装时的数据分区</span><b>{{.DataCreated}}</b></div>{{end}}
+<div class="line between" id="dataUsage"><span>Android /data · 本次开机采样</span><b>{{if .Task.DataUsage}}{{.Task.DataUsage}}{{else}}未获取{{end}}</b></div>
+<small>开启「读取渲染器及存储」并授权 ADB 后，在系统启动完成时读取。虚拟盘还包含系统分区，文件大小不含基础盘与快照。</small></section>{{end}}
 {{if .UserDisk}}<section><details><summary>磁盘维护 · {{if .Config.SoftwareGPU}}标准盘{{else}}VirGL 加速盘{{end}}</summary>
 <p>先建快照，再生成并验证副本。扩容只增加虚拟磁盘容量，不会自动扩展 Android 分区。暂不支持缩容。压缩能否回收空间取决于客体是否释放数据块。</p>
 <form action="{{.Path}}" method="post"><fieldset {{if or .Busy .Unclean}}disabled{{end}}><input type="hidden" name="trust" value="yes">
 <label><input type="checkbox" name="confirm" value="yes" required> 已正常关机并确认维护当前用户盘</label>
-<div class="row"><button name="act" value="compact">压缩磁盘</button><input type="number" min="1" max="2048" name="size" placeholder="新总容量 GiB"><button name="act" value="expand">扩容</button></div></fieldset></form></details></section>{{end}}
+<div class="row"><button name="act" value="compact">压缩磁盘</button><input type="number" min="1" max="2048" name="size" placeholder="新总容量 GiB"><button name="act" value="expand">仅扩大虚拟盘</button></div></fieldset></form></details></section>{{end}}
 <section><div class="between"><h2>当前虚拟机目录</h2><span class="pill {{if or .Warning (eq .Space "无法读取")}}wait{{else}}ok{{end}}">可用空间 {{.Space}}</span></div>
 <p class="path line">{{.Home}}</p>
 {{if .Cache}}<p>已缓存恢复镜像 {{.Cache}}</p>{{end}}
@@ -452,7 +458,7 @@ body main,body footer{grid-column:2;min-width:0}
 <footer class="foot between">
 <div id="syncState" {{if not .Exchange.Sync}}style="display:contents"{{end}}>{{if .Exchange.Sync}}<form method="post" action="{{.Path}}?exchange=clip-off"><button class="danger">停止剪贴板同步</button></form>{{end}}</div>
  <small id="liveState">{{if .Busy}}<a data-panel="activity" href="{{.Path}}?tab=tasks">{{if .Task.VM}}虚拟机运行中　{{.Task.Uptime}}{{else}}{{.State}}{{if and .Task.Active .Task.Total}}　{{.Task.Percent}}%{{end}}{{end}}</a>{{else}}{{.State}}{{end}}</small>
- <form method="post" action="{{.Path}}"><small class="version">GBOS Launcher　v0.19.0</small><button id="exit" name="act" value="exit" {{if .Busy}}disabled{{end}}>退出启动器</button></form>
+ <form method="post" action="{{.Path}}"><small class="version">GBOS Launcher　v0.20.0</small><button id="exit" name="act" value="exit" {{if .Busy}}disabled{{end}}>退出启动器</button></form>
 </footer>
 <dialog id="createVM" aria-labelledby="createTitle"><form action="{{.Path}}" method="post">
 <div class="between"><h2 id="createTitle">新建虚拟机</h2><button type="button" id="cancelVM">取消</button></div>
@@ -462,6 +468,7 @@ body main,body footer{grid-column:2;min-width:0}
 <div id="rawLocal" hidden><label>已解压的 .bin 或 .img<input name="image" disabled placeholder="输入本机镜像路径"></label><button type="button" id="pickRaw">浏览文件…</button></div>
 <p id="rawOnline">首次启动从 download.fydeos.io 下载并校验 SHA-256，后续复用镜像。</p>
 <small>使用 UEFI 和基础显卡，无法保证进入桌面。关机将丢弃更改。<a href="https://fydeos.com/download/pc/" target="_blank" rel="noreferrer">官网说明 ↗</a></small></div>
+<div id="newData"><label>Android 数据分区<select name="newsize"><option value="16">16 GiB（默认）</option><option value="32">32 GiB</option><option value="64">64 GiB</option><option value="128">128 GiB</option><option value="256">256 GiB</option></select></label></div>
 <p id="newHint">独立保存配置和用户盘。创建后可检查安装位置并一键安装。</p>
 <div class="line between" style="position:sticky;bottom:0;background:var(--surface,#fff)"><small id="vmActionHint">创建后切换至新实例</small><button class="primary" name="act" value="machine-new">创建虚拟机</button></div>
 </form></dialog><div id="shade" hidden></div>
@@ -471,7 +478,11 @@ body main,body footer{grid-column:2;min-width:0}
 <form method="post" action="{{.Path}}"><fieldset {{if .Busy}}disabled{{end}}>
 <input type="hidden" name="scope" value="hardware"><section><h2>虚拟硬件</h2><p>建议为 Windows 保留至少一半的内存和处理器资源。</p>
 <div class="grid"><label>处理器核心数<input type="number" min="1" max="32" name="cpu" value="{{.Config.CPU}}" required></label><label>内存大小（GB）<input type="number" min="2" max="64" name="ram" value="{{.Config.RAM}}" required></label></div>
-{{if not .Machine.Image}}<label><input type="checkbox" name="softwaregpu" {{if .Config.SoftwareGPU}}checked{{end}}> 使用软件图形和标准用户盘</label><small>默认启动 VirGL。仅在加速不可用或需要访问旧标准盘时切换。两个用户盘独立，保存后快照和备份随所选模式切换。</small>
+{{if not .Machine.Image}}
+{{if not .HasBase}}<label>Android 数据分区 · 仅首次安装<select name="datasize"><option value="16" {{if eq .Config.InitialGiB 16}}selected{{end}}>16 GiB（默认）</option><option value="32" {{if eq .Config.InitialGiB 32}}selected{{end}}>32 GiB</option><option value="64" {{if eq .Config.InitialGiB 64}}selected{{end}}>64 GiB</option><option value="128" {{if eq .Config.InitialGiB 128}}selected{{end}}>128 GiB</option><option value="256" {{if eq .Config.InitialGiB 256}}selected{{end}}>256 GiB</option></select></label>
+<small>按写入量占用电脑空间。基础盘创建后不能用这个设置改分区，安装较多应用可选择 64 GiB。</small>
+{{else if .DataCreated}}<p>初始数据分区 {{.DataCreated}} · 已创建</p>{{end}}
+<label><input type="checkbox" name="softwaregpu" {{if .Config.SoftwareGPU}}checked{{end}}> 使用软件图形和标准用户盘</label><small>默认启动 VirGL。仅在加速不可用或需要访问旧标准盘时切换。两个用户盘独立，保存后快照和备份随所选模式切换。</small>
 {{end}}<label>显示后端<select name="backend"><option value="">自动选择</option><option value="sdl" {{if eq .Config.Backend "sdl"}}selected{{end}}>SDL</option><option value="gtk" {{if eq .Config.Backend "gtk"}}selected{{end}}>GTK</option></select></label>
 <label><input type="checkbox" name="tcg" {{if .Config.TCG}}checked{{end}}> CPU 兼容模式（TCG 软件模拟）</label><small>遇到 init 非法指令或 AVX 异常时可尝试。启动和运行会明显变慢，关闭后恢复 WHPX。</small>
 {{if .Machine.Image}}
@@ -494,7 +505,7 @@ body main,body footer{grid-column:2;min-width:0}
 <label><input type="checkbox" name="localtime" {{if .Config.LocalTime}}checked{{end}}> 硬件时钟使用本地时间（默认 UTC）</label>
 <label>只读光盘 · 本机 ISO 路径<input name="iso" value="{{.Config.ExtraISO}}" placeholder="留空即弹出"></label>
 </details>
-<details><summary>Android 增强与磁盘</summary><label><input type="checkbox" name="directfiles" {{if .Config.DirectFiles}}checked{{end}}> 文件直传与 APK 安装（ADB）</label><small>仅在可信电脑开启，需客体开放并授权 ADB。文件暂存于本机，传输后清理。</small><label><input type="checkbox" name="renderer" {{if .Config.ProbeRenderer}}checked{{end}}> 读取 Android 实际渲染器（需要授权 ADB）</label><small>使用下方同一套平台工具与本机端口，查看活动页的 SurfaceFlinger 报告。</small>
+<details><summary>Android 增强与磁盘</summary><label><input type="checkbox" name="directfiles" {{if .Config.DirectFiles}}checked{{end}}> 文件直传与 APK 安装（ADB）</label><small>仅在可信电脑开启，需客体开放并授权 ADB。文件暂存于本机，传输后清理。</small><label><input type="checkbox" name="renderer" {{if .Config.ProbeRenderer}}checked{{end}}> 读取渲染器及存储（需要授权 ADB）</label><small>使用下方同一套平台工具与本机端口，查看活动页的 SurfaceFlinger 报告。</small>
 <label><input type="checkbox" name="battery" {{if .Config.Battery}}checked{{end}}> 模拟接电与满电（实验）</label><small>开启后自动下载并校验 Google 平台工具，需要客体开启 ADB 并授权。仅转发至本机随机端口，虚拟机退出后关闭。模拟值不代表主机电量，重启客体并关闭本选项可恢复。</small>
 <label><input type="checkbox" name="discard" {{if .Config.Discard}}checked{{end}}> 临时运行，关机或重启丢弃本次磁盘写入</label>
 </details>
@@ -516,7 +527,7 @@ body main,body footer{grid-column:2;min-width:0}
 <div class="spark">{{range .Task.History}}<i style="height:{{.}}%" title="{{.}}%"></i>{{end}}</div>
 <div class="spec"><div><small>主机 CPU 占比</small><b>{{.Task.CPUPercent}}%</b></div><div><small>常驻内存</small><b>{{.Task.Resident}} MiB</b></div><div><small>读取 MiB/s</small><b>{{.Task.Reads}}</b></div><div><small>写入 MiB/s</small><b>{{.Task.Writes}}</b></div></div>
 <small>按宿主机全部逻辑核心计算。读写包含进程所有 I/O。</small>{{end}}
-<div class="note">{{.Task.Boot}}</div>{{if .Task.Renderer}}<p>{{.Task.Renderer}}</p>{{end}}
+<div class="note">{{.Task.Boot}}</div>{{if .Task.DataUsage}}<p>Android /data · 开机时{{.Task.DataUsage}}</p>{{end}}{{if .Task.Renderer}}<p>{{.Task.Renderer}}</p>{{end}}
 {{if .Task.Preview}}<img data-frame="{{.Task.PID}}" style="max-width:100%;max-height:38vh" alt="等待虚拟机画面" data-src="{{.Path}}?ui=frame&amp;pid={{.Task.PID}}&amp;t={{.Task.Elapsed}}">{{end}}{{template "power" .}}
 <p class="line">请先保存工作。若系统显示电源菜单，请在虚拟机中确认关机。等待 90 秒后仍未退出将取消重启，不会强制断电。</p>
 {{else if .Task.Migration}}<progress max="100" value="{{.Task.Percent}}"></progress><div class="between"><b>{{.Task.Percent}}%　{{.Task.Source}}</b><small>复制和校验合计 {{.Task.Volume}}</small></div>

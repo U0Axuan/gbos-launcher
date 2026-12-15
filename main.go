@@ -28,7 +28,7 @@ var workbench []byte
 var assets embed.FS
 var page = template.Must(template.ParseFS(assets, "page.html"))
 
-const title = "GBOS Launcher 0.19.0"
+const title = "GBOS Launcher 0.20.0"
 
 var upstreamFiles = []string{"install.ps1", "Start-Googlebook.bat", "launcher/launch_googlebook.py"}
 
@@ -83,6 +83,9 @@ type server struct {
 	command                                             func(string, string) (*exec.Cmd, error)
 }
 type view struct {
+	SharedRecovery                          bool
+	DiskTotal, DiskFile, DataCreated        string
+	HasBase                                 bool
 	MemoryWarning                           string
 	Machine                                 instance
 	Machines                                []instance

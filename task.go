@@ -11,7 +11,7 @@ import (
 
 type transfer struct {
 	Preview, Frozen, Desktop  bool
-	Renderer                  string
+	Renderer, DataUsage       string
 	Phase, RouteNote, Failure string
 	Sampled                   bool
 	CPUPercent, Reads, Writes float64
@@ -141,6 +141,9 @@ func (s *server) decorate(v *view, tab string) {
 	if v.Tab == "vault" {
 		v.Points, v.PointSummary = points(s.home, false, !s.cfg.SoftwareGPU)
 		v.Trashed, v.BinSummary = points(s.home, true, !s.cfg.SoftwareGPU)
+	}
+	if !v.Installed && !v.Busy && v.Tab == "" {
+		v.SharedRecovery = s.recoverySource() != ""
 	}
 	v.Task = s.progress()
 	s.rememberGood(v.Task)

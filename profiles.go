@@ -6,6 +6,7 @@ import (
 	"os"
 	"path/filepath"
 	"regexp"
+	"strconv"
 	"strings"
 	"unicode/utf8"
 )
@@ -128,10 +129,27 @@ func (s *server) manageMachine(r *http.Request) {
 			}
 			break
 		}
+		var size int
+		if image == "" && f("newsize") != "" {
+			size, _ = strconv.Atoi(f("newsize"))
+			if !allowedDataSize(size) {
+				s.status = "请选择支持的初始容量"
+				return
+			}
+		}
 		id, e := newToken()
 		if e != nil || os.MkdirAll(filepath.Join(filepath.Dir(s.logDir), "instances", id), 0700) != nil {
 			s.status = "无法创建实例目录。"
 			return
+		}
+		if size != 0 {
+			initial := defaultSettings()
+			initial.DataGiB = size
+			b, _ := json.Marshal(initial)
+			if writeSettings(filepath.Join(filepath.Dir(s.logDir), "instances", id, "settings.json"), b) != nil {
+				s.status = "无法保存初始容量，未切换虚拟机"
+				return
+			}
 		}
 		c.Active = id
 		c.List = append(c.List, instance{id, name, image})
@@ -168,20 +186,41 @@ func (s *server) conflicts(home string) bool {
 		if m.ID == s.catalog.Active {
 			continue
 		}
-		p := s.primary
-		base := filepath.Dir(s.logDir)
-		if m.ID != "" {
-			p = filepath.Join(filepath.Dir(s.primary), "instances", m.ID, "VM")
-			base = filepath.Join(base, "instances", m.ID)
-		}
-		b, _ := os.ReadFile(filepath.Join(base, "location.json"))
-		var custom string
-		if json.Unmarshal(b, &custom) == nil && localPath(custom) {
-			p = custom
-		}
+		p := s.instancePath(m)
 		if overlaps(home, p) || overlaps(p, home) {
 			return true
 		}
 	}
 	return false
+}
+
+func (s *server) instancePath(m instance) string {
+	p := s.primary
+	base := filepath.Dir(s.logDir)
+	if m.ID != "" {
+		p = filepath.Join(filepath.Dir(s.primary), "instances", m.ID, "VM")
+		base = filepath.Join(base, "instances", m.ID)
+	}
+	b, _ := os.ReadFile(filepath.Join(base, "location.json"))
+	var custom string
+	if json.Unmarshal(b, &custom) == nil && localPath(custom) {
+		p = custom
+	}
+	return p
+}
+
+func (s *server) recoverySource() string {
+	if s.primary == "" || s.machine().Image != "" || filesExist(s.home, "prepared/base.qcow2") {
+		return ""
+	}
+	for _, m := range append([]instance{{}}, s.catalog.List...) {
+		if m.ID == s.catalog.Active || m.Image != "" {
+			continue
+		}
+		p := filepath.Join(s.instancePath(m), "downloads", "ruby-recovery.zip")
+		if info, e := os.Lstat(p); e == nil && info.Mode().IsRegular() && info.Size() > 0 {
+			return p
+		}
+	}
+	return ""
 }

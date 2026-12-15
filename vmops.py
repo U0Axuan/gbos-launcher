@@ -283,7 +283,7 @@ def monitor(proc, control, serial, report, guest=None):
                 if not panic and stage_rank<6 and now-start>180 and not pending and state=='running':
                     note+=' · 等待超过 3 分钟，可开启画面预览并检查串口日志'
                 report(label, VM=True, Frozen=state=='paused', Preview=preview, Desktop=stage_rank>=6 and not panic,
-                       Renderer=(guest or {}).get('renderer',''), PID=proc.pid, Elapsed=int(now-start), Boot=note,
+                       DataUsage=(guest or {}).get('usage',''), Renderer=(guest or {}).get('renderer',''), PID=proc.pid, Elapsed=int(now-start), Boot=note,
                        CanPower=ready and not panic and not pending and state=='running', **meter.sample(proc,now))
         except (OSError, ValueError) as err:
             if proc.poll() is None:
@@ -413,7 +413,21 @@ def direct_worker(adb,addr,stop,task,pid):
             pass
 
 
-def battery_worker(adb, addr, stop, guest=None, battery=True, keep_connection=False):
+def data_usage(raw):
+    for row in reversed(raw.splitlines()):
+        fields=row.split()
+        if len(fields)<6 or fields[-1]!='/data':
+            continue
+        try:
+            total,used,free=map(int,fields[-5:-2])
+        except ValueError:
+            continue
+        if 0<total<=2048*1024**2 and 0<=free<=total and 0<=used<=total:
+            return f'可用 {free/1048576:.1f} GiB / 共 {total/1048576:.1f} GiB'
+    return ''
+
+
+def battery_worker(adb, addr, stop, guest=None, battery=True, keep_connection=False, probe=True):
     def call(*args):
         return subprocess.run([adb,*args], capture_output=True, timeout=8, text=True,
                               errors='replace', check=True).stdout.strip()
@@ -430,6 +444,11 @@ def battery_worker(adb, addr, stop, guest=None, battery=True, keep_connection=Fa
                 continue
             if guest is not None:
                 guest['boot']=True
+            if guest is not None and probe:
+                try:
+                    guest['usage']=data_usage(call('-s',addr,'shell','df','-k','/data'))
+                except (OSError,subprocess.SubprocessError):
+                    guest['usage']=''
                 try:
                     output=call('-s',addr,'shell','dumpsys','SurfaceFlinger')
                     line=next((x.strip() for x in output.splitlines() if x.strip().startswith('GLES:')), '')
@@ -536,7 +555,7 @@ def launch_vm(root, args, tool, task, report, standard_xsave=False, hardware=Non
                 if battery and hardware.get('DirectFiles'):
                     threading.Thread(target=direct_worker,args=(*battery,stop,task,proc.pid),daemon=True).start()
                 if battery and (hardware.get('ProbeRenderer') or hardware.get('Battery')):
-                    threading.Thread(target=battery_worker,args=(*battery,stop,guest,hardware.get("Battery",False),hardware.get("DirectFiles",False)),daemon=True).start()
+                    threading.Thread(target=battery_worker,args=(*battery,stop,guest,hardware.get("Battery",False),hardware.get("DirectFiles",False),hardware.get("ProbeRenderer",False)),daemon=True).start()
                 try:
                     restart = monitor(proc,control,serial,report,guest)
                 finally:

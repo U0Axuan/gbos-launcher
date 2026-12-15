@@ -333,6 +333,28 @@ def accelerated(target):
     part.replace(target)
 
 
+def shared_archive(cfg):
+    source=cfg.get('RecoverySource')
+    if not source:
+        return None
+    path=Path(source)
+    if not path.is_absolute() or path.name!='ruby-recovery.zip' or path.is_symlink() or not path.is_file():
+        return None
+    stream=None
+    try:
+        report('正在校验其他实例的本机恢复包')
+        stream=path.open('rb')
+        if hashlib.file_digest(stream,'sha256').hexdigest()==DIGEST:
+            stream.seek(0)
+            return stream
+    except OSError:
+        pass
+    if stream is not None:
+        stream.close()
+    print('其他实例的恢复包不可用，保留原文件并按本机策略下载')
+    return None
+
+
 def recovery(path, cfg):
     global route_note
     direct = bool(cfg.get('DirectRecovery'))
@@ -705,7 +727,71 @@ def prepare_gpu(root, tool, cfg):
     gpu_build(folder, tool, assets, packages, report)
 
 
-def assemble_disk(root, archive, tool):
+DATA_PRESETS = (16, 32, 64, 128, 256)
+
+
+def set_data_size(script, gib):
+    # Only the throwaway assembly tree is edited. Keep the upstream default untouched.
+    if type(gib) is not int or gib not in DATA_PRESETS:
+        raise ValueError('不支持的数据分区容量')
+    if gib == 16:
+        return
+    old = b'userdata_size = 16 * 1024 * 1024 * 1024'
+    content = script.read_bytes()
+    if content.count(old) != 1:
+        raise ValueError('当前上游脚本的分区布局已变化，请使用默认容量')
+    script.write_bytes(content.replace(old, old.replace(b'16', str(gib).encode())))
+
+
+def check_data_layout(head, tail, sectors, gib):
+    import struct
+    import zlib
+    def check_header(h, primary):
+        if len(h)!=512 or h[:8]!=b'EFI PART' or struct.unpack_from('<I',h,12)[0]!=92:
+            raise ValueError('GPT 表头无效')
+        if zlib.crc32(h[:16]+bytes(4)+h[20:92])!=struct.unpack_from('<I',h,16)[0]:
+            raise ValueError('GPT 表头校验失败')
+        current, other, low, high = struct.unpack_from('<QQQQ',h,24)
+        lba,count,size,crc = struct.unpack_from('<QIII',h,72)
+        if size!=128 or not 1<=count<=128 or (current,other)!=((1,sectors-1) if primary else (sectors-1,1)):
+            raise ValueError('GPT 主备位置无效')
+        span=(count*size+511)//512
+        if lba!=(2 if primary else sectors-1-span) or low<2+span or high!=sectors-2-span:
+            raise ValueError('GPT 分区范围无效')
+        return low,high,h[56:72],count,crc
+    first=check_header(head[512:1024],True)
+    if check_header(tail[-512:],False)!=first:
+        raise ValueError('GPT 主备信息不一致')
+    low,high,_,count,crc=first
+    table=head[1024:1024+count*128]
+    offset=len(tail)-512-((count*128+511)//512)*512
+    if len(table)!=count*128 or table!=tail[offset:offset+len(table)] or zlib.crc32(table)!=crc:
+        raise ValueError('GPT 主备分区表校验失败')
+    data=[]
+    for i in range(0,len(table),128):
+        part=table[i:i+128]
+        if part[:16]==bytes(16):
+            continue
+        start,end=struct.unpack_from('<QQ',part,32)
+        if not low<=start<=end<=high:
+            raise ValueError('分区越界')
+        if part[56:].decode('utf-16le',errors='replace').rstrip(chr(0))=='userdata':
+            data.append((start,end))
+        elif end>high-gib*2097152:
+            raise ValueError('数据分区重叠')
+    if data!=[(high-gib*2097152+1,high)]:
+        raise ValueError('Android 数据分区实际容量与选择不符')
+
+
+def verify_data_image(image, stage, sectors, gib):
+    if not gib*2097152 < sectors < 2048*2097152:
+        raise ValueError('虚拟盘总容量异常')
+    image('dd','-f','qcow2','if=base.qcow2','of=../head.gpt','bs=512','count=34')
+    image('dd','-f','qcow2','if=base.qcow2','of=../tail.gpt','bs=512','skip='+str(sectors-33))
+    check_data_layout((stage/'head.gpt').read_bytes(),(stage/'tail.gpt').read_bytes(),sectors,gib)
+
+
+def assemble_disk(root, archive, tool, data_gib=16):
     """Prepare a self-contained base from the verified ZIP, without install.ps1."""
     dest = root/'prepared'
     if dest.exists() and any(dest.iterdir()):
@@ -714,6 +800,7 @@ def assemble_disk(root, archive, tool):
         stage = Path(tmp)
         for name in ('assets', 'patches', 'launcher', 'scripts'):
             shutil.copytree(root/name, stage/name)
+        set_data_size(stage/'scripts/prepare_image.py',data_gib)
         raw = stage/'downloads/ruby-recovery.raw'
         raw.parent.mkdir()
         extract_raw(archive, raw)
@@ -745,6 +832,9 @@ def assemble_disk(root, archive, tool):
             flat.replace(base)
         report('正在检查基础盘和启动文件')
         image('check', '-f', 'qcow2', base)
+        report('核对 Android 数据分区与备份分区表')
+        verify_data_image(image,stage,info['virtual-size']//512,data_gib)
+        (folder/'userdata-gib').write_text(str(data_gib),encoding='ascii')
         manifest = json.loads((folder/'vm.json').read_text(encoding='utf-8'))['assets']
         for key, name in [('kernel','kernel'), ('cmdline','cmdline.txt'), ('initrd','initrd.gz')]:
             if manifest[key]['file'] != name or digest(folder/name) != manifest[key]['sha256']:
@@ -1014,10 +1104,19 @@ def run(root, action, cfg):
         cache.mkdir(exist_ok=True)
         print('检查本地 Googlebook 恢复镜像 · 16452207，校验通过后直接复用')
         begin('image', '正在检查恢复镜像')
-        recovery(cache / 'ruby-recovery.zip', cfg)
-        print('恢复镜像 SHA-256 校验通过，正在准备虚拟磁盘…')
-        begin('disk', '正在准备虚拟磁盘')
-        assemble_disk(root, cache/'ruby-recovery.zip', runtime/'qemu-img.exe')
+        archive=cache/'ruby-recovery.zip'
+        shared=None if archive.is_file() else shared_archive(cfg)
+        try:
+            if shared is None:
+                recovery(archive,cfg)
+            else:
+                print('本次只读复用其他实例的恢复包，用户盘独立')
+            print('恢复镜像 SHA-256 校验通过，正在准备虚拟磁盘…')
+            begin('disk', '正在准备虚拟磁盘')
+            assemble_disk(root,shared or archive,runtime/'qemu-img.exe',cfg.get('DataGiB') or 16)
+        finally:
+            if shared is not None:
+                shared.close()
         if not ready():
             raise RuntimeError('磁盘准备不完整，请检查安装日志')
     if action == 'virgl':

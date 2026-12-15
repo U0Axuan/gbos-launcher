@@ -41,14 +41,15 @@ class DiskInstall(unittest.TestCase):
                 build(args, **kw)
             else:
                 self.assertEqual(args[0].name,'qemu-img.exe')
-            return subprocess.CompletedProcess(args,0,b'{}')
+            return subprocess.CompletedProcess(args,0,b'{"virtual-size":36984340992}')
 
         with patch.object(m,'DIGEST',self.sha), patch.object(m,'install_code'), \
                 patch.object(m,'ensure_qemu'), patch.object(m,'find_qemu',return_value=self.root), \
-                patch.object(subprocess,'run',side_effect=execute) as run, patch('urllib.request.urlopen') as get:
+                patch.object(m,'verify_data_image') as verify, patch.object(subprocess,'run',side_effect=execute) as run, patch('urllib.request.urlopen') as get:
             m.run(self.root,'install',{'China':True,'Mirror':''})
             get.assert_not_called()
             self.assertEqual(run.call_count,4)
+            verify.assert_called_once()
         self.assertTrue((self.dest/'base.qcow2').is_file())
         self.assertEqual(m.digest(self.archive),self.sha)
 

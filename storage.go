@@ -2,10 +2,13 @@ package main
 
 import (
 	"archive/zip"
+	"encoding/binary"
 	"encoding/json"
 	"fmt"
+	"io"
 	"os"
 	"path/filepath"
+	"strconv"
 	"strings"
 )
 
@@ -102,6 +105,22 @@ func freshInstall(p string) bool {
 }
 func (s *server) storage(v *view) {
 	v.Space = "无法读取"
+	if v.Machine.Image == "" {
+		folder := filepath.Join(s.home, "prepared")
+		v.HasBase = filesExist(folder, "base.qcow2")
+		if v.HasBase {
+			if b, e := os.ReadFile(filepath.Join(folder, "userdata-gib")); e == nil {
+				if n, e := strconv.Atoi(string(b)); e == nil && allowedDataSize(n) {
+					v.DataCreated = fmt.Sprintf("%d GiB", n)
+				}
+			}
+			disk := "userdata-virgl.qcow2"
+			if s.cfg.SoftwareGPU {
+				disk = "userdata.qcow2"
+			}
+			v.DiskTotal, v.DiskFile = qcowCapacity(filepath.Join(folder, disk))
+		}
+	}
 	if n, e := diskAvailable(s.home); e == nil {
 		v.Space = fmt.Sprintf("%.1f GiB", float64(n)/gib)
 		v.Warning = diskWarning(n, freshInstall(s.home))
@@ -203,4 +222,33 @@ func (s *server) bundle() {
 	}
 	s.report = f.Name()
 	s.status = "已生成脱敏诊断包，最多包含八次启动的事件标记。"
+}
+
+func allowedDataSize(n int) bool { return n == 16 || n == 32 || n == 64 || n == 128 || n == 256 }
+func (c settings) InitialGiB() int {
+	if allowedDataSize(c.DataGiB) {
+		return c.DataGiB
+	}
+	return 16
+}
+func qcowCapacity(path string) (string, string) {
+	info, e := os.Lstat(path)
+	if e != nil || !info.Mode().IsRegular() {
+		return "", ""
+	}
+	f, e := os.Open(path)
+	if e != nil {
+		return "", ""
+	}
+	defer f.Close()
+	var buf [32]byte
+	if _, e = io.ReadFull(f, buf[:]); e != nil || string(buf[:4]) != "QFI\xfb" {
+		return "", ""
+	}
+	version := binary.BigEndian.Uint32(buf[4:8])
+	n := binary.BigEndian.Uint64(buf[24:])
+	if (version != 2 && version != 3) || n == 0 || n > 2048*gib {
+		return "", ""
+	}
+	return fmt.Sprintf("%.1f GiB", float64(n)/gib), fmt.Sprintf("%.2f GiB", float64(info.Size())/gib)
 }

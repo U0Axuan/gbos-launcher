@@ -122,7 +122,7 @@
       }
       else if (before.busy === 'true') patch(doc,'summary');
       if (before.busy !== after.busy) {patch(doc,'config'); previewDisplay();}
-      for (const key of ['syncState','inbox','probeResult','liveState','traffic','signal','progress','logs','history','routes']) patch(doc,key);
+      for (const key of ['syncState','inbox','dataUsage','probeResult','liveState','traffic','signal','progress','logs','history','routes']) patch(doc,key);
       showFrame();
       byId('exit').disabled = after.busy === 'true';
       Object.assign(before,after);
@@ -211,6 +211,7 @@ document.addEventListener('click',async e=>{
     const local = fyde && source.value === 'local';
     document.getElementById('fydeOptions').hidden = source.disabled = !fyde;
     document.getElementById('newHint').hidden = fyde;
+    document.getElementById('newData').hidden = form.elements.newsize.disabled = fyde;
     document.getElementById('rawLocal').hidden = image.disabled = !local;
     document.getElementById('rawOnline').hidden = image.required = local;
   }

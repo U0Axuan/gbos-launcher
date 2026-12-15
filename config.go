@@ -13,6 +13,8 @@ func parseConfig(data []byte) (settings, bool) {
 	return cfg, ok
 }
 
+func defaultSettings() settings { return settings{CPU: 4, RAM: 6, Screen: "auto", China: true} }
+
 func (s *server) loadConfig() {
 	path := s.configPath()
 	s.configNotice = ""
@@ -21,7 +23,7 @@ func (s *server) loadConfig() {
 		s.cfg = cfg
 		return
 	}
-	s.cfg = settings{CPU: 4, RAM: 6, Screen: "auto", China: true}
+	s.cfg = defaultSettings()
 	if os.IsNotExist(err) {
 		return
 	}
