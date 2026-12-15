@@ -244,3 +244,4 @@ func (s *server) applyRelease(tag string) {
 		s.updateNote = tag + " 已安装。请退出并重新打开启动器，原程序已备份。"
 	}()
 }
+func (view) AppVersion() string { return currentVersion }

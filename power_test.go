@@ -83,6 +83,9 @@ func TestSleepControls(t *testing.T) {
 			t.Fatal(e)
 		}
 	}
+	if !strings.Contains(render("maintenance"), "GBOS Launcher　"+currentVersion) {
+		t.Fatal("version mismatch")
+	}
 	if !strings.Contains(render("storage"), `value="grow"`) {
 		t.Fatal("no data growth")
 	}
