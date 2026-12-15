@@ -79,7 +79,7 @@ func (c winClip) read() (string, uint32, error) {
 	copyMemory.Call(uintptr(unsafe.Pointer(&buf[0])), p, uintptr(len(buf)*2))
 	return windows.UTF16ToString(buf), seq, nil
 }
-func (c winClip) write(text string) (uint32, error) {
+func (c winClip) write(text string) (seq uint32, err error) {
 	buf, e := windows.UTF16FromString(text)
 	if e != nil {
 		return 0, e
@@ -105,7 +105,16 @@ func (c winClip) write(text string) (uint32, error) {
 	if !c.open() {
 		return 0, errClip
 	}
-	defer userUI.NewProc("CloseClipboard").Call()
+	// Windows publishes additional synthesized formats at CloseClipboard.
+	// Sample only after close or the next poll echoes this same write.
+	defer func() {
+		if ok, _, _ := userUI.NewProc("CloseClipboard").Call(); ok == 0 {
+			err = errClip
+		}
+		if err == nil {
+			seq = c.sequence()
+		}
+	}()
 	if ok, _, _ := userUI.NewProc("EmptyClipboard").Call(); ok == 0 {
 		return 0, errClip
 	}
@@ -113,5 +122,5 @@ func (c winClip) write(text string) (uint32, error) {
 		return 0, errClip
 	}
 	h = 0
-	return c.sequence(), nil
+	return 0, nil
 }
