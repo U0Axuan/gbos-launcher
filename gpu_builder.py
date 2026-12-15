@@ -41,6 +41,15 @@ GPU_PACKAGES = {
         '8c27c342230503b73dfde629642c3b352e87b554e06d60cf58772f236a305ceb'),
 }
 
+GROW_PACKAGES = {
+    'e2fsprogs': ('pool/main/e/e2fsprogs/e2fsprogs_1.47.2-3+b12_amd64.deb', 'e9e638eb3e22b5f14d01ce0b28aa512a5a22fcc0e70d1c733444579b67ea236b'),
+    'libext2fs2t64': ('pool/main/e/e2fsprogs/libext2fs2t64_1.47.2-3+b12_amd64.deb', '9f5783fa48239e42260d41846fbc6c8b19c233251063524456096195660eaa09'),
+    'libcom-err2': ('pool/main/e/e2fsprogs/libcom-err2_1.47.2-3+b12_amd64.deb', 'bd43e020b8fed399db3eebf098111f10fba4c436fff99ccad72cc7e27c9764ec'),
+    'libss2': ('pool/main/e/e2fsprogs/libss2_1.47.2-3+b12_amd64.deb', 'c5d38d71984c1bf774c1254238636e605fc4e0dc24d853f709921eb740327f4a'),
+    'libblkid1': ('pool/main/u/util-linux/libblkid1_2.41.5-0+deb13u1_amd64.deb', '81535f3c2c0efc732965907c8749103a0a26377c761622c9ce39b4c92dcde52f'),
+    'f2fs-tools': ('pool/main/f/f2fs-tools/f2fs-tools_1.16.0-1.1+b1_amd64.deb', '2470227305f92e0399147bd5f74a4b1c423d081a61ce705c0e689f2b408ead9e'),
+}
+
 GPU_INIT = br"""#!/bin/busybox sh
 export PATH=/bin
 /bin/busybox --install -s /bin
@@ -96,7 +105,7 @@ trap - EXIT
 poweroff -f
 """
 
-GPU_LIBS = ('libgcc_s.so.1','libc.so.6', 'libselinux.so.1', 'libdeflate.so.0', 'liblz4.so.1',
+GPU_LIBS = ('libext2fs.so.2','libe2p.so.2','libcom_err.so.2','libss.so.2','libblkid.so.1','libm.so.6','libgcc_s.so.1','libc.so.6', 'libselinux.so.1', 'libdeflate.so.0', 'liblz4.so.1',
             'liblzma.so.5', 'libpcre2-8.so.0', 'libuuid.so.1', 'libxxhash.so.0',
             'libzstd.so.1', 'libz.so.1')
 
@@ -122,7 +131,7 @@ def gpu_files(package):
                     yield 'kernel', data.extractfile(item).read()
                 elif name == 'virtio_blk.ko.xz':
                     yield 'blk.ko', lzma.decompress(data.extractfile(item).read())
-                elif name in ('busybox','fsck.erofs','mkfs.erofs') and '/bin/' in item.name:
+                elif name in ('busybox','fsck.erofs','mkfs.erofs','e2fsck','resize2fs','fsck.f2fs','resize.f2fs') and ('/bin/' in item.name or '/sbin/' in item.name):
                     yield 'bin/'+name, data.extractfile(item).read()
                 elif name == 'ld-linux-x86-64.so.2':
                     yield 'lib64/'+name, data.extractfile(item).read()
@@ -132,7 +141,7 @@ def gpu_files(package):
                             yield 'lib/'+soname, data.extractfile(item).read()
 
 
-def gpu_ramdisk(stage, assets, packages):
+def gpu_ramdisk(stage, assets, packages, init=GPU_INIT, blobs=None):
     with gzip.open(stage/'init.gz', 'wb', compresslevel=1) as out:
         index = 0
         def emit(name, payload=b'', mode=0o100755):
@@ -152,7 +161,12 @@ def gpu_ramdisk(stage, assets, packages):
                     (stage/'kernel').write_bytes(content)
                 else:
                     emit(name, content)
-        emit('init', GPU_INIT)
+        emit('init', init)
+        for name, content in (blobs or {}).items():
+            emit(name,content,0o100644)
+        if assets is None:
+            emit('TRAILER!!!', mode=0)
+            return
         emit('mesa.tgz', (assets/'mesa-virgl.tar.gz').read_bytes(), 0o100644)
         emit('plat_fc', zlib.decompress((assets/'plat_file_contexts.zlib').read_bytes()), 0o100644)
         emit('TRAILER!!!', mode=0)

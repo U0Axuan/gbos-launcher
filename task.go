@@ -218,7 +218,7 @@ func (s *server) record(label string) {
 	}
 }
 func actionName(action string) string {
-	names := map[string]string{"compact": "压缩磁盘", "expand": "扩容磁盘", "repair": "修复 QEMU", "rollback": "回滚脚本", "fyde": "FydeOS 临时试用", "install": "安装虚拟机", "launch": "安装或启动", "gpucheck": "加速环境实测", "virgl": "VirGL 图形启动", "update": "更新组件", "migrate": "迁移磁盘", "snapshot": "创建快照", "verify": "校验快照", "restore": "恢复快照", "backup": "独立备份", "import-backup": "恢复备份", "recycle": "快照移入回收站", "undelete": "移回快照", "purge": "删除快照"}
+	names := map[string]string{"compact": "压缩磁盘", "grow": "扩容 Android 数据分区", "expand": "扩容磁盘", "repair": "修复 QEMU", "rollback": "回滚脚本", "fyde": "FydeOS 临时试用", "install": "安装虚拟机", "launch": "安装或启动", "gpucheck": "加速环境实测", "virgl": "VirGL 图形启动", "update": "更新组件", "migrate": "迁移磁盘", "snapshot": "创建快照", "verify": "校验快照", "restore": "恢复快照", "backup": "独立备份", "import-backup": "恢复备份", "recycle": "快照移入回收站", "undelete": "移回快照", "purge": "删除快照"}
 	if n := names[action]; n != "" {
 		return n
 	}

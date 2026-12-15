@@ -26,7 +26,7 @@ var gpuBuilder string
 
 func workerScript() string {
 	src := strings.Replace(manager, "from vmops import monitor, xsave_cmdline, disk_op, launch_vm, migration, UnconfirmedShutdown, AcceleratorError, check_accelerator_error", vmops, 1)
-	src = strings.Replace(src, "from gpu_builder import GPU_PACKAGES, gpu_build", gpuBuilder, 1)
+	src = strings.Replace(src, "from gpu_builder import GPU_PACKAGES, gpu_build, GROW_PACKAGES, gpu_ramdisk", gpuBuilder, 1)
 	return strings.Replace(src, "from vault import vault_action", strings.Replace(vaultSource, "from vmops import check_disks, disk_op", "", 1), 1)
 }
 
@@ -96,13 +96,13 @@ func (s *server) manage(r *http.Request) {
 	}
 	base := strings.Trim(strings.TrimSpace(f("base")), "\"")
 	target := ""
-	maintenance := action == "compact" || action == "expand" || action == "repair" || action == "rollback"
+	maintenance := action == "compact" || action == "expand" || action == "grow" || action == "repair" || action == "rollback"
 	if maintenance {
 		if f("confirm") != "yes" {
 			s.status = "请先确认维护操作。"
 			return
 		}
-		if action == "expand" {
+		if action == "expand" || action == "grow" {
 			target = f("size")
 			n, err := strconv.Atoi(target)
 			if err != nil || n < 1 || n > 2048 {
@@ -301,6 +301,6 @@ func (s *server) manage(r *http.Request) {
 			s.status = vaultStatus[action]
 			return
 		}
-		s.status = map[string]string{"compact": "磁盘压缩检查完成。", "expand": "虚拟磁盘已扩容，客体分区未修改。", "repair": "QEMU 已重装并验证。", "rollback": "已恢复适配版本的上游脚本。", "fyde": "FydeOS 试用已结束，临时写入已丢弃。", "gpucheck": "客体内核 AVX 与 OpenGL 初始化通过，实际渲染器仍需核实。", "virgl": "VirGL 虚拟机已退出。", "launch": "虚拟机进程已退出。", "install": "虚拟机已就绪。", "update": "脚本和 QEMU 检查更新完成。"}[action]
+		s.status = map[string]string{"compact": "磁盘压缩检查完成。", "grow": "Android 数据分区和文件系统扩容成功，已保留扩容前快照。", "expand": "虚拟磁盘已扩容，客体分区未修改。", "repair": "QEMU 已重装并验证。", "rollback": "已恢复适配版本的上游脚本。", "fyde": "FydeOS 试用已结束，临时写入已丢弃。", "gpucheck": "客体内核 AVX 与 OpenGL 初始化通过，实际渲染器仍需核实。", "virgl": "VirGL 虚拟机已退出。", "launch": "虚拟机进程已退出。", "install": "虚拟机已就绪。", "update": "脚本和 QEMU 检查更新完成。"}[action]
 	}()
 }

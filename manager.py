@@ -2,7 +2,7 @@
 import hashlib
 from vmops import monitor, xsave_cmdline, disk_op, launch_vm, migration, UnconfirmedShutdown, AcceleratorError, check_accelerator_error
 from vault import vault_action
-from gpu_builder import GPU_PACKAGES, gpu_build
+from gpu_builder import GPU_PACKAGES, gpu_build, GROW_PACKAGES, gpu_ramdisk
 import http.client
 import errno
 import json
@@ -985,6 +985,134 @@ def preflight(root, exe, cfg, force=False):
             print('未保存兼容性记录，下次将重新测试')
 
 
+def growth_plan(head, tail, gib):
+    import struct, zlib
+    sectors=struct.unpack_from('<Q',head,544)[0]+1
+    if len(head)!=34*512 or len(tail)!=33*512 or struct.unpack_from('<II',head,592)!=(128,128):
+        raise ValueError('不支持的 GPT 布局')
+    table=bytearray(head[1024:])
+    slots=[i for i in range(128) if table[i*128+56:(i+1)*128].decode('utf-16le','replace').rstrip(chr(0))=='userdata']
+    if len(slots)!=1:
+        raise ValueError('未找到唯一 userdata')
+    pos=slots[0]*128+32
+    start,end=struct.unpack_from('<QQ',table,pos)
+    old=(end-start+1)//2097152
+    check_data_layout(head,tail,sectors,old)
+    if not 1<=old<gib<=1024:
+        raise ValueError('请输入大于当前数据分区且不超过 1024 GiB 的容量')
+    total=start+gib*2097152+33
+    struct.pack_into('<Q',table,pos+8,total-34)
+    def header(src, current, other, lba):
+        h=bytearray(src)
+        struct.pack_into('<QQ',h,24,current,other)
+        struct.pack_into('<Q',h,48,total-34)
+        struct.pack_into('<Q',h,72,lba)
+        struct.pack_into('<I',h,88,zlib.crc32(table))
+        struct.pack_into('<I',h,16,0)
+        struct.pack_into('<I',h,16,zlib.crc32(h[:92]))
+        return h
+    mbr=bytearray(head[:512])
+    struct.pack_into('<I',mbr,458,total-1)
+    front=mbr+header(head[512:1024],1,total-1,2)+table
+    back=table+header(tail[-512:],total-1,1,total-33)
+    check_data_layout(front,back,total,gib)
+    return total,sectors,start,front,back
+
+
+def grow_android(root, cfg, tool, disk, size):
+    import struct
+    gib=int(cfg['Target'])
+    with tempfile.TemporaryDirectory(dir=disk.parent,prefix='.grow-') as tmp:
+        stage=Path(tmp)
+        def read(skip,count):
+            # qemu-img dd counts input blocks including skipped blocks on some builds.
+            out=stage/'read'
+            disk_op(tool,'dd','-f','qcow2','if='+str(disk),'of='+str(out),'bs=512',
+                    'skip='+str(skip),'count='+str(skip+count))
+            with out.open('rb') as f:
+                return f.read(count*512)
+        head=read(0,34)
+        sectors=struct.unpack_from('<Q',head,544)[0]+1
+        if not 68<sectors<=size//512 or size>2048*1024**3:
+            raise ValueError('无法确认数据盘边界')
+        if sectors*512!=size:
+            raise ValueError('检测到分区表外的空间，为保护旧数据已停止')
+        total,old,start,front,back=growth_plan(head,read(sectors-33,33),gib)
+        sb=read(start+2,2)
+        if sb[56:58]==b'\x53\xef':
+            fs='ext4'
+        elif sb[:4]==b'\x10\x20\xf5\xf2':
+            fs='f2fs'
+        else:
+            raise ValueError('无法识别明文 ext4 或 F2FS，可能已加密，保留原盘')
+        packages={k:v for k,v in GPU_PACKAGES.items() if k!='erofs-utils'}
+        packages.update(GROW_PACKAGES)
+        cache=root/'downloads/gpu-tools'
+        cache.mkdir(parents=True,exist_ok=True)
+        files=[]
+        for name,(path,sha) in packages.items():
+            report('正在校验离线扩容工具 '+name)
+            sources=[('Debian','https://deb.debian.org/debian/'+path),
+                     ('Debian 归档','https://snapshot.debian.org/archive/debian/20261214T000000Z/'+path)]
+            if cfg.get('China'):
+                sources.insert(0,('清华 Debian 镜像','https://mirrors.tuna.tsinghua.edu.cn/debian/'+path))
+            files.append(cache/(sha+'.deb'))
+            download(files[-1],sources,sha)
+        disk_op(tool,'resize','-f','qcow2',disk,str(total*512))
+        # Only expose the temporary copy. The guest sees no network or host folders.
+        init=b"""#!/bin/busybox sh
+export PATH=/bin
+/bin/busybox --install -s /bin
+set -eu
+trap 'echo GBOS_GROW_FAILED; poweroff -f' EXIT
+mount -t proc proc /proc
+mount -t sysfs sys /sys
+mount -t devtmpfs devtmpfs /dev
+insmod /blk.ko
+for i in $(seq 1 30); do [ -b /dev/vda ] && break; sleep 1; done
+grep -q gbgrow /sys/block/vda/serial
+"""
+        exe=tool.with_name('qemu-system-x86_64.exe')
+        def boot(script,offset,length,blobs=None):
+            gpu_ramdisk(stage,None,files,init+script.encode()+b'\nsync\necho GBOS_GROW_OK\ntrap - EXIT\npoweroff -f\n',blobs)
+            cmd=[exe,'-machine','q35','-accel','tcg','-cpu','max','-m','1024','-nodefaults',
+                 '-display','none','-nic','none','-no-reboot','-serial','file:console','-kernel','kernel',
+                 '-initrd','init.gz','-append','console=ttyS0 quiet panic=1 rdinit=/init',
+                 '-blockdev','driver=qcow2,file.driver=file,file.filename=../'+disk.name+',node-name=copy',
+                 '-blockdev',f'driver=raw,file=copy,offset={offset},size={length},node-name=slice',
+                 '-device','virtio-blk-pci,drive=slice,serial=gbgrow']
+            if (exe.parent/'share').is_dir():
+                cmd[1:1]=['-L',exe.parent/'share']
+            (stage/'console').unlink(missing_ok=True)
+            subprocess.run(cmd,cwd=stage,check=True,timeout=3600)
+            log=(stage/'console').read_bytes()[-4096:]
+            print(log.decode('utf8','replace'))
+            if b'GBOS_GROW_OK' not in log.splitlines():
+                raise RuntimeError('离线扩容未通过校验，原盘未修改')
+        report('正在调整副本 GPT 主备表')
+        boot(f"""dd if=/front of=/dev/vda bs=512
+dd if=/dev/zero of=/dev/vda bs=512 seek={old-33} count=33
+dd if=/back of=/dev/vda bs=512 seek={total-33}""",0,total*512,{'front':front,'back':back})
+        report('正在离线检查并扩大 '+fs)
+        script={'ext4':"""e2fsck -fn /dev/vda
+resize2fs /dev/vda
+e2fsck -fn /dev/vda""",'f2fs':"""fsck.f2fs -f /dev/vda
+resize.f2fs /dev/vda
+fsck.f2fs -f /dev/vda"""}[fs]
+        boot(script,start*512,gib*1024**3)
+        check_data_layout(read(0,34),read(total-33,33),total,gib)
+        new=read(start+2,2)
+        if fs=='ext4':
+            blocks=struct.unpack_from('<I',new,4)[0]+(struct.unpack_from('<I',new,336)[0]<<32)
+            length=blocks*(1024<<struct.unpack_from('<I',new,24)[0])
+            valid=new[56:58]==sb[56:58] and new[104:120]==sb[104:120] and length==gib*1024**3
+        else:
+            length=struct.unpack_from('<Q',new,36)[0]*4096
+            valid=new[:4]==sb[:4] and new[108:124]==sb[108:124] and gib*1024**3-2**21<=length<=gib*1024**3
+        if not valid:
+            raise ValueError('文件系统标识或容量校验失败，保留原盘')
+
+
 def maintain_disk(root, cfg, tool, expand):
     folder = root/'prepared'
     suffix = '' if cfg.get('SoftwareGPU',True) else '-virgl'
@@ -992,11 +1120,12 @@ def maintain_disk(root, cfg, tool, expand):
     base = folder/('base'+suffix+'.qcow2')
     if (folder/('.unclean'+suffix)).exists() or user.is_symlink() or not user.is_file():
         raise ValueError('请先正常启动并关机')
+    grow=expand=='grow'
     before = user.stat()
     info = json.loads(disk_op(tool,'info','-f','qcow2','--output=json',user))
     size = info['virtual-size']
     target = int(cfg['Target']) * 1024**3 if expand else size
-    if expand and not size < target <= 2048*1024**3:
+    if expand and not grow and not size < target <= 2048*1024**3:
         raise ValueError('新容量须大于当前容量且不超过 2048 GiB')
     if shutil.disk_usage(folder).free < before.st_size*2 + 1024**3:
         raise OSError(28,'空间不足，请为临时副本和快照留出空间')
@@ -1008,10 +1137,13 @@ def maintain_disk(root, cfg, tool, expand):
             options=['-B',base.name,'-F','qcow2']
         report('正在生成磁盘副本')
         disk_op(tool,'convert','-f','qcow2','-O','qcow2',*options,user,candidate)
-        if expand:
+        if expand and not grow:
             disk_op(tool,'resize','-f','qcow2',candidate,str(target))
         disk_op(tool,'check','-f','qcow2',candidate)
         disk_op(tool,'compare','-f','qcow2','-F','qcow2',user,candidate)
+        if grow:
+            grow_android(root,cfg,tool,candidate,size)
+            disk_op(tool,'check','-f','qcow2',candidate)
         current = user.stat()
         if (before.st_size,before.st_mtime_ns)!=(current.st_size,current.st_mtime_ns):
             raise ValueError('操作期间源盘发生变化')
@@ -1065,9 +1197,9 @@ def run(root, action, cfg):
         if not qemu:
             raise RuntimeError('请先准备 QEMU')
         return vault_action(root, action, cfg, qemu/'qemu-img.exe', report)
-    if action in ('compact','expand'):
+    if action in ('compact','expand','grow'):
         ensure_qemu(root,cfg['China'],bool(cfg.get('DirectGit')))
-        return maintain_disk(root,cfg,find_qemu(root)/'qemu-img.exe',action=='expand')
+        return maintain_disk(root,cfg,find_qemu(root)/'qemu-img.exe','grow' if action=='grow' else action=='expand')
     if action == 'migrate':
         qemu = find_qemu(root)
         if not qemu:

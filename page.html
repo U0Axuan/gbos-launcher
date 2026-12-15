@@ -417,10 +417,10 @@ body main,body footer{grid-column:2;min-width:0}
 <div class="line between" id="dataUsage"><span>Android /data · 本次开机采样</span><b>{{if .Task.DataUsage}}{{.Task.DataUsage}}{{else}}未获取{{end}}</b></div>
 <small>开启「读取渲染器及存储」并授权 ADB 后，在系统启动完成时读取。虚拟盘还包含系统分区，文件大小不含基础盘与快照。</small></section>{{end}}
 {{if .UserDisk}}<section><details><summary>磁盘维护 · {{if .Config.SoftwareGPU}}标准盘{{else}}VirGL 加速盘{{end}}</summary>
-<p>先建快照，再生成并验证副本。扩容只增加虚拟磁盘容量，不会自动扩展 Android 分区。暂不支持缩容。压缩能否回收空间取决于客体是否释放数据块。</p>
+<p>先建快照，再生成并验证副本。扩容会同步扩大 GPT 分区和可识别的 ext4 / F2FS 文件系统。加密、布局异常或校验失败时保留原盘。首次需要联网下载维护工具。压缩能否回收空间取决于客体是否释放数据块。</p>
 <form action="{{.Path}}" method="post"><fieldset {{if or .Busy .Unclean}}disabled{{end}}><input type="hidden" name="trust" value="yes">
 <label><input type="checkbox" name="confirm" value="yes" required> 已正常关机并确认维护当前用户盘</label>
-<div class="row"><button name="act" value="compact">压缩磁盘</button><input type="number" min="1" max="2048" name="size" placeholder="新总容量 GiB"><button name="act" value="expand">仅扩大虚拟盘</button></div></fieldset></form></details></section>{{end}}
+<div class="row"><button name="act" value="compact">压缩磁盘</button><input type="number" min="1" max="1024" name="size" placeholder="目标数据分区 GiB" aria-label="目标数据分区 GiB"><button name="act" value="grow">扩容 Android 数据分区</button></div></fieldset></form></details></section>{{end}}
 <section><div class="between"><h2>当前虚拟机目录</h2><span class="pill {{if or .Warning (eq .Space "无法读取")}}wait{{else}}ok{{end}}">可用空间 {{.Space}}</span></div>
 <p class="path line">{{.Home}}</p>
 {{if .Cache}}<p>已缓存恢复镜像 {{.Cache}}</p>{{end}}

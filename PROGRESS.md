@@ -157,3 +157,7 @@ Windows CI 49479832902 检出同次写入在关闭剪贴板前后序号从 2 变
 
 ## 0.21.0 · 2026-12-15
 Android 工具 0.3 经工作流 49530540599 构建和签名检查，已嵌入 Windows 程序。双端授权后才启用 PNG 通道，支持 Windows BI_RGB、临时只读 URI、超限拒绝和去回传。已测试跨会话拒绝、图片读写、异常格式、权限降级、收件区刷新保留草稿和 3 种窗口尺寸。84 项 Python、Go race、双平台 vet、JS、交叉构建、PE 与真实 QEMU 磁盘、暂停、继续、PNG 和预览释放通过。Windows 原生剪贴板由 CI 单独验证，真实 Android 桌面和应用兼容性待验证。
+
+## 0.22 · 阶段一
+- 在 manager.py / gpu_builder.py 实现快照、副本校验、GPT 双表调整、隔离维护客体、文件系统容量复核和替换。测试见 test_growth.py 和 tests/grow_smoke.py。
+- 完整文件系统测试需要联网获取锁定的 Debian 工具，交由 Linux CI 跑。下一步验证 QMP 保存和恢复。
