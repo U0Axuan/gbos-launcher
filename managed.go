@@ -301,6 +301,10 @@ func (s *server) manage(r *http.Request) {
 			s.status = vaultStatus[action]
 			return
 		}
+		if (action == "virgl" || action == "launch") && (filesExist(s.home, "prepared/userdata.sleep") || filesExist(s.home, "prepared/userdata-virgl.sleep")) {
+			s.status = "已保存休眠状态，再次启动可恢复。"
+			return
+		}
 		s.status = map[string]string{"compact": "磁盘压缩检查完成。", "grow": "Android 数据分区和文件系统扩容成功，已保留扩容前快照。", "expand": "虚拟磁盘已扩容，客体分区未修改。", "repair": "QEMU 已重装并验证。", "rollback": "已恢复适配版本的上游脚本。", "fyde": "FydeOS 试用已结束，临时写入已丢弃。", "gpucheck": "客体内核 AVX 与 OpenGL 初始化通过，实际渲染器仍需核实。", "virgl": "VirGL 虚拟机已退出。", "launch": "虚拟机进程已退出。", "install": "虚拟机已就绪。", "update": "脚本和 QEMU 检查更新完成。"}[action]
 	}()
 }

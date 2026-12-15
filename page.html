@@ -259,7 +259,7 @@ body main,body footer{grid-column:2;min-width:0}
 {{if or .Config.SoftwareGPU .Config.TCG}}<small class="hint">软件模拟可能明显卡顿，请在虚拟机配置中检查加速设置。</small>{{end}}
 {{if and (not .Config.SoftwareGPU) (not .VirGL)}}<small>首次构建 VirGL 会下载约 38 MiB 工具，独立加速盘不包含标准盘数据。</small>{{end}}
 {{if .Config.Discard}}<small>临时模式开启，关机后丢弃本次写入。</small>{{end}}
-<div class="row"><button class="primary" name="act" value="launch"><svg viewBox="0 0 24 24"><path d="M6 4v16l13-8z" style="fill:currentColor"/></svg>{{if .Unclean}}检查磁盘并启动{{else if .Installed}}启动虚拟机{{else if .Archived}}校验镜像并启动{{else if .Cache}}继续安装并启动{{else}}一键安装并启动{{end}}</button>
+<div class="row"><button class="primary" name="act" value="launch"><svg viewBox="0 0 24 24"><path d="M6 4v16l13-8z" style="fill:currentColor"/></svg>{{if .Sleeping}}恢复休眠会话{{else if .Unclean}}检查磁盘并启动{{else if .Installed}}启动虚拟机{{else if .Archived}}校验镜像并启动{{else if .Cache}}继续安装并启动{{else}}一键安装并启动{{end}}</button>
 {{if not .Installed}}<button name="act" value="install">仅安装</button>{{if and .Plan (not .Version) (not .Archived) (not .Cache) (not .Help.Title)}}<a href="{{.Path}}">上一步</a>{{end}}{{end}}
 
 </div></form>{{end}}</div></section>
@@ -297,7 +297,7 @@ body main,body footer{grid-column:2;min-width:0}
 </section>
 {{if and .Warning (not $review)}}<div class="note">{{.Warning}}</div>{{end}}
 {{end}}
-{{if and .Unclean (not .Busy) (not .Help.Title)}}<div class="note">上次会话未确认正常关机。下次启动前将只读检查虚拟磁盘，检查失败时停止启动并保留原文件。</div>{{end}}
+{{if and .Sleeping (not .Busy)}}<div class="note">请保持原硬件配置，恢复并正常关机后再维护磁盘。</div>{{else if and .Unclean (not .Busy) (not .Help.Title)}}<div class="note">上次会话未确认正常关机。下次启动前将只读检查虚拟磁盘，检查失败时停止启动并保留原文件。</div>{{end}}
 
 {{if and .Status (not .Busy) (ne .Status .Help.Title)}}<div class="note">{{.Status}}　<a data-panel="activity" href="{{.Path}}?tab=tasks">查看活动 →</a></div>{{end}}
 {{else if eq .Tab "folders"}}
@@ -359,7 +359,7 @@ body main,body footer{grid-column:2;min-width:0}
 {{if .Task.VM}}<form method="post" action="{{.Path}}?exchange=open"><button class="primary">开启 10 分钟互传</button></form>
 {{else}}<a class="btn" href="{{.Path}}">先启动托管虚拟机 →</a>{{end}}</section>{{end}}
 {{else if eq .Tab "vault"}}
-{{if .Busy}}<div class="note">{{.Status}}　<a data-panel="activity" href="{{.Path}}?tab=tasks">查看活动 →</a></div>{{else if .Unclean}}<div class="note">上次运行没有正常结束。请先完成磁盘检查并正常关机。</div>{{else if not .Installed}}<div class="note">请先安装虚拟机。已有独立备份时，先准备相同版本的基础盘。</div>{{else}}<div class="note">{{.Status}}　<a href="{{.Path}}?tab=tasks">查看日志 →</a></div>{{end}}
+{{if .Busy}}<div class="note">{{.Status}}　<a data-panel="activity" href="{{.Path}}?tab=tasks">查看活动 →</a></div>{{else if .Sleeping}}<div class="note">请先恢复并正常关机。</div>{{else if .Unclean}}<div class="note">上次运行没有正常结束。请先完成磁盘检查并正常关机。</div>{{else if not .Installed}}<div class="note">请先安装虚拟机。已有独立备份时，先准备相同版本的基础盘。</div>{{else}}<div class="note">{{.Status}}　<a href="{{.Path}}?tab=tasks">查看日志 →</a></div>{{end}}
 <section class="shelf"><div class="between"><h2>创建关机快照</h2><span class="pill">{{if .Config.SoftwareGPU}}标准用户盘{{else}}VirGL 加速盘{{end}}</span></div>
 <p>升级或试装软件前保存当前状态。快照依赖原基础盘，建议另存独立备份。</p>
 <form method="post" action="{{.Path}}"><fieldset class="row" {{if or .Busy .Unclean (not .Installed) (not .UserDisk)}}disabled{{end}}>
@@ -545,7 +545,7 @@ body main,body footer{grid-column:2;min-width:0}
 {{define "power"}}
 <form method="post" action="{{.Path}}" class="row">
 <input type="hidden" name="pid" value="{{.Task.PID}}"><input type="hidden" name="power" value="yes">
-{{if not .Fyde}}{{if .Task.Frozen}}<button name="act" value="thaw">继续运行</button>{{else}}<button name="act" value="freeze" {{if not .Task.CanPower}}disabled{{end}}>暂停虚拟机</button>{{end}}
+{{if not .Fyde}}{{if .Task.Frozen}}<button name="act" value="thaw">继续运行</button>{{if .Task.CanSleep}}<button name="act" value="hibernate" title="保存内存并退出 QEMU，设备不支持时保持暂停">保存并休眠</button>{{end}}{{else}}<button name="act" value="freeze" {{if not .Task.CanPower}}disabled{{end}}>暂停虚拟机</button>{{end}}
 {{if .Task.Preview}}<button name="act" value="hide-preview">关闭预览</button><a href="{{.Path}}?ui=frame&amp;pid={{.Task.PID}}&amp;save=1" download>保存截图</a>{{else}}<button name="act" value="preview">开启画面预览</button>{{end}}
 <button name="act" value="restart" {{if not .Task.CanPower}}disabled{{end}}>正常重启</button>{{end}}
 <button class="danger" name="act" value="shutdown" {{if not .Task.CanPower}}disabled{{end}}>请求关机</button>

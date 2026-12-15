@@ -119,7 +119,83 @@ def panic_reason(log):
     return '客体内核异常，请检查串口日志'
 
 
-def monitor(proc, control, serial, report, guest=None):
+class SleepImage:
+    tag='gbos-sleep-v1'
+
+    def __init__(self,user,tool,cmd,hardware):
+        import re
+        self.path=user.with_suffix('.sleep')
+        self.user=user
+        self.tool=tool
+        self.loading=self.path.exists()
+        self.saving=False
+        self.disabled=bool(hardware.get('Discard') or hardware.get('ExtraISO'))
+        self.notice=''
+        self.saved=False
+        self.required=(int(hardware.get('RAM') or 4)+1)*1024**3
+        # Serial output and the ephemeral ADB port change every session.
+        args=[re.sub(r'hostfwd=tcp:127\.0\.0\.1:\d+-:5555','adb',x) for x in cmd]
+        if '-serial' in args:
+            args[args.index('-serial')+1]='serial'
+        with Path(cmd[0]).open('rb') as f:
+            exe=hashlib.file_digest(f,'sha256').hexdigest()
+        self.key=hashlib.sha256(json.dumps([exe,args,hardware.get('HostFingerprint')]).encode()).hexdigest()
+        present=self.present()
+        if self.loading and not present:
+            # Interrupted before save or after consumption. Never claim a clean resume.
+            self.path.unlink()
+            self.loading=False
+            raise RuntimeError('未找到完整的休眠状态，已保留磁盘检查标记，请重试启动')
+        if present:
+            if not self.loading or self.disabled or self.path.read_text()!=self.key:
+                raise ValueError('休眠配置不匹配，请恢复原来的 QEMU、硬件和显示设置')
+            cmd.extend(['-loadvm',self.tag,'-S'])
+
+    def present(self):
+        info=json.loads(disk_op(self.tool,'info','-f','qcow2','--output=json',self.user))
+        return any(x.get('name')==self.tag and x.get('vm-state-size',0)>0 for x in info.get('snapshots',[]))
+
+    def start(self,send):
+        if self.disabled or self.loading or self.saving:
+            return
+        if shutil.disk_usage(self.user.parent).free < self.required:
+            self.notice='保存休眠需要至少内存容量加 1 GiB 的可用空间'
+            return
+        with self.path.open('x') as f:
+            f.write(self.key)
+            f.flush()
+            os.fsync(f.fileno())
+        self.saving=True
+        self.notice='正在保存内存和设备状态，请勿关闭 QEMU'
+        send('human-monitor-command',{'command-line':'savevm '+self.tag})
+
+    def receive(self,msg,send):
+        if msg.get('id')=='qmp_capabilities' and 'return' in msg and self.loading:
+            send('human-monitor-command',{'command-line':'delvm '+self.tag})
+        if msg.get('id')!='human-monitor-command':
+            return
+        error=msg.get('error') or str(msg.get('return','missing')).strip()
+        if self.loading:
+            if error:
+                self.notice='无法清理恢复点，保持暂停，请关闭窗口后重试'
+                print(self.notice,error)
+                return
+            self.path.unlink()
+            self.loading=False
+            send('cont')
+            print('已恢复休眠会话')
+        elif self.saving:
+            if error:
+                self.saving=False
+                self.path.unlink(missing_ok=True)
+                self.notice='当前设备不支持保存，虚拟机仍暂停，可继续运行。'+str(error)[:160]
+                print(self.notice)
+                return
+            self.saved=True
+            send('quit')
+
+
+def monitor(proc, control, serial, report, guest=None, sleep=None):
     """QMP uses the child pipes only. No TCP listener and no forced shutdown."""
     meter = ProcessMeter()
     messages = queue.Queue()
@@ -184,6 +260,8 @@ def monitor(proc, control, serial, report, guest=None):
                 msg = messages.get(timeout=.25)
             except queue.Empty:
                 msg = {}
+            if sleep:
+                sleep.receive(msg,send)
             if 'QMP' in msg:
                 send('qmp_capabilities')
             if msg.get('id') == 'qmp_capabilities' and 'return' in msg:
@@ -210,7 +288,11 @@ def monitor(proc, control, serial, report, guest=None):
             if ready and not closing.is_set() and control.is_file():
                 action = control.read_text().strip()
                 control.unlink(missing_ok=True)
-                if action=='freeze' and state=='running' and not pending:
+                if sleep and (sleep.loading or sleep.saving):
+                    continue
+                if action=='hibernate' and sleep and state=='paused' and not pending:
+                    sleep.start(send)
+                elif action=='freeze' and state=='running' and not pending:
                     send('stop')
                 elif action=='thaw' and state=='paused':
                     send('cont')
@@ -282,7 +364,9 @@ def monitor(proc, control, serial, report, guest=None):
                     note = stage + '。请在客体系统内关机，未强制结束进程。'
                 if not panic and stage_rank<6 and now-start>180 and not pending and state=='running':
                     note+=' · 等待超过 3 分钟，可开启画面预览并检查串口日志'
-                report(label, VM=True, Frozen=state=='paused', Preview=preview, Desktop=stage_rank>=6 and not panic,
+                if sleep and sleep.notice:
+                    note=sleep.notice
+                report(label, CanSleep=bool(sleep and not (sleep.disabled or sleep.saving or sleep.loading)), VM=True, Frozen=state=='paused', Preview=preview, Desktop=stage_rank>=6 and not panic,
                        DataUsage=(guest or {}).get('usage',''), Renderer=(guest or {}).get('renderer',''), PID=proc.pid, Elapsed=int(now-start), Boot=note,
                        CanPower=ready and not panic and not pending and state=='running', **meter.sample(proc,now))
         except (OSError, ValueError) as err:
@@ -300,6 +384,10 @@ def monitor(proc, control, serial, report, guest=None):
             except OSError:
                 pass
         raise RuntimeError(f'QEMU 异常退出，代码 {proc.returncode}。再次启动前将检查磁盘。')
+    if sleep and sleep.saved:
+        if not sleep.present():
+            raise RuntimeError('无法核实休眠镜像，已保留检查标记')
+        return 'saved'
     if channel.is_alive() or not clean.is_set():
         raise UnconfirmedShutdown('未收到客体正常关机确认，保留磁盘检查标记，取消自动重启。')
     return pending == 'restart' and acknowledged.is_set() and time.monotonic()-requested <= 90
@@ -539,6 +627,7 @@ def launch_vm(root, args, tool, task, report, standard_xsave=False, hardware=Non
         cmd[cmd.index('-serial')+1]='file:'+str(serial).replace(',',',,')
         cmd += ['-qmp','stdio']
         print('会话日志', session)
+        sleep=SleepImage(user,tool,cmd,hardware or {})
         with marker.open('w', encoding='utf-8') as dirty:
             dirty.write(session.name)
             dirty.flush()
@@ -557,9 +646,12 @@ def launch_vm(root, args, tool, task, report, standard_xsave=False, hardware=Non
                 if battery and (hardware.get('ProbeRenderer') or hardware.get('Battery')):
                     threading.Thread(target=battery_worker,args=(*battery,stop,guest,hardware.get("Battery",False),hardware.get("DirectFiles",False),hardware.get("ProbeRenderer",False)),daemon=True).start()
                 try:
-                    restart = monitor(proc,control,serial,report,guest)
+                    restart = monitor(proc,control,serial,report,guest,sleep)
                 finally:
                     stop.set()
+        if restart=='saved':
+            print('休眠状态已保存，下次启动时恢复')
+            return
         marker.unlink(missing_ok=True)
         if not restart:
             return

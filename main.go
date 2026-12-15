@@ -109,7 +109,7 @@ type view struct {
 	Points, Trashed                         []point
 	BinSummary                              string
 	PointSummary                            string
-	VirGL, UserDisk                         bool
+	Sleeping, VirGL, UserDisk               bool
 	Unclean                                 bool
 	Hypervisor                              string
 	Checking, Updated, Testing              bool
@@ -291,7 +291,7 @@ func (s *server) serve(w http.ResponseWriter, r *http.Request) {
 			http.Redirect(w, r, "/"+s.token+"?tab=folders", 303)
 			return
 		}
-		if s.busy && (act == "shutdown" || act == "restart" || act == "freeze" || act == "thaw" || act == "preview" || act == "hide-preview") && r.PostForm.Get("power") == "yes" {
+		if s.busy && (act == "shutdown" || act == "restart" || act == "hibernate" || act == "freeze" || act == "thaw" || act == "preview" || act == "hide-preview") && r.PostForm.Get("power") == "yes" {
 			s.power(act, r.PostForm.Get("pid"))
 		}
 		if s.busy && (act == "pause" || act == "resume" || act == "cancel") {

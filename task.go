@@ -10,20 +10,20 @@ import (
 )
 
 type transfer struct {
-	Preview, Frozen, Desktop  bool
-	Renderer, DataUsage       string
-	Phase, RouteNote, Failure string
-	Sampled                   bool
-	CPUPercent, Reads, Writes float64
-	Resident                  int64
-	History                   []float64
-	VM, CanPower, Migration   bool
-	PID, Elapsed              int
-	Boot                      string
-	Stage, Source             string
-	Done, Total               int64
-	Speed                     float64
-	Active, Paused            bool
+	CanSleep, Preview, Frozen, Desktop bool
+	Renderer, DataUsage                string
+	Phase, RouteNote, Failure          string
+	Sampled                            bool
+	CPUPercent, Reads, Writes          float64
+	Resident                           int64
+	History                            []float64
+	VM, CanPower, Migration            bool
+	PID, Elapsed                       int
+	Boot                               string
+	Stage, Source                      string
+	Done, Total                        int64
+	Speed                              float64
+	Active, Paused                     bool
 }
 
 func (t transfer) Uptime() string {
@@ -37,6 +37,10 @@ func (s *server) power(act, pid string) {
 	switch act {
 	case "shutdown", "restart":
 		if !t.CanPower || s.activeFyde && act == "restart" {
+			return
+		}
+	case "hibernate":
+		if !t.Frozen || !t.CanSleep || s.activeFyde || s.safeRun {
 			return
 		}
 	case "freeze":
@@ -180,6 +184,7 @@ func (s *server) decorate(v *view, tab string) {
 	} else if v.Sharing {
 		v.Exchange.Sync = s.link.clip != nil
 	}
+	v.Sleeping = filesExist(s.home, "prepared/userdata.sleep") || filesExist(s.home, "prepared/userdata-virgl.sleep")
 	v.Unclean = filesExist(s.home, "prepared/.unclean")
 	if !s.cfg.SoftwareGPU {
 		v.Unclean = filesExist(s.home, "prepared/.unclean-virgl")
@@ -243,6 +248,8 @@ func (v view) stateLabel() string {
 		return "WHPX 未就绪"
 	case v.Machine.Image != "":
 		return "临时试用"
+	case v.Sleeping:
+		return "已休眠"
 	case v.Unclean:
 		return "磁盘待检查"
 	case v.Installed:

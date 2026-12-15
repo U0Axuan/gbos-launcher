@@ -161,3 +161,7 @@ Android 工具 0.3 经工作流 49530540599 构建和签名检查，已嵌入 Wi
 ## 0.22 · 阶段一
 - 在 manager.py / gpu_builder.py 实现快照、副本校验、GPT 双表调整、隔离维护客体、文件系统容量复核和替换。测试见 test_growth.py 和 tests/grow_smoke.py。
 - 完整文件系统测试需要联网获取锁定的 Debian 工具，交由 Linux CI 跑。下一步验证 QMP 保存和恢复。
+
+## 0.22 · 阶段二
+- tests/sleep_smoke.py 本地 QEMU TCG 实测暂停、savevm、进程退出、拒绝错误配置、另一个进程恢复及消耗快照通过。WHPX/VirGL 需对应设备支持保存，拒绝时继续保留当前进程。
+- CI 验证 ext4 扩容和原文件读取通过。F2FS 工具使用同一程序的不同名称，补齐 resize.f2fs 入口后复测。

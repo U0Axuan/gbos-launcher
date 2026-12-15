@@ -1096,7 +1096,8 @@ dd if=/back of=/dev/vda bs=512 seek={total-33}""",0,total*512,{'front':front,'ba
         report('正在离线检查并扩大 '+fs)
         script={'ext4':"""e2fsck -fn /dev/vda
 resize2fs /dev/vda
-e2fsck -fn /dev/vda""",'f2fs':"""fsck.f2fs -f /dev/vda
+e2fsck -fn /dev/vda""",'f2fs':"""[ -x /bin/resize.f2fs ] || ln -s fsck.f2fs /bin/resize.f2fs
+fsck.f2fs -f /dev/vda
 resize.f2fs /dev/vda
 fsck.f2fs -f /dev/vda"""}[fs]
         boot(script,start*512,gib*1024**3)
@@ -1173,6 +1174,9 @@ def repair_qemu(root, cfg):
 
 
 def run(root, action, cfg):
+    for suffix,mode in [('', 'launch'),('-virgl','virgl')]:
+        if (root/'prepared'/('userdata'+suffix+'.sleep')).exists() and action not in (mode,'gpucheck'):
+            raise ValueError('请先按原图形模式恢复休眠会话，正常关机后再维护磁盘或切换模式')
     if action=='repair':
         begin('qemu','正在重装校验过的 QEMU')
         repair_qemu(root,cfg)
