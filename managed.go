@@ -157,7 +157,9 @@ func (s *server) manage(r *http.Request) {
 		return
 	}
 	c.Screen = c.resolved()
-	if action == "launch" || action == "virgl" {
+	if action == "fyde" {
+		s.activeScreen = "UEFI · 基础显示"
+	} else if action == "launch" || action == "virgl" {
 		s.activeScreen = c.Screen
 	}
 	b, _ := json.Marshal(struct {
@@ -169,6 +171,7 @@ func (s *server) manage(r *http.Request) {
 	s.logfile = file.Name()
 	s.installFault = ""
 
+	s.activeFyde = action == "fyde"
 	s.busy = true
 	s.record("开始 · " + actionName(action))
 	s.status = "正在检查 Python 运行环境…"
@@ -194,6 +197,7 @@ func (s *server) manage(r *http.Request) {
 		last := s.progress()
 		setup := action == "gpucheck" || action == "install" || action == "launch" || action == "virgl"
 		s.busy = false
+		s.activeFyde = false
 		s.activeScreen = ""
 		defer notifyTask(err != nil)
 		defer func() { s.record(actionName(action) + " · " + s.status) }()

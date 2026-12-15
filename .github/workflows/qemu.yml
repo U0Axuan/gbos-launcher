@@ -56,7 +56,18 @@ jobs:
               image.write_bytes(bytes(512)+b'EFI PART'+bytes(1048576-520))
               cmd = m.fyde_command(folder, dict(Target=str(image), TCG=True, CPU=2, RAM=2, Offline=True))
               cmd[cmd.index('-display')+1]='none'
-              result = subprocess.run([*cmd,'-S'],cwd=root,input=b'{"execute":"qmp_capabilities"}\n{"execute":"quit"}\n',capture_output=True,timeout=30)
-              print(result.stderr)
-              if result.returncode or b'"QMP"' not in result.stdout:
+              import time
+              print('firmware bytes', (folder/'share/edk2-x86_64-code.fd').stat().st_size)
+              with subprocess.Popen(cmd,cwd=root,stdin=subprocess.PIPE,stdout=subprocess.PIPE,stderr=subprocess.PIPE) as p:
+                  time.sleep(12)
+                  if p.poll() is None:
+                      out,err=p.communicate(b'{"execute":"qmp_capabilities"}\n{"execute":"query-status"}\n{"execute":"quit"}\n',timeout=20)
+                  else:
+                      out,err=p.communicate()
+              print(out[:600],err[-800:])
+              serial=root/'serial.log'
+              if serial.exists():
+                  print(serial.read_bytes()[-450:])
+              if p.returncode or b'"QMP"' not in out or b'"running"' not in out:
                   raise SystemExit('FydeOS UEFI device setup failed')
+              print(subprocess.check_output([m.battery_tools(root),'version']))

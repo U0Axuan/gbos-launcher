@@ -29,7 +29,7 @@ func (t transfer) Uptime() string {
 }
 func (s *server) power(act, pid string) {
 	t := s.progress()
-	if !t.VM || !t.CanPower || t.PID <= 0 || fmt.Sprint(t.PID) != pid || (act != "shutdown" && act != "restart") {
+	if (s.activeFyde && act == "restart") || !t.VM || !t.CanPower || t.PID <= 0 || fmt.Sprint(t.PID) != pid || (act != "shutdown" && act != "restart") {
 		return
 	}
 	path := s.logfile + ".power"

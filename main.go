@@ -49,6 +49,7 @@ func prepared(dir string) bool {
 }
 
 type server struct {
+	activeFyde                                          bool
 	hostCtx                                             context.Context
 	probing                                             bool
 	desktopDone                                         chan struct{}
@@ -76,6 +77,7 @@ type server struct {
 	command                                             func(string, string) (*exec.Cmd, error)
 }
 type view struct {
+	Fyde                                    bool
 	Probing                                 bool
 	Display                                 string
 	WindowResolution, FullResolution        string
@@ -372,7 +374,7 @@ func (s *server) serve(w http.ResponseWriter, r *http.Request) {
 	if len(version) > 10 {
 		version = version[:10]
 	}
-	v := view{ConfigNotice: s.configNotice, Pending: s.pending, Report: s.report, Config: s.cfg, Home: s.home, Version: string(version), Installed: prepared(s.home) && filesExist(s.home, "prepared/kernel", "prepared/initrd.gz", "prepared/cmdline.txt", "launcher/launch_googlebook.py"), Path: "/" + s.token, Folder: s.dir, Info: s.hostInfo, Status: s.status, LogDir: s.logDir, Log: tail(s.logfile), Valid: filesExist(s.dir, upstreamFiles...), Ready: prepared(s.dir), Busy: s.busy}
+	v := view{Fyde: s.activeFyde, ConfigNotice: s.configNotice, Pending: s.pending, Report: s.report, Config: s.cfg, Home: s.home, Version: string(version), Installed: prepared(s.home) && filesExist(s.home, "prepared/kernel", "prepared/initrd.gz", "prepared/cmdline.txt", "launcher/launch_googlebook.py"), Path: "/" + s.token, Folder: s.dir, Info: s.hostInfo, Status: s.status, LogDir: s.logDir, Log: tail(s.logfile), Valid: filesExist(s.dir, upstreamFiles...), Ready: prepared(s.dir), Busy: s.busy}
 	v.Probing = s.probing
 	v.WindowResolution, v.FullResolution = hostResolution(false), hostResolution(true)
 	v.Display = s.cfg.resolved()

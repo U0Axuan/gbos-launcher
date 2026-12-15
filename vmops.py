@@ -308,11 +308,7 @@ def configure_devices(cmd, cfg):
             raise ValueError('无效网卡或 MAC 地址')
         cmd[cmd.index('virtio-net-pci,netdev=net0')] = nic+',netdev=net0'+(',mac='+mac if mac else '')
     if cfg.get('Battery'):
-        adb = next((Path(d)/'adb.exe' for d in os.get_exec_path()
-                    if Path(d).is_absolute() and (Path(d)/'adb.exe').is_file()), None)
-        if not adb:
-            print('未找到 Android Platform Tools 的 adb.exe，已跳过电量模拟')
-            return
+        adb = cfg['ADB']
         with socket.socket() as sock:
             sock.bind(('127.0.0.1',0))
             port = sock.getsockname()[1]
@@ -324,6 +320,7 @@ def battery_worker(adb, addr, stop):
     def call(*args):
         return subprocess.run([adb,*args], capture_output=True, timeout=8, text=True,
                               errors='replace', check=True).stdout.strip()
+    changed = False
     try:
         for _ in range(90):
             if stop.wait(3):
@@ -337,6 +334,7 @@ def battery_worker(adb, addr, stop):
             for key, value in [('present',1),('ac',1),('level',100),('status',5)]:
                 if stop.is_set():
                     return
+                changed = True
                 call('-s',addr,'shell','cmd','battery','set',key,str(value))
             status = call('-s',addr,'shell','dumpsys','battery').lower().splitlines()
             if {'level: 100','ac powered: true','status: 5','present: true'} <= {x.strip() for x in status}:
@@ -347,6 +345,11 @@ def battery_worker(adb, addr, stop):
             return
         print('电量模拟超时，请确认客体 ADB 服务与授权')
     except (OSError, subprocess.SubprocessError) as err:
+        if changed and not stop.is_set():
+            try:
+                call('-s',addr,'shell','cmd','battery','reset')
+            except (OSError, subprocess.SubprocessError):
+                pass
         print('电量模拟失败，重启客体可恢复',err)
     finally:
         try:

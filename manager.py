@@ -750,6 +750,26 @@ def assemble_disk(root, archive, tool):
         print('独立基础盘准备完成，原恢复包已保留')
 
 
+def battery_tools(root):
+    # Use only a verified copy. Do not select arbitrary adb.exe from the VM directory.
+    cache = root/'downloads'
+    cache.mkdir(exist_ok=True)
+    path = cache/'platform-tools_r37.0.1-win.zip'
+    download(path,[('Android 平台工具','https://dl.google.com/android/repository/'+path.name)],
+             '45f4d63113e895ebde0c90f194099a4676b6ac653bd28d54314a9e022bbc1a99')
+    dest = root/'adb-37.0.1'
+    dest.mkdir(exist_ok=True)
+    with zipfile.ZipFile(path) as z:
+        for name in ('AdbWinApi.dll','AdbWinUsbApi.dll','adb.exe'):
+            data = z.read('platform-tools/'+name)
+            target = dest/name
+            if not target.exists() or target.read_bytes() != data:
+                temp = target.with_suffix('.part')
+                temp.write_bytes(data)
+                temp.replace(target)
+    return dest/'adb.exe'
+
+
 def fyde_command(runtime, cfg):
     image = Path(cfg['Target'])
     if not image.is_absolute() or image.suffix.lower() not in ('.bin','.img') or not image.is_file():
@@ -765,7 +785,8 @@ def fyde_command(runtime, cfg):
     tcg = cfg.get('TCG')
     cmd = [runtime/'qemu-system-x86_64.exe','-L',share,'-name','FydeOS Live',
            '-machine','q35','-accel','tcg' if tcg else 'whpx','-cpu','max' if tcg else WHPX_CPU,
-           '-m',str(cfg['RAM']*1024),'-smp',str(cfg['CPU']),'-bios',code,
+           '-m',str(cfg['RAM']*1024),'-smp',str(cfg['CPU']),'-drive','if=pflash,unit=0,format=raw,readonly=on,file='+str(code).replace(',',',,'),
+           '-device','uefi-vars-x64',
            '-drive','if=none,id=live,format=raw,snapshot=on,file='+str(image).replace(',',',,'),
            '-device','ide-hd,drive=live,bus=ide.0,bootindex=1','-vga','std',
            '-device','qemu-xhci,id=xhci','-device','usb-tablet,bus=xhci.0','-device','usb-kbd,bus=xhci.0',
@@ -822,6 +843,10 @@ def run(root, action, cfg):
     if action == 'update':
         return
     runtime = find_qemu(root)
+    if action == 'virgl':
+        begin('gpu_device','正在检查 QEMU 的 VirGL 设备与显示后端')
+        gpu_dir = runtime
+        backend = gpu_backend(gpu_dir/'qemu-system-x86_64.exe',cfg.get('Backend'))
     def ready():
         return all((root / 'prepared' / name).is_file() for name in DISKS)
     if not ready():
@@ -836,15 +861,19 @@ def run(root, action, cfg):
         if not ready():
             raise RuntimeError('磁盘准备不完整，请检查安装日志')
     if action == 'virgl':
-        begin('gpu_device','正在检查 QEMU 的 VirGL 设备与显示后端')
-        gpu_dir = runtime
-        backend = gpu_backend(gpu_dir/'qemu-system-x86_64.exe',cfg.get('Backend'))
         if not (root/'prepared/base-virgl.qcow2').is_file() and not cfg.get('BuildGPU'):
             raise ValueError('请重新确认构建 VirGL 图形镜像')
         prepare_gpu(root, gpu_dir/'qemu-img.exe', cfg)
         if not all((root/'prepared'/name).is_file() for name in DISKS):
             raise ValueError('标准安装不完整')
     if action in ('launch','virgl'):
+        if cfg.get('Battery'):
+            begin('battery','准备 Android 电量模拟工具')
+            try:
+                cfg['ADB'] = battery_tools(root)
+            except (OSError,DownloadError,KeyError,zipfile.BadZipFile) as err:
+                print('电量工具不可用，本次跳过模拟',err)
+                cfg['Battery'] = False
         print('启动 Googlebook，关闭虚拟机后可更新组件。')
         begin('boot', '已调用启动程序，请查看 QEMU 窗口')
         args = [sys.executable,'-u','launcher/launch_googlebook.py',

@@ -187,7 +187,7 @@ footer.foot form{flex:none}
 <div id="summary">
 <section class="hero machine">
 <div class="device"><svg aria-hidden="true" viewBox="0 0 32 32"><rect x="2" y="4" width="28" height="19" rx="3"/><path d="M16 23v5m-7 0h14M7 10l4 4-4 4m7 0h7"/></svg></div>
-<div class="identity"><div class="row"><h2>Googlebook OS</h2><span class="pill {{if .Task.VM}}ok{{end}}">{{if and .Probing (not .Busy)}}环境检测{{else if and (not .Busy) (not .Installed) (not .Blocked)}}{{if $review}}02 / 02　确认方案{{else}}01 / 02　安装准备{{end}}{{else}}{{.State}}{{end}}</span>
+<div class="identity"><div class="row"><h2>{{if .Fyde}}FydeOS · 临时试用{{else}}Googlebook OS{{end}}</h2><span class="pill {{if .Task.VM}}ok{{end}}">{{if and .Probing (not .Busy)}}环境检测{{else if and (not .Busy) (not .Installed) (not .Blocked)}}{{if $review}}02 / 02　确认方案{{else}}01 / 02　安装准备{{end}}{{else}}{{.State}}{{end}}</span>
 </div>
 {{if .Task.VM}}
 <p>{{.Config.CPU}} 核　·　{{.Config.RAM}} GB　·　{{.Display}}　·　{{.Task.Uptime}}</p>
@@ -338,7 +338,7 @@ footer.foot form{flex:none}
 <label>只读光盘 · 本机 ISO 路径<input name="iso" value="{{.Config.ExtraISO}}" placeholder="留空即弹出"></label>
 </details>
 <details><summary>电源与磁盘</summary>
-<label><input type="checkbox" name="battery" {{if .Config.Battery}}checked{{end}}> 模拟接电与满电（实验）</label><small>需要 Windows PATH 中的 adb.exe 和客体 ADB 授权。仅转发至本机随机端口，虚拟机退出后关闭。模拟值不代表主机电量，重启客体并关闭本选项可恢复。</small>
+<label><input type="checkbox" name="battery" {{if .Config.Battery}}checked{{end}}> 模拟接电与满电（实验）</label><small>开启后自动下载并校验 Google 平台工具，需要客体开启 ADB 并授权。仅转发至本机随机端口，虚拟机退出后关闭。模拟值不代表主机电量，重启客体并关闭本选项可恢复。</small>
 <label><input type="checkbox" name="discard" {{if .Config.Discard}}checked{{end}}> 临时运行，关机或重启丢弃本次磁盘写入</label>
 </details>
 <div class="row"><button class="primary" name="act" value="save">保存设置</button><a class="btn" href="{{.Path}}">返回主页</a><small>{{if .Busy}}任务结束后可修改{{else}}下次安装或启动生效{{end}}</small></div></fieldset></form>
@@ -358,7 +358,7 @@ footer.foot form{flex:none}
 {{if .Next}}<input type="hidden" name="tag" value="{{.Next}}"><button class="primary" name="act" value="upgrade" {{if or .Busy .Checking}}disabled{{end}}>下载并安装 {{.Next}}</button>{{end}}</form>
 <p class="line">校验 SHA-256 后，替换前后各执行一次启动自检。替换后自检失败会尝试恢复旧版，成功更新则保留备份。退出后重新打开生效，虚拟磁盘保持原样。</p></section>
 
-<section><h2>上游启动脚本</h2><p>{{if .Version}}当前版本 {{.Version}}。只更新组件和配套资源，保留现有虚拟磁盘。</p>
+<section><h2>上游启动脚本</h2><p>{{if .Version}}当前版本 {{.Version}}。更新上游脚本、QEMU 和配套资源，保留现有虚拟磁盘。</p>
 <form method="post" action="{{.Path}}"><input type="hidden" name="trust" value="yes"><button name="act" value="update" {{if .Busy}}disabled{{end}}>更新组件</button></form>
 {{else}}首次安装时自动获取。</p>{{end}}
 <div class="line between"><b>系统镜像</b><small>Ruby 16452207　·　当前不支持系统升级</small></div></section>
@@ -450,7 +450,7 @@ footer.foot form{flex:none}
 {{define "power"}}
 <form method="post" action="{{.Path}}" class="row">
 <input type="hidden" name="pid" value="{{.Task.PID}}"><input type="hidden" name="power" value="yes">
-<button name="act" value="restart" {{if not .Task.CanPower}}disabled{{end}}>正常重启</button>
+{{if not .Fyde}}<button name="act" value="restart" {{if not .Task.CanPower}}disabled{{end}}>正常重启</button>{{end}}
 <button class="danger" name="act" value="shutdown" {{if not .Task.CanPower}}disabled{{end}}>请求关机</button>
 </form>
 {{end}}
