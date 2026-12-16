@@ -1,4 +1,4 @@
-# GBOS Launcher 0.22.0 · Windows x64 测试版
+# GBOS Launcher 0.22.0 · Windows x64 正式版
 
 ## 0.22.0 · 休眠、数据扩容与加速检查
 
