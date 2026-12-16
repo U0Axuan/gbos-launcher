@@ -17,11 +17,11 @@ jobs:
       GH_REPO: U0Axuan/gbos-launcher
       SOURCE: 51c42a3e91c667b1425a93f9351edc0bd320fd8a
       TAG: v0.22.0
-      ZIP: GBOS-Launcher-v0.22.0-windows-x64.zip
+      PACKAGE_FILE: GBOS-Launcher-v0.22.0-windows-x64.zip
     steps:
       - uses: actions/checkout@11bd71901bbe5b1630ceea73d27597364c9af683
         with:
-          fetch-depth: 2
+          fetch-depth: 3
           persist-credentials: false
       - name: Verify tested Windows build and publish stable release
         shell: bash
@@ -40,9 +40,9 @@ jobs:
           sha256sum --check --strict SHA256SUMS.txt
           echo '6ca9f6d72b20088956389456e53422daa33c4678015483693a586aca93183751  GBOS-Guest-Tools.apk' | sha256sum -c -
           sha256sum GBOS-Launcher.exe GBOS-Guest-Tools.apk > SHA256SUMS.txt
-          zip -q "../$ZIP" GBOS-Launcher.exe GBOS-Guest-Tools.apk README.md THIRD_PARTY.txt SHA256SUMS.txt
+          zip -q "../$PACKAGE_FILE" GBOS-Launcher.exe GBOS-Guest-Tools.apk README.md THIRD_PARTY.txt SHA256SUMS.txt
           cd ..
-          sha256sum "$ZIP" > SHA256SUMS.txt
+          sha256sum "$PACKAGE_FILE" > SHA256SUMS.txt
           cat > notes.md <<'NOTES'
           ## Windows x64 正式版
           下载 GBOS-Launcher-v0.22.0-windows-x64.zip，正常关闭虚拟机和旧启动器后解压到新目录，运行 GBOS-Launcher.exe。保留原虚拟机目录。已运行 v0.22.0 测试版的用户无需重装，启动器二进制沿用同一 Windows 构建。
@@ -53,13 +53,13 @@ jobs:
           - Windows TCG 休眠恢复已验证。WHPX + VirGL 真实桌面恢复仍需实机验证，请先运行加速环境实测并保存工作。设备拒绝休眠时请继续运行并正常关机。
           - EXE 未签名。附件 SHA256SUMS.txt 校验 ZIP，包内校验文件覆盖 EXE 和 APK。
           NOTES
-          gh release create "$TAG" "$ZIP" SHA256SUMS.txt --target "$GITHUB_SHA" --latest --title "GBOS Launcher v0.22.0 正式版" --notes-file notes.md
+          gh release create "$TAG" "$PACKAGE_FILE" SHA256SUMS.txt --target "$GITHUB_SHA" --latest --title "GBOS Launcher v0.22.0 正式版" --notes-file notes.md
           [[ "$(gh api "repos/$GH_REPO/git/ref/tags/$TAG" --jq .object.sha)" == "$GITHUB_SHA" ]]
           [[ "$(gh api "repos/$GH_REPO/releases/latest" --jq 'select(.draft==false and .prerelease==false) | .tag_name')" == "$TAG" ]]
           gh release download "$TAG" -D verify
           cd verify
           cmp ../SHA256SUMS.txt SHA256SUMS.txt
           sha256sum --check --strict SHA256SUMS.txt
-          unzip -q "$ZIP" -d contents
+          unzip -q "$PACKAGE_FILE" -d contents
           (cd contents && sha256sum --check --strict SHA256SUMS.txt)
           gh release view "$TAG" --json url,assets --jq '.url, (.assets[] | [.name,.size,.digest] | @tsv)'
