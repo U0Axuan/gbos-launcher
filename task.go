@@ -143,8 +143,8 @@ func (s *server) decorate(v *view, tab string) {
 		v.UserDisk = filesExist(s.home, "prepared/userdata-virgl.qcow2")
 	}
 	if v.Tab == "vault" {
-		v.Points, v.PointSummary = points(s.home, false, !s.cfg.SoftwareGPU)
-		v.Trashed, v.BinSummary = points(s.home, true, !s.cfg.SoftwareGPU)
+		v.Points, v.PointSummary = points(s.home, false, !s.cfg.SoftwareGPU, v.Machine.Image != "")
+		v.Trashed, v.BinSummary = points(s.home, true, !s.cfg.SoftwareGPU, v.Machine.Image != "")
 	}
 	if !v.Installed && !v.Busy && v.Tab == "" {
 		v.SharedRecovery = s.recoverySource() != ""
@@ -193,6 +193,13 @@ func (s *server) decorate(v *view, tab string) {
 	v.Unclean = filesExist(s.home, "prepared/.unclean")
 	if !s.cfg.SoftwareGPU {
 		v.Unclean = filesExist(s.home, "prepared/.unclean-virgl")
+	}
+	if v.Machine.Image != "" {
+		v.Unclean = v.FydeDirty
+		v.UserDisk = v.FydeDisk
+		if v.Tab == "vault" {
+			v.Installed = v.FydeDisk
+		}
 	}
 	v.Hypervisor = "WHPX 未确认，点击检查"
 	if strings.Contains(s.hostInfo, "WHPX 已启用") {

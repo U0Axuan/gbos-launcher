@@ -43,7 +43,7 @@ def validate_point(tool, folder, base, base_hash, kind):
         raise ValueError('恢复点 SHA-256 校验失败，原盘未改动')
     info = image_info(tool, data)
     backing = info.get('backing-filename')
-    if backing and (kind == 'full' or (folder/backing).resolve() != base.resolve()):
+    if backing and (base_hash=='fyde-standalone-v1' or kind == 'full' or (folder/backing).resolve() != base.resolve()):
         raise ValueError('发现非预期的磁盘依赖，已停止')
     disk_op(tool, 'check', '-f', 'qcow2', data)
     return data
@@ -86,12 +86,18 @@ def save_point(tool, parent, base, user, base_hash, name, kind, report):
 def vault_action(root, action, cfg, tool, report):
     folder = root/'prepared'
     base, user = folder/'base.qcow2', folder/'userdata.qcow2'
-    virgl = cfg.get('SoftwareGPU') is False
+    fyde=cfg.get('FydeMode')=='vault'
+    virgl = not fyde and cfg.get('SoftwareGPU') is False
+    if fyde:
+        folder=root
+        user=base=root/'fyde-system.qcow2'
+        if user.is_symlink() or (root/'.fyde-unclean').exists():
+            raise ValueError('请使用原系统盘正常关机后重试')
     if virgl:
         base, user = folder/'base-virgl.qcow2', folder/'userdata-virgl.qcow2'
     if (folder/('.unclean-virgl' if virgl else '.unclean')).exists():
         raise ValueError('请完成异常磁盘检查并正常关机后重试')
-    store = root/('snapshots-virgl' if virgl else 'snapshots')
+    store = root/('fyde-snapshots' if fyde else 'snapshots-virgl' if virgl else 'snapshots')
     if store.is_symlink() or store.resolve().parent != root.resolve():
         raise ValueError('快照路径无效')
     if action in ('recycle','undelete','purge'):
@@ -128,12 +134,16 @@ def vault_action(root, action, cfg, tool, report):
             if backing and (not parent or (folder/backing).resolve()!=parent.resolve()):
                 raise ValueError('VirGL 磁盘依赖异常，已停止')
             disk_op(tool,'check','-f','qcow2',disk)
+    elif fyde:
+        if image_info(tool,user).get('backing-filename'):
+            raise ValueError('不支持依赖其他镜像的系统盘')
+        disk_op(tool,'check','-f','qcow2',user)
     else:
         check_disks(folder,tool,True)
     inputs = [base,user] + ([folder/'base.qcow2'] if virgl else [])
     original = stamp(inputs)
     report('核对基础盘版本')
-    base_hash = fingerprint(base)
+    base_hash = 'fyde-standalone-v1' if fyde else fingerprint(base)
     if virgl:
         chain = 'virgl:'+fingerprint(folder/'base.qcow2')+':'+base_hash
         base_hash = hashlib.sha256(chain.encode()).hexdigest()

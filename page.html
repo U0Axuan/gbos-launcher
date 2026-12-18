@@ -294,6 +294,7 @@ body main,body footer{grid-column:2;min-width:0}
 {{if .Task.DataUsage}}<p>Android /data · 开机时{{.Task.DataUsage}}</p>{{end}}<small>{{if .Task.Renderer}}{{.Task.Renderer}}{{else}}实际渲染器尚未确认。{{end}}</small>
 {{else if and .Machine.Image (not .Busy)}}
 <section class="fyde-guide"><h2>{{if .FydeDisk}}如何进入系统{{else}}安装 FydeOS{{end}}</h2>
+{{if .FydeDisk}}<div class="between line"><span>系统盘 {{.DiskTotal}} · 已占用 {{.DiskFile}}</span><a href="{{.Path}}?tab=vault">快照与备份 →</a></div>{{end}}
 {{if .FydeDirty}}<div class="note">上次未正常关机。启动前会检查虚拟盘，检查失败时保留原文件。</div>{{end}}
 {{if .FydeDisk}}<p>完成安装后，点击「从系统盘启动」。系统盘已创建不代表安装已完成。如果没有可启动系统，请重新打开安装程序。</p>
 <details><summary>重新打开安装程序</summary><form method="post" action="{{.Path}}"><input type="hidden" name="trust" value="yes"><input type="hidden" name="fydeMode" value="retry"><label><input type="checkbox" name="retryConfirm" value="yes" required>已备份重要文件，知道重新安装可能清空这台虚拟机的系统盘</label><button class="danger" name="act" value="launch">打开安装程序</button></form></details>
@@ -382,8 +383,8 @@ body main,body footer{grid-column:2;min-width:0}
 {{else}}<a class="btn" href="{{.Path}}">先启动托管虚拟机 →</a>{{end}}</section>{{end}}
 {{else if eq .Tab "vault"}}
 {{if .Busy}}<div class="note">{{.Status}}　<a data-panel="activity" href="{{.Path}}?tab=tasks">查看活动 →</a></div>{{else if .Sleeping}}<div class="note">请先恢复并正常关机。</div>{{else if .Unclean}}<div class="note">上次运行没有正常结束。请先完成磁盘检查并正常关机。</div>{{else if not .Installed}}<div class="note">请先安装虚拟机。已有独立备份时，先准备相同版本的基础盘。</div>{{else}}<div class="note">{{.Status}}　<a href="{{.Path}}?tab=tasks">查看日志 →</a></div>{{end}}
-<section class="shelf"><div class="between"><h2>创建关机快照</h2><span class="pill">{{if .Config.SoftwareGPU}}标准用户盘{{else}}VirGL 加速盘{{end}}</span></div>
-<p>升级或试装软件前保存当前状态。快照依赖原基础盘，建议另存独立备份。</p>
+<section class="shelf"><div class="between"><h2>创建关机快照</h2><span class="pill">{{if .Machine.Image}}FydeOS 系统盘{{else if .Config.SoftwareGPU}}标准用户盘{{else}}VirGL 加速盘{{end}}</span></div>
+<p>升级或试装软件前保存当前状态。{{if .Machine.Image}}每个快照都保留一份独立的系统盘副本。{{else}}快照依赖原基础盘，建议另存独立备份。{{end}}</p>
 <form method="post" action="{{.Path}}"><fieldset class="row" {{if or .Busy .Unclean (not .Installed) (not .UserDisk)}}disabled{{end}}>
 <input name="label" type="text" aria-label="快照名称" maxlength="48" placeholder="快照名称，例如：系统升级前">
 <button class="primary" name="act" value="snapshot">＋ 创建快照</button></fieldset></form></section>
@@ -399,10 +400,10 @@ body main,body footer{grid-column:2;min-width:0}
 <form method="post" action="{{$.Path}}"><fieldset class="row" {{if or $.Busy $.Unclean (not $.Installed)}}disabled{{end}}>
 <input type="hidden" name="point" value="{{.ID}}"><button name="act" value="undelete" formnovalidate>移回列表</button>
 <details><summary class="btn">永久删除…</summary><label><input type="checkbox" required name="confirm" value="yes">我确认删除此快照，操作无法撤销</label><button name="act" value="purge">永久删除</button></details></fieldset></form></div>{{end}}</section>
-<section><div class="between"><h2>独立磁盘备份</h2><small>QCOW2　·　SHA-256</small></div><p>备份包含基础盘与用户数据，不含启动器和 VirGL 用户盘。请选用另一块磁盘上的可信目录。</p>
+<section><div class="between"><h2>独立磁盘备份</h2><small>QCOW2　·　SHA-256</small></div><p>备份包含当前所选系统盘与用户数据，不含启动器。请选用另一块磁盘上的可信目录。</p>
 <form method="post" action="{{.Path}}"><fieldset {{if or .Busy .Unclean (not .Installed)}}disabled{{end}}>
 <div class="row"><input type="text" aria-label="备份路径" name="base" placeholder="D:&#92;GBOS-Backup" value="{{.Pending}}" required><button name="act" value="vault-browse" formnovalidate>浏览文件夹</button></div>
-<div class="row line"><button name="act" value="backup" formnovalidate {{if not .UserDisk}}disabled{{end}}>导出独立备份</button><details><summary>从备份恢复…</summary><p>选择含 point.json 和 disk.qcow2 的备份子目录。只接受匹配当前基础盘的备份。</p><label><input type="checkbox" name="confirm" value="yes" required>我信任所选备份，确认替换用户盘并保留回退快照。</label><button class="primary" name="act" value="import-backup">确认导入并恢复</button></details></div>
+<div class="row line"><button name="act" value="backup" formnovalidate {{if not .UserDisk}}disabled{{end}}>导出独立备份</button><details><summary>从备份恢复…</summary><p>选择含 point.json 和 disk.qcow2 的备份子目录。只接受匹配当前系统的备份。</p><label><input type="checkbox" name="confirm" value="yes" required>我信任所选备份，确认替换用户盘并保留回退快照。</label><button class="primary" name="act" value="import-backup">确认导入并恢复</button></details></div>
 </fieldset></form></section>
 
 {{else if eq .Tab "downloads"}}
@@ -438,11 +439,12 @@ body main,body footer{grid-column:2;min-width:0}
 {{if .DataCreated}}<div class="line between"><span>安装时的数据分区</span><b>{{.DataCreated}}</b></div>{{end}}
 <div class="line between" id="dataUsage"><span>Android /data · 本次开机采样</span><b>{{if .Task.DataUsage}}{{.Task.DataUsage}}{{else}}未获取{{end}}</b></div>
 <small>开启「读取渲染器及存储」并授权 ADB 后，在系统启动完成时读取。虚拟盘还包含系统分区，文件大小不含基础盘与快照。</small></section>{{end}}
-{{if .UserDisk}}<section><details><summary>磁盘维护 · {{if .Config.SoftwareGPU}}标准盘{{else}}VirGL 加速盘{{end}}</summary>
+{{if and .UserDisk (not .Machine.Image)}}<section><details><summary>磁盘维护 · {{if .Config.SoftwareGPU}}标准盘{{else}}VirGL 加速盘{{end}}</summary>
 <p>先建快照，再生成并验证副本。扩容会同步扩大 GPT 分区和可识别的 ext4 / F2FS 文件系统。加密、布局异常或校验失败时保留原盘。首次需要联网下载维护工具。压缩能否回收空间取决于客体是否释放数据块。</p>
 <form action="{{.Path}}" method="post"><fieldset {{if or .Busy .Unclean}}disabled{{end}}><input type="hidden" name="trust" value="yes">
 <label><input type="checkbox" name="confirm" value="yes" required> 已正常关机并确认维护当前用户盘</label>
 <div class="row"><button name="act" value="compact">压缩磁盘</button><input type="number" min="1" max="1024" name="size" placeholder="目标数据分区 GiB" aria-label="目标数据分区 GiB"><button name="act" value="grow">扩容 Android 数据分区</button></div></fieldset></form></details></section>{{end}}
+{{if .Machine.Image}}<section><h2>FydeOS 存储</h2>{{if .FydeDisk}}<p>虚拟容量 {{.DiskTotal}}，当前占用 {{.DiskFile}}。系统盘保存在当前虚拟机目录的 fyde-system.qcow2。</p><a href="{{.Path}}?tab=vault">管理快照和备份 →</a>{{else}}<p>请先回到首页点击「开始安装」。临时试用不会创建系统盘。</p>{{end}}</section>{{end}}
 <section><div class="between"><h2>当前虚拟机目录</h2><span class="pill {{if or .Warning (eq .Space "无法读取")}}wait{{else}}ok{{end}}">可用空间 {{.Space}}</span></div>
 <p class="path line">{{.Home}}</p>
 {{if .Cache}}<p>已缓存恢复镜像 {{.Cache}}</p>{{end}}

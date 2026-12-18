@@ -144,6 +144,9 @@ func (s *server) manage(r *http.Request) {
 	}
 	fydeMode := ""
 	fydeSize := 64
+	if vault && s.machine().Image != "" {
+		fydeMode = "vault"
+	}
 	if action == "fyde" {
 		fydeMode = f("fydeMode")
 		if fydeMode == "" {
@@ -310,6 +313,18 @@ func (s *server) manage(r *http.Request) {
 		}
 		if err != nil {
 			s.status = "任务失败。展开活动中的任务日志查看原因，修复后重试。"
+			if action == "fyde" {
+				switch last.Failure {
+				case "network", "checksum", "image":
+					s.status = "镜像下载或校验失败。点「更换来源」选择已解压的 .bin 或 .img，再启动安装。"
+				case "space":
+					s.status = "磁盘空间不足。请先释放空间，已下载的内容会尽量保留。"
+				case "unclean":
+					s.status = "未收到正常关机确认。下次启动会检查系统盘。"
+				case "whpx":
+					s.status = "请在 Windows 功能中启用 Windows 虚拟机监控程序平台并重启电脑。"
+				}
+			}
 			if setup {
 				s.installFault = last.Failure
 				if exit, ok := err.(*exec.ExitError); ok && exit.ExitCode() == 21 {

@@ -21,10 +21,13 @@ type point struct {
 
 var pointID = regexp.MustCompile(`^[0-9]{8}-[0-9]{6}-[0-9a-f]{8}$`)
 
-func points(home string, bin, virgl bool) ([]point, string) {
+func points(home string, bin, virgl bool, fyde ...bool) ([]point, string) {
 	dir := filepath.Join(home, "snapshots")
 	if virgl {
 		dir = filepath.Join(home, "snapshots-virgl")
+	}
+	if len(fyde) > 0 && fyde[0] {
+		dir = filepath.Join(home, "fyde-snapshots")
 	}
 	entries, err := os.ReadDir(dir)
 	if err != nil && !os.IsNotExist(err) {
@@ -69,7 +72,12 @@ func (s *server) vaultRequest(action, base, key, confirm string) bool {
 	if !s.cfg.SoftwareGPU {
 		marker += "-virgl"
 	}
-	if !prepared(s.home) || filesExist(s.home, marker) || (!s.cfg.SoftwareGPU && !filesExist(s.home, "prepared/base-virgl.qcow2")) {
+	if s.machine().Image != "" {
+		if !filesExist(s.home, "fyde-system.qcow2") || filesExist(s.home, ".fyde-unclean") {
+			s.status = "请先安装 FydeOS 并正常关机。"
+			return false
+		}
+	} else if !prepared(s.home) || filesExist(s.home, marker) || (!s.cfg.SoftwareGPU && !filesExist(s.home, "prepared/base-virgl.qcow2")) {
 		s.status = "请先完成当前模式的安装和磁盘检查，并正常关机。"
 		return false
 	}

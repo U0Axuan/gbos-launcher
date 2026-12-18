@@ -105,6 +105,9 @@ func freshInstall(p string) bool {
 }
 func (s *server) storage(v *view) {
 	v.Space = "无法读取"
+	if v.Machine.Image != "" {
+		v.DiskTotal, v.DiskFile = qcowCapacity(filepath.Join(s.home, "fyde-system.qcow2"))
+	}
 	if v.Machine.Image == "" {
 		folder := filepath.Join(s.home, "prepared")
 		v.HasBase = filesExist(folder, "base.qcow2")
@@ -123,7 +126,7 @@ func (s *server) storage(v *view) {
 	}
 	if n, e := diskAvailable(s.home); e == nil {
 		v.Space = fmt.Sprintf("%.1f GiB", float64(n)/gib)
-		v.Warning = diskWarning(n, freshInstall(s.home))
+		v.Warning = diskWarning(n, v.Machine.Image == "" && freshInstall(s.home))
 	}
 	v.Qemu = "将自动安装新版 QEMU"
 	if filesExist(filepath.Join(s.home, "qemu-20261213"), "qemu-img.exe", "qemu-system-x86_64.exe", ".gbos-source") {

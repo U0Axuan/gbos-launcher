@@ -94,6 +94,9 @@ func (v view) RoutePlan() string {
 	if v.Config.Mirror != "" && !v.Routes.DirectRecovery {
 		return "自定义镜像优先 · 失败回退官方"
 	}
+	if v.Routes.RecoveryRoute != "" {
+		return v.Routes.RecoveryRoute + " · 四路优先"
+	}
 	return "Google 官方 · 优先尝试四路下载"
 }
 func cacheSize(home, name string) string {

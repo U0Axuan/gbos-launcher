@@ -146,3 +146,16 @@ class VaultTest(unittest.TestCase):
         manager.maintain_disk(self.root,{},'qemu-img',False)
         self.io(self.user,'read -P 22 4k 4k')
         self.assertEqual(len(list((self.root/'snapshots').glob('*/point.json'))),2)
+
+    def test_fyde_standalone(self):
+        disk=self.root/'fyde-system.qcow2'
+        self.call('qemu-img','create','-f','qcow2',disk,'32M')
+        self.io(disk,'write -P 28 0 4k')
+        snap=self.op('snapshot',FydeMode='vault')
+        self.assertEqual(snap.parent.name,'fyde-snapshots')
+        self.io(disk,'write -P 41 0 4k')
+        self.op('restore',FydeMode='vault',Point=snap.name)
+        self.io(disk,'read -P 28 0 4k')
+        (self.root/'.fyde-unclean').touch()
+        with self.assertRaises(ValueError):
+            self.op('snapshot',FydeMode='vault')

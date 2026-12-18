@@ -1,0 +1,19 @@
+name: Stop superseded interactive preview test
+on:
+  push:
+    branches: [main]
+    paths: [.github/workflows/cleanup-signing-trial.yml]
+permissions:
+  actions: write
+jobs:
+  stop:
+    if: github.repository == 'U0Axuan/gbos-launcher'
+    runs-on: ubuntu-latest
+    steps:
+      - env:
+          GH_TOKEN: ${{ github.token }}
+        run: |
+          path=repos/U0Axuan/gbos-launcher/actions/runs/50206910009
+          if [[ "$(gh api "$path" --jq '.head_sha + ":" + .status')" == "647b166a843bc83e0cf9e1ffc3f0b4d93681132e:in_progress" ]]; then
+            gh api -X POST "$path/cancel"
+          fi
