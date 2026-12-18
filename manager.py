@@ -365,11 +365,46 @@ def shared_archive(cfg):
     return None
 
 
+def fastest_recovery(sources):
+    """Race fixed public endpoints without holding up startup on a dead route."""
+    import queue, threading
+    results = queue.Queue()
+    def probe(label, url):
+        result = None
+        try:
+            req = urllib.request.Request(url, headers={'Range':'bytes=0-262143'})
+            with urllib.request.urlopen(req, timeout=4) as r:
+                if (r.status == 206 and r.geturl().startswith('https://') and
+                        r.headers.get('Content-Range','').startswith('bytes 0-262143/')):
+                    data = r.read(262144)
+                    if len(data) == 262144 and data.startswith(bytes.fromhex('504b0304')):
+                        result = label
+        except (OSError, ValueError, http.client.HTTPException):
+            pass
+        finally:
+            results.put(result)
+    deadline = time.monotonic()+5
+    for label, url in sources.items():
+        threading.Thread(target=probe, args=(label,url), daemon=True).start()
+    for _ in sources:
+        try:
+            winner = results.get(timeout=max(0,deadline-time.monotonic()))
+        except queue.Empty:
+            break
+        if winner:
+            return winner
+    return None
+
+
 def recovery(path, cfg):
     global route_note
     alternatives={'Google 恢复包 · CDN':RECOVERY.replace('dl.google.com','redirector.gvt1.com/edgedl'),
                   'Google 恢复包 · 备用':RECOVERY.replace('dl.google.com','dl-ssl.google.com')}
     selected=cfg.get('RecoveryRoute')
+    if cfg['China'] and not cfg['Mirror'] and not selected and not path.exists():
+        report('正在自动选择恢复包下载线路')
+        selected=fastest_recovery({'Google 官方恢复包':RECOVERY,**alternatives})
+        print('恢复包线路',selected or '自动测速未成功，尝试官方直连')
     preferred=alternatives.get(selected)
     direct = bool(cfg.get('DirectRecovery'))
     if cfg['China'] and (direct or not cfg['Mirror']):

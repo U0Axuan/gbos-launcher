@@ -101,3 +101,22 @@ jobs:
           name: GBOS-Launcher-signed-preview
           path: signed/
           if-no-files-found: error
+
+  verify-preview:
+    needs: signed-preview
+    runs-on: windows-latest
+    timeout-minutes: 5
+    steps:
+      - uses: actions/download-artifact@v4
+        with:
+          name: GBOS-Launcher-signed-preview
+      - name: Check embedded signer and run signed self-test without installing certificates
+        shell: pwsh
+        run: |
+          $sig = Get-AuthenticodeSignature ./GBOS-Launcher.exe
+          $sig.Status
+          if (!$sig.SignerCertificate -or $sig.Status -in @('HashMismatch','NotSigned')) { throw 'Signature missing or invalid' }
+          $fp = $sig.SignerCertificate.GetCertHashString([System.Security.Cryptography.HashAlgorithmName]::SHA256)
+          if (((Get-Content ./SIGNATURE.txt -Last 1).Split('=')[-1] -replace ':','') -ne $fp) { throw 'Signer mismatch' }
+          $p = Start-Process -FilePath ./GBOS-Launcher.exe -ArgumentList '--self-test' -Wait -PassThru
+          if ($p.ExitCode -ne 0) { throw 'Signed self-test failed' }

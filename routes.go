@@ -77,7 +77,7 @@ func prefer(rows []sample) routing {
 }
 func (s *server) testRoutes() {
 	urls := []string{"https://codeload.github.com/ArtemPozharov/gbos-win-whpx/zip/" + upstreamSHA, "https://gh-proxy.org/https://github.com/ArtemPozharov/gbos-win-whpx/archive/" + upstreamSHA + ".zip", "https://dl.google.com/device/recovery/ruby-user/16452207/recovery.zip"}
-	labels := []string{"GitHub 直连", "GitHub 中国区代理", "Google 官方恢复包", "自定义恢复镜像"}
+	labels := []string{"GitHub 直连", "GitHub gh-proxy.org", "Google 官方恢复包", "自定义恢复镜像"}
 	if s.cfg.Mirror != "" {
 		urls = append(urls, s.cfg.Mirror)
 	}

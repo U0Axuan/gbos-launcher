@@ -97,7 +97,7 @@ func (v view) RoutePlan() string {
 	if v.Routes.RecoveryRoute != "" {
 		return v.Routes.RecoveryRoute + " · 四路优先"
 	}
-	return "Google 官方 · 优先尝试四路下载"
+	return "自动选择 Google 官方线路 · 四路优先"
 }
 func cacheSize(home, name string) string {
 	f, e := os.Stat(filepath.Join(home, "downloads", name))

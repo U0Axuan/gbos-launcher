@@ -408,7 +408,7 @@ body main,body footer{grid-column:2;min-width:0}
 
 {{else if eq .Tab "downloads"}}
 <form method="post" action="{{.Path}}"><fieldset {{if .Busy}}disabled{{end}}>
-<input type="hidden" name="scope" value="downloads"><section><h2>下载与加速</h2><label><input type="checkbox" name="autocheck" {{if .Config.AutoCheck}}checked{{end}}>启动时自动检查启动器新版（确认后安装）</label><label><input type="checkbox" name="china" {{if .Config.China}}checked{{end}}>启用中国区加速</label><p>下载慢？勾选中国区加速并保存，再点击下方「开始测速」。测速结束回到首页点安装。本次启动器会话会优先使用更快的组件和恢复包线路。</p>
+<input type="hidden" name="scope" value="downloads"><section><h2>下载与加速</h2><label><input type="checkbox" name="autocheck" {{if .Config.AutoCheck}}checked{{end}}>启动时自动检查启动器新版（确认后安装）</label><label><input type="checkbox" name="china" {{if .Config.China}}checked{{end}}>启用中国区加速</label><p>首次下载 Googlebook 恢复包会自动选线。下载慢？勾选中国区加速并保存，再点击下方「开始测速」。测速结束回到首页点安装。本次启动器会话会优先使用更快的组件和恢复包线路。</p>
 <label class="line">自定义恢复镜像（可选）<input type="url" placeholder="https://…/recovery.zip" name="mirror" value="{{.Config.Mirror}}"></label><small>启用加速时优先使用此地址。仅支持 Ruby 16452207，校验失败自动回退。地址明文保存，请勿填写密钥。</small></section>
 <div class="row"><button class="primary" name="act" value="save">保存设置</button><a class="btn" href="{{.Path}}">返回主页</a><small>{{if .Busy}}任务结束后可修改{{else}}下次安装或启动生效{{end}}</small></div></fieldset></form>
 

@@ -45,3 +45,15 @@ func TestFileProgress(t *testing.T) {
 		t.Fatal("unknown total")
 	}
 }
+
+func TestRegionalRouting(t *testing.T) {
+	rows := []sample{{Label: "GitHub 直连", Rate: 1}, {Label: "GitHub gh-proxy.org", Rate: 2}, {Label: "Google 官方恢复包", Rate: 1}, {Label: "自定义恢复镜像", Rate: 2}, {Label: qemuRoute, Rate: 50}, {Label: "Google 恢复包 · CDN", Rate: 4}, {Label: "GitHub gh-proxy.com", Rate: 3}}
+	got := prefer(rows)
+	if got.DirectGit || !got.DirectRecovery || got.GitRoute != rows[6].Label || got.RecoveryRoute != rows[5].Label {
+		t.Fatal(got)
+	}
+	rows[3].Rate = 5
+	if prefer(rows).DirectRecovery {
+		t.Fatal("custom mirror ignored")
+	}
+}

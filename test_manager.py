@@ -19,6 +19,20 @@ class Response(io.BytesIO):
 
 
 class ManagerTest(unittest.TestCase):
+    def test_auto_select_recovery(self):
+        def response(req, timeout):
+            prefix = bytes.fromhex('504b0304') if 'good' in req.full_url else b'HTML'
+            return Response(prefix+bytes(262140),end=262143)
+        with patch('urllib.request.urlopen',side_effect=response):
+            self.assertEqual(m.fastest_recovery({'a':'https://bad','b':'https://good'}),'b')
+            self.assertIsNone(m.fastest_recovery({'a':'https://bad'}))
+        with patch('manager.fastest_recovery',return_value='Google 恢复包 · CDN') as race, patch('manager.accelerated') as fast:
+            m.recovery(self.path,dict(China=True,Mirror=''))
+            self.assertIn('redirector.gvt1.com',fast.call_args.args[1])
+            m.recovery(self.path,dict(China=True,Mirror='',RecoveryRoute='Google 恢复包 · 备用'))
+            self.assertIn('dl-ssl.google.com',fast.call_args.args[1])
+            race.assert_called_once()
+
     def setUp(self):
         tmp = tempfile.TemporaryDirectory()
         self.addCleanup(tmp.cleanup)
@@ -238,6 +252,7 @@ class ManagerTest(unittest.TestCase):
         self.assertFalse(part.exists())
 
     @patch('manager.download')
+    @patch('manager.fastest_recovery',lambda _:None)
     @patch('manager.accelerated',side_effect=OSError(28,'full'))
     def test_full_disk_never_switches_route(self,fast,download):
         with self.assertRaises(OSError) as err:
