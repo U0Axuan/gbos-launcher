@@ -196,8 +196,8 @@ body main,body footer{grid-column:2;min-width:0}
 #hardware label:has(input[type=checkbox])+small{display:block;padding-left:27px;margin:0 0 12px;line-height:1.55}
 #hardware details{margin:14px 0;padding:10px 0;border-top:1px solid #8498ae45}
 #hardware details summary{font-weight:600}
-.guide ol{margin:8px 0 0;padding-left:22px}.guide li{padding:4px 0}.guide li::marker{font-weight:700;color:#5889de}
-.machine select[name=fydeSize]{width:auto;max-width:100%;min-height:36px}
+.fyde-guide ol{margin:8px 0 0;padding-left:22px}.fyde-guide li{padding:4px 0}.fyde-guide li::marker{font-weight:700;color:#5889de}
+.machine select[name=fydeSize]{color:#142b53;background:#fff;padding:6px 10px;width:auto;max-width:100%;min-height:36px}
 @media(max-width:480px){#config .grid{grid-template-columns:1fr;gap:0}}
 </style></head><body data-probing="{{.Probing}}" data-poll="{{if or .Probing .Busy .Checking .Testing}}yes{{end}}" data-busy="{{.Busy}}" data-vm="{{.Task.PID}}" data-tab="{{.Tab}}">
 
@@ -293,7 +293,7 @@ body main,body footer{grid-column:2;min-width:0}
 {{if .Task.Sampled}}<div class="between line">主机 CPU 占比<b>{{.Task.CPUPercent}}%</b></div><div class="between line">常驻内存<b>{{.Task.Resident}} MiB</b></div>{{else}}<p>正在等待进程采样。</p>{{end}}</section></div>
 {{if .Task.DataUsage}}<p>Android /data · 开机时{{.Task.DataUsage}}</p>{{end}}<small>{{if .Task.Renderer}}{{.Task.Renderer}}{{else}}实际渲染器尚未确认。{{end}}</small>
 {{else if and .Machine.Image (not .Busy)}}
-<section class="guide"><h2>{{if .FydeDisk}}如何进入系统{{else}}安装 FydeOS{{end}}</h2>
+<section class="fyde-guide"><h2>{{if .FydeDisk}}如何进入系统{{else}}安装 FydeOS{{end}}</h2>
 {{if .FydeDirty}}<div class="note">上次未正常关机。启动前会检查虚拟盘，检查失败时保留原文件。</div>{{end}}
 {{if .FydeDisk}}<p>完成安装后，点击「从系统盘启动」。系统盘已创建不代表安装已完成。如果没有可启动系统，请重新打开安装程序。</p>
 <details><summary>重新打开安装程序</summary><form method="post" action="{{.Path}}"><input type="hidden" name="trust" value="yes"><input type="hidden" name="fydeMode" value="retry"><label><input type="checkbox" name="retryConfirm" value="yes" required>已备份重要文件，知道重新安装可能清空这台虚拟机的系统盘</label><button class="danger" name="act" value="launch">打开安装程序</button></form></details>
@@ -313,7 +313,7 @@ body main,body footer{grid-column:2;min-width:0}
 <div class="planline"><small>虚拟化</small><b>{{if .Probing}}正在检测…{{else}}{{.Hypervisor}}{{end}}</b><a href="{{.Path}}?tab=tools">本机与诊断 →</a></div>
 <div class="planline"><small>安装位置</small><b>{{.Home}}<br><small>可用 {{.Space}}　·　建议预留 40 GiB</small></b><a href="{{.Path}}?tab=storage">更换位置 →</a></div>
 <div class="planline"><small>虚拟硬件</small><b>{{.Config.CPU}} 核　·　{{.Config.RAM}} GB　·　{{.Display}}</b><a data-panel="hardware" href="{{.Path}}?tab=settings">修改配置 →</a></div>
-{{if not .HasBase}}<div class="planline"><small>Android 数据分区</small><b>{{.Config.InitialGiB}} GiB · 安装后固定</b><a data-panel="hardware" href="{{.Path}}?tab=settings">调整容量 →</a></div>{{end}}
+{{if not .HasBase}}<div class="planline"><small>Android 数据分区</small><b>{{.Config.InitialGiB}} GiB · 初始容量</b><a data-panel="hardware" href="{{.Path}}?tab=settings">调整容量 →</a></div>{{end}}
 <div class="planline"><small>下载策略</small><b>{{if .Config.China}}中国区加速已开启{{else}}中国区加速已关闭{{end}}<br><small>恢复镜像　·　{{.RoutePlan}}</small></b><a href="{{.Path}}?tab=downloads">选源与测速 →</a></div>
 {{if $review}}<div class="planline"><small>运行环境</small><b>{{.Qemu}}<br><small>启动器按需准备 Python 3.11+、QEMU 和上游脚本。</small></b><a href="{{.Path}}?tab=maintenance">查看组件 →</a></div>{{end}}
 </section>
@@ -498,7 +498,7 @@ body main,body footer{grid-column:2;min-width:0}
 <div class="panel" id="hardware" role="dialog" aria-modal="true" aria-label="虚拟机配置" {{if ne .Tab "settings"}}hidden{{end}}><div class="between"><h2>虚拟机配置</h2><a class="btn" data-close href="{{.Path}}">关闭</a></div>
 <div id="config">
 <form method="post" action="{{.Path}}"><fieldset {{if .Busy}}disabled{{end}}>
-<input type="hidden" name="scope" value="hardware"><section><h2>虚拟硬件</h2><p>首次使用请保留默认设置。修改后点底部「保存」，下次开机生效。至少给 Windows 留一半内存和处理器。</p>
+<input type="hidden" name="scope" value="hardware"><section><h2>虚拟硬件</h2><p>首次使用请保留默认设置。修改后点底部「保存设置」，下次开机生效。至少给 Windows 留一半内存和处理器。</p>
 <div class="grid"><label>处理器核心数<input type="number" min="1" max="32" name="cpu" value="{{.Config.CPU}}" required></label><label>内存大小（GB）<input type="number" min="2" max="64" name="ram" value="{{.Config.RAM}}" required></label></div>
 {{if not .Machine.Image}}
 {{if not .HasBase}}<label>Android 数据分区 · 仅首次安装<select name="datasize"><option value="16" {{if eq .Config.InitialGiB 16}}selected{{end}}>16 GiB（默认）</option><option value="32" {{if eq .Config.InitialGiB 32}}selected{{end}}>32 GiB</option><option value="64" {{if eq .Config.InitialGiB 64}}selected{{end}}>64 GiB</option><option value="128" {{if eq .Config.InitialGiB 128}}selected{{end}}>128 GiB</option><option value="256" {{if eq .Config.InitialGiB 256}}selected{{end}}>256 GiB</option></select></label>

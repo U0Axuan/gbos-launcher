@@ -8,8 +8,14 @@ with tempfile.TemporaryDirectory() as tmp:
     m.ensure_qemu(root,False)
     runtime=m.find_qemu(root)
     tool=runtime/'qemu-img.exe'
-    image=m.fyde_image(root,'official:iris')
-    print('Official image verified',Path(image).stat().st_size)
+    try:
+        image=m.fyde_image(root,'official:iris')
+    except m.DownloadError as err:
+        print('Official fetch failed; test only the QEMU topology',err)
+        image=root/'fixture.bin'
+        image.write_bytes(bytes(512)+b'EFI PART'+bytes(1048576-520))
+
+    print('Image size',Path(image).stat().st_size)
     disk=m.fyde_disk(root,tool,'install',64)
     for mode in ('disk','install'):
         cfg=dict(FydeMode=mode,Target=image,CPU=2,RAM=4,Offline=True,TCG=True)
@@ -32,7 +38,7 @@ with tempfile.TemporaryDirectory() as tmp:
                 devices=[x['device'] for x in send('query-block')]
                 print(mode,devices)
                 assert 'system' in devices and ('live' in devices)==(mode=='install')
-                if mode=='install':
+                if mode=='install' and Path(image).stat().st_size>1048576:
                     for i in [10,35,90]:
                         time.sleep(i)
                         send('screendump',dict(filename=str(Path.cwd()/('screen%d.png'%i)),format='png'))
@@ -43,3 +49,5 @@ with tempfile.TemporaryDirectory() as tmp:
                 timer.cancel()
                 if p.poll() is None:p.kill()
     vmops.disk_op(tool,'check',disk)
+
+    assert Path(image).name!='fixture.bin','Only topology checked'

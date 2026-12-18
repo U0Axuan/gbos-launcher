@@ -129,7 +129,10 @@ def download(target, sources, expected):
             # Never truncate an earlier prefix when a server ignores Range.
             scratch = None
             try:
-                req = urllib.request.Request(url, headers={'Range': f'bytes={offset}-'} if offset else {})
+                headers={'Range': f'bytes={offset}-'} if offset else {}
+                if url.startswith('https://download.fydeos.io/'):
+                    headers.update({'User-Agent':'GBOS-Launcher','Range':f'bytes={offset}-'})
+                req=urllib.request.Request(url,headers=headers)
                 with urllib.request.urlopen(req, timeout=25) as resp:
                     if not resp.geturl().startswith('https://'):
                         raise ValueError('禁止非 HTTPS 下载')
