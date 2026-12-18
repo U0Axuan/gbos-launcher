@@ -251,7 +251,7 @@ def swap_components(root, src, version):
         raise
 
 
-def github_routes(url,direct):
+def github_routes(url):
     proxies=['gh-proxy.org','gh-proxy.com']
     selected=os.getenv('GBOS_GIT_ROUTE','')
     proxies.sort(key=lambda h: selected!='GitHub '+h)
@@ -282,7 +282,7 @@ def install_code(root, update, china, direct=False, reset=False):
         archive = stage / 'runtime.zip'
         sources = [('GitHub', f'https://codeload.github.com/{REPO}/zip/{version}')]
         if china and version == PIN:
-            sources[int(direct):int(direct)]=github_routes(f'https://github.com/{REPO}/archive/{version}.zip',direct)
+            sources[int(direct):int(direct)]=github_routes(f'https://github.com/{REPO}/archive/{version}.zip')
         download(archive, sources, ARCHIVE if version == PIN else None)
         with zipfile.ZipFile(archive) as z:
             z.extractall(stage)
@@ -550,7 +550,7 @@ def portable_qemu(root, china, direct=False):
             url = SEVEN + name
             sources = [('7-Zip 官方', url)]
             if china:
-                sources[int(direct):int(direct)]=github_routes(url,direct)
+                sources[int(direct):int(direct)]=github_routes(url)
             download(stage / name, sources, checksum)
         installer = cache / f'qemu-{QEMU_BUILD}.exe'
         download_qemu(installer, china)
@@ -1063,7 +1063,7 @@ def fyde_command(runtime, cfg, disk=None):
          '-device','uefi-vars-x64','-vga','std','-device','qemu-xhci,id=xhci',
          '-device','usb-tablet,bus=xhci.0','-device','usb-kbd,bus=xhci.0',
          '-display',cfg.get('Backend') or 'sdl','-nic','none' if cfg.get('Offline') else 'user,model=e1000e',
-         '-no-reboot','-qmp','stdio','-serial','file:serial.log']
+         '-qmp','stdio','-serial','file:serial.log']
     if disk:
         cmd+=['-drive','if=none,id=system,format=qcow2,file='+str(disk).replace(',',',,'),
               '-device','ide-hd,drive=system,bus=ide.0,serial=GBOSFYDE,bootindex='+('1' if mode=='disk' else '2')]

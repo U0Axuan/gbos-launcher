@@ -12,7 +12,7 @@ def check(url):
         print(str(e)[:60],url)
 urls=[m.RECOVERY,m.QEMU_URL]
 urls.extend('https://download.fydeos.io/v23.2/FydeOS_for_PC_'+k+'_v23.2-com.bin.zip' for k in ('apu','iris'))
-urls.extend(u for label,u in m.github_routes('https://github.com/'+m.REPO+'/archive/'+m.PIN+'.zip',False))
+urls.extend(u for label,u in m.github_routes('https://github.com/'+m.REPO+'/archive/'+m.PIN+'.zip'))
 urls.extend(u for label,u in m.debian_mirrors(m.GPU_PACKAGES['busybox-static'][0]))
 urls.extend('https://'+h+'/3.13.12/python-3.13.12-embed-amd64.zip' for h in ['mirrors.huaweicloud.com/python','www.python.org/ftp/python'])
 urls.extend(m.RECOVERY.replace('dl.google.com',h) for h in ['redirector.gvt1.com/edgedl','dl-ssl.google.com'])

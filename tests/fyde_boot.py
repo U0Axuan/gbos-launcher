@@ -22,7 +22,7 @@ with tempfile.TemporaryDirectory() as tmp:
         cmd=m.fyde_command(runtime,cfg,disk)
         cmd[cmd.index('-display')+1]='none'
         with subprocess.Popen(cmd,cwd=root,stdin=subprocess.PIPE,stdout=subprocess.PIPE,bufsize=0) as p:
-            timer=threading.Timer(225,p.kill)
+            timer=threading.Timer(290,p.kill)
             timer.start()
             try:
                 assert 'QMP' in json.loads(p.stdout.readline())
@@ -30,6 +30,7 @@ with tempfile.TemporaryDirectory() as tmp:
                     vmops.request(p,name,args)
                     for line in p.stdout:
                         msg=json.loads(line)
+                        if "event" in msg: print(msg)
                         if msg.get('id')==name:
                             assert 'return' in msg,msg
                             return msg['return']
@@ -39,8 +40,9 @@ with tempfile.TemporaryDirectory() as tmp:
                 print(mode,devices)
                 assert 'system' in devices and ('live' in devices)==(mode=='install')
                 if mode=='install' and Path(image).stat().st_size>1048576:
-                    for i in [10,35,90]:
+                    for i in [15,45,60,80]:
                         time.sleep(i)
+                        if p.poll() is not None: raise RuntimeError('Early exit', p.returncode, p.stdout.read()[-1024:])
                         send('screendump',dict(filename=str(Path.cwd()/('screen%d.png'%i)),format='png'))
                         print((root/'serial.log').read_bytes()[-650:])
                 send('quit')
