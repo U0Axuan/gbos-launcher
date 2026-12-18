@@ -1,0 +1,21 @@
+name: FydeOS official PC boot smoke
+on:
+  workflow_dispatch:
+  push:
+    branches: [main]
+    paths: [tests/fyde_boot.py]
+permissions:
+  contents: read
+jobs:
+  boot:
+    runs-on: windows-latest
+    timeout-minutes: 20
+    steps:
+      - uses: actions/checkout@11bd71901bbe5b1630ceea73d27597364c9af683
+      - run: python -X utf8 -u -B tests/fyde_boot.py
+      - uses: actions/upload-artifact@ea165f8d65b6e75b540449e92b4886f43607fa02
+        if: always()
+        with:
+          name: FydeOS-boot
+          path: screen*.png
+          retention-days: 2
