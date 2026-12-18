@@ -60,3 +60,9 @@ jobs:
       - run: sudo apt-get update -qq && sudo apt-get install -y --no-install-recommends qemu-system-x86 qemu-utils f2fs-tools
       - run: python3 -u -B tests/sleep_smoke.py
       - run: python3 -u -B tests/grow_smoke.py
+  routes:
+    runs-on: ubuntu-latest
+    timeout-minutes: 4
+    steps:
+      - uses: actions/checkout@11bd71901bbe5b1630ceea73d27597364c9af683
+      - run: python3 -B tests/routes_check.py

@@ -7,7 +7,7 @@ import (
 	"crypto/sha256"
 	"fmt"
 	"io"
-	"net/http"
+
 	"os"
 	"os/exec"
 	"path/filepath"
@@ -31,7 +31,7 @@ func usablePython(path string) bool {
 	hide(c)
 	return c.Run() == nil
 }
-func pythonFor(home string, log io.Writer) (string, error) {
+func pythonFor(home string, log io.Writer, china bool) (string, error) {
 	path, _ := exec.LookPath("python.exe")
 	if usablePython(path) {
 		return path, nil
@@ -40,22 +40,26 @@ func pythonFor(home string, log io.Writer) (string, error) {
 	if usablePython(dest) {
 		return dest, nil
 	}
-	fmt.Fprintln(log, "正在从 python.org 安装便携 Python", pythonVersion)
-	client := http.Client{Timeout: 2 * time.Minute}
-	r, e := client.Get("https://www.python.org/ftp/python/" + pythonVersion + "/python-" + pythonVersion + "-embed-amd64.zip")
-	if e != nil {
-		return "", e
+	pathPart := pythonVersion + "/python-" + pythonVersion + "-embed-amd64.zip"
+	hosts := []string{"https://www.python.org/ftp/python/"}
+	if china {
+		hosts = append([]string{"https://mirrors.huaweicloud.com/python/", "https://mirrors.aliyun.com/python-release/windows/"}, hosts...)
 	}
-	defer r.Body.Close()
-	if r.StatusCode != 200 {
-		return "", fmt.Errorf("Python 下载失败 %s", r.Status)
+	var last error
+	for _, base := range hosts {
+		fmt.Fprintln(log, "正在安装便携 Python", pythonVersion, base)
+		data, err := getBytes(base+pathPart, 32<<20, 90*time.Second)
+		if err != nil {
+			last = err
+			continue
+		}
+		last = unpackPython(data, filepath.Dir(dest), pythonHash)
+		if last == nil {
+			break
+		}
 	}
-	data, e := io.ReadAll(io.LimitReader(r.Body, 32<<20))
-	if e != nil {
-		return "", e
-	}
-	if e = unpackPython(data, filepath.Dir(dest), pythonHash); e != nil {
-		return "", e
+	if last != nil {
+		return "", last
 	}
 	if !usablePython(dest) {
 		return "", fmt.Errorf("便携 Python 启动失败，请检查 Windows 运行库")

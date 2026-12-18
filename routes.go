@@ -18,7 +18,10 @@ type sample struct {
 	Rate          float64
 	Index         int
 }
-type routing struct{ DirectGit, DirectRecovery bool }
+type routing struct {
+	DirectGit, DirectRecovery bool
+	GitRoute, RecoveryRoute   string
+}
 
 func measure(i int, label, url string, client *http.Client) sample {
 	result := sample{Label: label, Result: "未连通或响应无效", Index: i}
@@ -56,7 +59,21 @@ func measure(i int, label, url string, client *http.Client) sample {
 	return result
 }
 func prefer(rows []sample) routing {
-	return routing{len(rows) > 1 && rows[0].Rate > rows[1].Rate, len(rows) > 3 && rows[3].Label != qemuRoute && rows[2].Rate > rows[3].Rate}
+	r := routing{DirectGit: len(rows) > 1 && rows[0].Rate > rows[1].Rate, DirectRecovery: len(rows) > 3 && rows[3].Label == "自定义恢复镜像" && rows[2].Rate > rows[3].Rate}
+	var git, rec float64
+	for _, row := range rows {
+		if strings.HasPrefix(row.Label, "GitHub ") && row.Rate > git {
+			git = row.Rate
+			r.GitRoute = row.Label
+			r.DirectGit = row.Label == "GitHub 直连"
+		}
+		if strings.Contains(row.Label, "恢复") && row.Rate > rec {
+			rec = row.Rate
+			r.RecoveryRoute = row.Label
+			r.DirectRecovery = row.Label != "自定义恢复镜像"
+		}
+	}
+	return r
 }
 func (s *server) testRoutes() {
 	urls := []string{"https://codeload.github.com/ArtemPozharov/gbos-win-whpx/zip/" + upstreamSHA, "https://gh-proxy.org/https://github.com/ArtemPozharov/gbos-win-whpx/archive/" + upstreamSHA + ".zip", "https://dl.google.com/device/recovery/ruby-user/16452207/recovery.zip"}
@@ -66,6 +83,12 @@ func (s *server) testRoutes() {
 	}
 	labels = append(labels[:len(urls)], qemuRoute)
 	urls = append(urls, qemuSetupURL)
+	for _, proxy := range []string{"ghfast.top", "gh-proxy.com"} {
+		labels = append(labels, "GitHub "+proxy)
+		urls = append(urls, "https://"+proxy+"/https://github.com/ArtemPozharov/gbos-win-whpx/archive/"+upstreamSHA+".zip")
+	}
+	labels = append(labels, "Google 中国恢复包")
+	urls = append(urls, strings.Replace(urls[2], "dl.google.com", "dl.google.cn", 1))
 	s.busy = true
 	s.testing = true
 	s.status = "正在检测下载线路。"

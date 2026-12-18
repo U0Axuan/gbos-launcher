@@ -244,7 +244,7 @@ body main,body footer{grid-column:2;min-width:0}
 {{else if .Blocked}}<p>{{if eq .Hypervisor "Windows 监控程序未运行"}}Windows 监控程序未运行。请先重启电脑，再检查 BIOS 虚拟化和 Windows 启动项。磁盘已保留。{{else}}需要启用 Windows 虚拟机监控程序平台（WHPX）。启用后请按系统提示重启电脑。{{end}}</p>
 </div><div class="operations"><form method="post" class="row" action="{{.Path}}"><button class="primary" name="act" value="features">打开 Windows 功能</button><button name="act" value="recheck">重新检测</button></form>
 <div class="mini"><a href="{{.Path}}?tab=tools">查看环境与修复步骤 →</a></div>
-{{else if .Machine.Image}}<p>FydeOS · {{if eq .Machine.Image "official:iris"}}官网 23.1 · Intel{{else if eq .Machine.Image "official:apu"}}官网 23.1 · AMD{{else}}本地镜像{{end}} · 关机丢弃更改</p></div><div class="operations"><form action="{{.Path}}" method="post"><input type="hidden" name="trust" value="yes"><button class="primary" name="act" value="launch">{{if or (eq .Machine.Image "official:iris") (eq .Machine.Image "official:apu")}}获取并试用{{else}}试用 FydeOS{{end}}</button></form>
+{{else if .Machine.Image}}<p>FydeOS · {{if eq .Machine.Image "official:iris"}}官网 23.2 · Intel{{else if eq .Machine.Image "official:apu"}}官网 23.2 · AMD{{else}}本地镜像{{end}} · 关机丢弃更改</p></div><div class="operations"><form action="{{.Path}}" method="post"><input type="hidden" name="trust" value="yes"><button class="primary" name="act" value="launch">{{if or (eq .Machine.Image "official:iris") (eq .Machine.Image "official:apu")}}获取并试用{{else}}试用 FydeOS{{end}}</button></form>
 
 {{else if and (not .Installed) (not $review)}}
 <p>{{if .SharedRecovery}}检测到其他实例的恢复包，将先校验并复用。{{else}}首次下载约 7.8 GB。{{end}}确认安装位置和下载方式后，启动器将自动准备虚拟机。</p>
@@ -277,7 +277,7 @@ body main,body footer{grid-column:2;min-width:0}
 {{if .Task.Sampled}}<div class="between line">主机 CPU 占比<b>{{.Task.CPUPercent}}%</b></div><div class="between line">常驻内存<b>{{.Task.Resident}} MiB</b></div>{{else}}<p>正在等待进程采样。</p>{{end}}</section></div>
 {{if .Task.DataUsage}}<p>Android /data · 开机时{{.Task.DataUsage}}</p>{{end}}<small>{{if .Task.Renderer}}{{.Task.Renderer}}{{else}}实际渲染器尚未确认。{{end}}</small>
 {{else if and .Machine.Image (not .Busy)}}
-<section><div class="between"><div><h2>启动镜像</h2><p>{{if eq .Machine.Image "official:iris"}}FydeOS for PC · 现代 Intel 23.1{{else if eq .Machine.Image "official:apu"}}FydeOS for PC · AMD 23.1{{else}}{{.Machine.Image}}{{end}}</p></div><button type="button" id="editImage" data-image="{{.Machine.Image}}" data-id="{{.Machine.ID}}">更换来源…</button></div><small>可随时改用本地镜像。仅临时试用，关机不保留写入。</small></section>
+<section><div class="between"><div><h2>启动镜像</h2><p>{{if eq .Machine.Image "official:iris"}}FydeOS for PC · 现代 Intel 23.2{{else if eq .Machine.Image "official:apu"}}FydeOS for PC · AMD 23.2{{else}}{{.Machine.Image}}{{end}}</p></div><button type="button" id="editImage" data-image="{{.Machine.Image}}" data-id="{{.Machine.ID}}">更换来源…</button></div><small>可随时改用本地镜像。仅临时试用，关机不保留写入。</small></section>
 {{else if and .Installed (not .Busy)}}
 <div class="grid"><section><a class="linkcard" data-panel="hardware" href="{{.Path}}?tab=settings"><h2>虚拟机配置 →</h2><p>处理器、内存、显示和实验性图形加速</p></a></section>
 <section><a class="linkcard" href="{{.Path}}?tab=storage"><h2>存储与恢复 →</h2><p>可用 {{.Space}}　·　迁移、快照和独立备份</p></a></section></div>
@@ -464,7 +464,7 @@ body main,body footer{grid-column:2;min-width:0}
 <div class="between"><h2 id="createTitle">新建虚拟机</h2><button type="button" id="cancelVM">取消</button></div>
 <input name="instance" type="hidden"><label>系统<select id="vmOS"><option value="gbos">Googlebook OS</option><option value="fyde">FydeOS for PC · 实验性</option></select></label>
 <label>名称<input required maxlength="48" name="name" placeholder="例如：日常使用"></label>
-<div id="fydeOptions" hidden><label>镜像来源<select name="source" disabled><option value="official:iris">官网下载 · 现代 Intel 23.1</option><option value="official:apu">官网下载 · AMD 23.1</option><option value="local">手动选择本地镜像</option></select></label>
+<div id="fydeOptions" hidden><label>镜像来源<select name="source" disabled><option value="official:iris">官网下载 · 现代 Intel 23.2</option><option value="official:apu">官网下载 · AMD 23.2</option><option value="local">手动选择本地镜像</option></select></label>
 <div id="rawLocal" hidden><label>已解压的 .bin 或 .img<input name="image" disabled placeholder="输入本机镜像路径"></label><button type="button" id="pickRaw">浏览文件…</button></div>
 <p id="rawOnline">首次启动从 download.fydeos.io 下载并校验 SHA-256，后续复用镜像。</p>
 <small>使用 UEFI 和基础显卡，无法保证进入桌面。关机将丢弃更改。<a href="https://fydeos.com/download/pc/" target="_blank" rel="noreferrer">官网说明 ↗</a></small></div>

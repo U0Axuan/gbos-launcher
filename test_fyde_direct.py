@@ -23,13 +23,13 @@ class FydeDirect(unittest.TestCase):
             z.writestr('../escape.bin',raw)
         payload=buf.getvalue()
         response=Mock(status=200,headers={'Content-Length':str(len(payload))})
-        response.geturl.return_value='https://download.fydeos.io/v23.1/test'
+        response.geturl.return_value='https://download.fydeos.io/v23.2/test'
         response.read.side_effect=[payload,b'',payload,b'']
         from contextlib import nullcontext
         with patch.dict(m.FYDE_IMAGES,{'official:apu':('apu',hashlib.sha256(payload).hexdigest())}),patch('urllib.request.urlopen',return_value=nullcontext(response)) as fetch:
             path=Path(m.fyde_image(self.root,'official:apu'))
             self.assertEqual(path.read_bytes(),raw)
-            self.assertIn('download.fydeos.io/v23.1/FydeOS_for_PC_apu_v23.1-com.bin.zip',fetch.call_args.args[0].full_url)
+            self.assertIn('download.fydeos.io/v23.2/FydeOS_for_PC_apu_v23.2-com.bin.zip',fetch.call_args.args[0].full_url)
             self.assertFalse((self.root/'escape.bin').exists())
             m.fyde_image(self.root,'official:apu')
             self.assertEqual(fetch.call_count,1)

@@ -248,6 +248,13 @@ def swap_components(root, src, version):
         raise
 
 
+def github_routes(url,direct):
+    proxies=['gh-proxy.org','ghfast.top','gh-proxy.com']
+    selected=os.getenv('GBOS_GIT_ROUTE','')
+    proxies.sort(key=lambda h: selected!='GitHub '+h)
+    return [('GitHub '+h,'https://'+h+'/'+url) for h in proxies]
+
+
 def install_code(root, update, china, direct=False, reset=False):
     marker = root / '.version'
     current = marker.read_text().strip() if marker.exists() else ''
@@ -272,7 +279,7 @@ def install_code(root, update, china, direct=False, reset=False):
         archive = stage / 'runtime.zip'
         sources = [('GitHub', f'https://codeload.github.com/{REPO}/zip/{version}')]
         if china and version == PIN:
-            sources.insert(int(direct), ('中国区 GitHub 加速', f'https://gh-proxy.org/https://github.com/{REPO}/archive/{version}.zip'))
+            sources[int(direct):int(direct)]=github_routes(f'https://github.com/{REPO}/archive/{version}.zip',direct)
         download(archive, sources, ARCHIVE if version == PIN else None)
         with zipfile.ZipFile(archive) as z:
             z.extractall(stage)
@@ -282,7 +289,7 @@ def install_code(root, update, china, direct=False, reset=False):
         swap_components(root, src, version)
 
 
-def accelerated(target):
+def accelerated(target, url=None):
     """Four bounded requests at a time, committing only contiguous chunks."""
     from concurrent.futures import ThreadPoolExecutor
     part = target.with_suffix('.part')
@@ -292,7 +299,7 @@ def accelerated(target):
     start = part.stat().st_size if part.exists() else 0
 
     def fetch(a, b):
-        req = urllib.request.Request(RECOVERY, headers={'Range': f'bytes={a}-{b}'})
+        req = urllib.request.Request(url or RECOVERY, headers={'Range': f'bytes={a}-{b}'})
         with urllib.request.urlopen(req, timeout=20) as r:
             prefix = f'bytes {a}-{b}/'
             cr = r.headers.get('Content-Range', '')
@@ -303,7 +310,7 @@ def accelerated(target):
                 raise OSError('分段不完整')
             return data, int(cr[len(prefix):])
 
-    source = 'Google 官方 · 4 路下载'
+    source = 'Google 中国 · 4 路下载' if url else 'Google 官方 · 4 路下载'
     checkpoint(source, start, 0)
     print(source)
     _, size = fetch(0, 0)
@@ -357,10 +364,12 @@ def shared_archive(cfg):
 
 def recovery(path, cfg):
     global route_note
+    cn=RECOVERY.replace('dl.google.com','dl.google.cn')
+    prefer_cn=cfg.get('RecoveryRoute')=='Google 中国恢复包'
     direct = bool(cfg.get('DirectRecovery'))
     if cfg['China'] and (direct or not cfg['Mirror']):
         try:
-            return accelerated(path)
+            return accelerated(path,cn) if prefer_cn else accelerated(path)
         except Exception as err:
             if local_fault(err):
                 raise
@@ -369,6 +378,8 @@ def recovery(path, cfg):
     sources = [('Google', RECOVERY)]
     if cfg['China'] and cfg['Mirror']:
         sources.insert(int(direct), ('自定义恢复镜像', cfg['Mirror']))
+    if cfg['China']:
+        sources.insert(0 if prefer_cn else len(sources),('Google 中国',cn))
     download(path, sources, DIGEST)
 
 
@@ -532,7 +543,7 @@ def portable_qemu(root, china, direct=False):
             url = SEVEN + name
             sources = [('7-Zip 官方', url)]
             if china:
-                sources.insert(int(direct), ('7-Zip 加速', 'https://gh-proxy.org/' + url))
+                sources[int(direct):int(direct)]=github_routes(url,direct)
             download(stage / name, sources, checksum)
         installer = cache / f'qemu-{QEMU_BUILD}.exe'
         download_qemu(installer, china)
@@ -772,6 +783,12 @@ def gpu_backend(exe, preferred=None):
     raise RuntimeError('QEMU 缺少 SDL 或 GTK 显示后端')
 
 
+def debian_mirrors(path):
+    return [(name+' Debian 镜像','https://'+host+'/debian/'+path) for name,host in
+            [('中科大','mirrors.ustc.edu.cn'),('清华','mirrors.tuna.tsinghua.edu.cn'),
+             ('阿里云','mirrors.aliyun.com'),('华为云','mirrors.huaweicloud.com')]]
+
+
 def prepare_gpu(root, tool, cfg):
     folder = root/'prepared'
     base = folder/'base.qcow2'
@@ -792,7 +809,7 @@ def prepare_gpu(root, tool, cfg):
         begin('gpu_tools', f'正在检查图形构建工具 {index}/{len(GPU_PACKAGES)}')
         sources = [('Debian', 'https://deb.debian.org/debian/'+path)]
         if cfg.get('China'):
-            sources.insert(0, ('清华 Debian 镜像','https://mirrors.tuna.tsinghua.edu.cn/debian/'+path))
+            sources[:0]=debian_mirrors(path)
         sources.append(('Debian 历史归档','https://snapshot.debian.org/archive/debian/20261214T000000Z/'+path))
         target = cache/(checksum+'.deb')
         download(target, sources, checksum)
@@ -942,8 +959,8 @@ def battery_tools(root):
 
 
 FYDE_IMAGES = {
-    'official:iris': ('iris','7a0fbae1bd4ae0457d6b499ab0318e24fd60701e2a657b774ca259b9e6353254'),
-    'official:apu': ('apu','2f7cd376f51f4b6fb7745253d17143a7d7e3a63688de2dbf2f3c630dc0d632ed'),
+    'official:iris': ('iris','8875fc53ba4ab88cfb97daab4c088b9f7094ae6939cf46f659f710f9b2376e80'),
+    'official:apu': ('apu','cceafcbe86f0fb95bec87c17feba0d3a1e174db7a82e6c2dd3a7f02706321e38'),
 }
 
 
@@ -953,14 +970,14 @@ def fyde_image(root, source):
     edition, expected = FYDE_IMAGES[source]
     cache = root/'fyde-images'
     cache.mkdir(exist_ok=True)
-    raw = cache/f'FydeOS_for_PC_{edition}_v23.1-com.bin'
+    raw = cache/f'FydeOS_for_PC_{edition}_v23.2-com.bin'
     archive = raw.with_suffix('.bin.zip')
     stamp = raw.with_suffix('.sha256')
-    begin('image','检查 FydeOS 23.1 镜像')
+    begin('image','检查 FydeOS 23.2 镜像')
     if raw.is_file() and stamp.is_file() and stamp.read_text().strip() == expected+':'+digest(raw):
         return str(raw)
-    url = 'https://download.fydeos.io/v23.1/'+archive.name
-    download(archive, [('FydeOS 官网 · 23.1 '+edition,url)],expected)
+    url = 'https://download.fydeos.io/v23.2/'+archive.name
+    download(archive, [('FydeOS 官网 · 23.2 '+edition,url)],expected)
     report('解压 FydeOS 镜像',edition)
     work = raw.with_suffix('.tmp')
     try:
@@ -1132,7 +1149,7 @@ def grow_android(root, cfg, tool, disk, size):
             sources=[('Debian','https://deb.debian.org/debian/'+path),
                      ('Debian 归档','https://snapshot.debian.org/archive/debian/20261214T000000Z/'+path)]
             if cfg.get('China'):
-                sources.insert(0,('清华 Debian 镜像','https://mirrors.tuna.tsinghua.edu.cn/debian/'+path))
+                sources[:0]=debian_mirrors(path)
             files.append(cache/(sha+'.deb'))
             download(files[-1],sources,sha)
         disk_op(tool,'resize','-f','qcow2',disk,str(total*512))

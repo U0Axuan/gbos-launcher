@@ -177,9 +177,9 @@ func replaceLauncher(path string, data []byte, check func(string) error) error {
 func upgrade(c candidate, china, direct bool) error {
 	urls := []string{c.File.URL}
 	if china {
-		urls = append([]string{"https://gh-proxy.org/" + c.File.URL}, urls...)
+		urls = append([]string{"https://gh-proxy.org/" + c.File.URL, "https://ghfast.top/" + c.File.URL, "https://gh-proxy.com/" + c.File.URL}, urls...)
 		if direct {
-			urls[0], urls[1] = urls[1], urls[0]
+			urls[0], urls[3] = urls[3], urls[0]
 		}
 	}
 	var e error

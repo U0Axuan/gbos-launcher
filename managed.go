@@ -220,6 +220,7 @@ func (s *server) manage(r *http.Request) {
 		Target, Label, Point            string
 		BuildGPU                        bool
 	}{c, s.routes, s.recoverySource(), fmt.Sprintf("%x", sha256.Sum256([]byte(s.hostInfo+os.Getenv("PROCESSOR_IDENTIFIER")))), target, f("label"), f("point"), autoGPU || action == "virgl" && f("buildgpu") == "yes"})
+	gitRoute := s.routes.GitRoute
 	s.logfile = file.Name()
 	s.installFault = ""
 
@@ -234,13 +235,13 @@ func (s *server) manage(r *http.Request) {
 	s.record("开始 · " + actionName(action))
 	s.status = "正在检查 Python 运行环境…"
 	go func() {
-		py, err := pythonFor(s.home, file)
+		py, err := pythonFor(s.home, file, c.China)
 		pythonFailed := err != nil
 		if err == nil {
 			cmd := exec.Command(py, "-I", "-X", "utf8", "-u", "-", action, string(b), file.Name())
 			cmd.Stdin = strings.NewReader(workerScript())
 			cmd.Dir = s.home
-			cmd.Env = append(os.Environ(), "PATH="+filepath.Dir(py)+string(os.PathListSeparator)+os.Getenv("PATH"), "PYTHONIOENCODING=utf-8")
+			cmd.Env = append(os.Environ(), "PATH="+filepath.Dir(py)+string(os.PathListSeparator)+os.Getenv("PATH"), "PYTHONIOENCODING=utf-8", "GBOS_GIT_ROUTE="+gitRoute)
 			hide(cmd)
 			cmd.Stdout = file
 			cmd.Stderr = file
