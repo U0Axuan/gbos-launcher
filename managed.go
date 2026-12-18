@@ -142,7 +142,35 @@ func (s *server) manage(r *http.Request) {
 	if autoGPU {
 		action = "virgl"
 	}
+	fydeMode := ""
+	fydeSize := 64
 	if action == "fyde" {
+		fydeMode = f("fydeMode")
+		if fydeMode == "" {
+			fydeMode = "live"
+		}
+		hasDisk := filesExist(s.home, "fyde-system.qcow2")
+		switch fydeMode {
+		case "live":
+		case "install":
+			fydeSize, _ = strconv.Atoi(f("fydeSize"))
+			if hasDisk || (fydeSize != 32 && fydeSize != 64 && fydeSize != 128 && fydeSize != 256) {
+				s.status = "请选择新系统盘容量。已有系统盘请直接启动。"
+				return
+			}
+		case "retry":
+			if !hasDisk || f("retryConfirm") != "yes" {
+				s.status = "需要先确认重新安装可能清空虚拟盘。"
+				return
+			}
+		case "disk":
+			if !hasDisk {
+				s.status = "请先安装 FydeOS。"
+				return
+			}
+		default:
+			return
+		}
 		target = strings.Trim(strings.TrimSpace(f("fydeimage")), "\"")
 		ext := strings.ToLower(filepath.Ext(target))
 		if !officialImage(target) && (!localPath(target) || (ext != ".bin" && ext != ".img")) {
@@ -218,8 +246,10 @@ func (s *server) manage(r *http.Request) {
 		routing
 		RecoverySource, HostFingerprint string
 		Target, Label, Point            string
+		FydeMode                        string
+		FydeSize                        int
 		BuildGPU                        bool
-	}{c, s.routes, s.recoverySource(), fmt.Sprintf("%x", sha256.Sum256([]byte(s.hostInfo+os.Getenv("PROCESSOR_IDENTIFIER")))), target, f("label"), f("point"), autoGPU || action == "virgl" && f("buildgpu") == "yes"})
+	}{c, s.routes, s.recoverySource(), fmt.Sprintf("%x", sha256.Sum256([]byte(s.hostInfo+os.Getenv("PROCESSOR_IDENTIFIER")))), target, f("label"), f("point"), fydeMode, fydeSize, autoGPU || action == "virgl" && f("buildgpu") == "yes"})
 	gitRoute := s.routes.GitRoute
 	s.logfile = file.Name()
 	s.installFault = ""
@@ -310,6 +340,10 @@ func (s *server) manage(r *http.Request) {
 		}
 		if (action == "virgl" || action == "launch") && (filesExist(s.home, "prepared/userdata.sleep") || filesExist(s.home, "prepared/userdata-virgl.sleep")) {
 			s.status = "已保存休眠状态，再次启动可恢复。"
+			return
+		}
+		if action == "fyde" {
+			s.status = map[string]string{"live": "试用结束，本次更改已丢弃。", "disk": "FydeOS 已关机。", "install": "安装环境已退出。完成安装后请点「从系统盘启动」。", "retry": "安装环境已退出，请检查安装结果。"}[fydeMode]
 			return
 		}
 		if action == "gpucheck" && last.SleepProbe != "" {

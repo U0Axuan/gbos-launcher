@@ -149,6 +149,8 @@ func (s *server) decorate(v *view, tab string) {
 	if !v.Installed && !v.Busy && v.Tab == "" {
 		v.SharedRecovery = s.recoverySource() != ""
 	}
+	v.FydeDisk = filesExist(s.home, "fyde-system.qcow2")
+	v.FydeDirty = filesExist(s.home, ".fyde-unclean")
 	v.Task = s.progress()
 	if s.safeRun {
 		v.Task.CanSleep = false
@@ -226,7 +228,7 @@ func (s *server) record(label string) {
 	}
 }
 func actionName(action string) string {
-	names := map[string]string{"compact": "压缩磁盘", "grow": "扩容 Android 数据分区", "expand": "扩容磁盘", "repair": "修复 QEMU", "rollback": "回滚脚本", "fyde": "FydeOS 临时试用", "install": "安装虚拟机", "launch": "安装或启动", "gpucheck": "加速环境实测", "virgl": "VirGL 图形启动", "update": "更新组件", "migrate": "迁移磁盘", "snapshot": "创建快照", "verify": "校验快照", "restore": "恢复快照", "backup": "独立备份", "import-backup": "恢复备份", "recycle": "快照移入回收站", "undelete": "移回快照", "purge": "删除快照"}
+	names := map[string]string{"compact": "压缩磁盘", "grow": "扩容 Android 数据分区", "expand": "扩容磁盘", "repair": "修复 QEMU", "rollback": "回滚脚本", "fyde": "启动 FydeOS", "install": "安装虚拟机", "launch": "安装或启动", "gpucheck": "加速环境实测", "virgl": "VirGL 图形启动", "update": "更新组件", "migrate": "迁移磁盘", "snapshot": "创建快照", "verify": "校验快照", "restore": "恢复快照", "backup": "独立备份", "import-backup": "恢复备份", "recycle": "快照移入回收站", "undelete": "移回快照", "purge": "删除快照"}
 	if n := names[action]; n != "" {
 		return n
 	}
@@ -250,7 +252,10 @@ func (v view) stateLabel() string {
 	case v.Blocked:
 		return "WHPX 未就绪"
 	case v.Machine.Image != "":
-		return "临时试用"
+		if v.FydeDisk {
+			return "已有系统盘"
+		}
+		return "待安装"
 	case v.Sleeping:
 		return "已休眠"
 	case v.Unclean:

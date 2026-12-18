@@ -76,3 +76,28 @@ class FydeDirect(unittest.TestCase):
                 with self.assertRaises(ValueError):
                     v.direct_file('adb','127.0.0.1:4321',self.root,99)
             proc.assert_not_called()
+
+class SystemDisk(unittest.TestCase):
+    def test_install_and_boot(self):
+        import shutil
+        if not shutil.which('qemu-img'):
+            self.skipTest('qemu-utils')
+        with tempfile.TemporaryDirectory() as tmp:
+            root=Path(tmp)
+            (root/'share').mkdir()
+            (root/'share/edk2-x86_64-code.fd').touch()
+            source=root/'test,usb.bin'
+            source.write_bytes(bytes(512)+b'EFI PART')
+            disk=m.fyde_disk(root,'qemu-img','install',64)
+            cfg=dict(FydeMode='install',Target=str(source),CPU=2,RAM=4)
+            cmd=m.fyde_command(root,cfg,disk)
+            self.assertTrue(any('usb-storage' in str(s) for s in cmd))
+            self.assertTrue(any('snapshot=on' in str(s) for s in cmd))
+            with self.assertRaises(ValueError):
+                m.fyde_disk(root,'qemu-img','install',64)
+            source.unlink()
+            cmd=m.fyde_command(root,dict(cfg,FydeMode='disk'),m.fyde_disk(root,'qemu-img','disk',64))
+            self.assertNotIn('snapshot=on',str(cmd))
+            self.assertIn('GBOSFYDE,bootindex=1',str(cmd))
+            self.assertNotIn('usb.bin',str(cmd))
+            self.assertIsNone(m.fyde_disk(root,'qemu-img','live',64))

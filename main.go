@@ -90,7 +90,7 @@ type view struct {
 	Machine                                 instance
 	Machines                                []instance
 	MoreShares                              []*shareView
-	Fyde, Safe                              bool
+	FydeDisk, FydeDirty, Fyde, Safe         bool
 	Probing                                 bool
 	Display                                 string
 	WindowResolution, FullResolution        string

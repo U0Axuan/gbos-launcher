@@ -5,6 +5,7 @@ on:
   workflow_dispatch:
 permissions:
   contents: read
+  actions: read
 jobs:
   tests:
     runs-on: ubuntu-latest
@@ -47,33 +48,6 @@ jobs:
           "$hash  GBOS-Launcher.exe" | Set-Content -Encoding ascii dist/SHA256SUMS.txt
           Copy-Item README.md dist/
           Copy-Item THIRD_PARTY.txt dist/
-      - name: Sign Windows preview and verify Authenticode
-        if: github.event_name == 'push' && github.ref == 'refs/heads/main' && github.repository == 'U0Axuan/gbos-launcher'
-        shell: pwsh
-        run: |
-          $ErrorActionPreference = 'Stop'
-          $cert = New-SelfSignedCertificate -Type CodeSigningCert -Subject 'CN=GBOS Launcher Preview (Self-Signed)' -KeyAlgorithm RSA -KeyLength 3072 -HashAlgorithm SHA256 -KeyExportPolicy NonExportable -CertStoreLocation Cert:\CurrentUser\My -NotAfter (Get-Date).AddMonths(6)
-          $file = (Resolve-Path dist/GBOS-Launcher.exe).Path
-          try {
-            $sig = Set-AuthenticodeSignature -FilePath $file -Certificate $cert -HashAlgorithm SHA256
-            if ($sig.SignerCertificate.Thumbprint -ne $cert.Thumbprint) { throw 'Wrong signer' }
-            $cer = Join-Path $env:RUNNER_TEMP 'preview.cer'
-            Export-Certificate -Cert $cert -FilePath $cer | Out-Null
-            # Trust the disposable signer only for verification in this ephemeral runner.
-            Import-Certificate -FilePath $cer -CertStoreLocation Cert:\CurrentUser\Root | Out-Null
-            $check = Get-AuthenticodeSignature -FilePath $file
-            if ($check.Status -ne 'Valid' -or $check.SignerCertificate.Thumbprint -ne $cert.Thumbprint) { throw $check.StatusMessage }
-            Write-Output "Authenticode verified $($cert.Thumbprint)"
-            $p = Start-Process -FilePath $file -ArgumentList '--self-test' -Wait -PassThru
-            if ($p.ExitCode) { throw 'Signed binary self-test failed' }
-          } finally {
-            Remove-Item "Cert:\CurrentUser\Root\$($cert.Thumbprint)" -ErrorAction SilentlyContinue
-            Remove-Item "Cert:\CurrentUser\My\$($cert.Thumbprint)" -DeleteKey -ErrorAction SilentlyContinue
-          }
-          Copy-Item assets/GBOS-Guest-Tools.apk dist/
-          'Preview self-signature. Not publicly trusted. Do not install the certificate as a trusted root.' | Set-Content dist/SIGNATURE.txt -Encoding ascii
-          $cert.Thumbprint | Add-Content dist/SIGNATURE.txt -Encoding ascii
-          @('GBOS-Launcher.exe','GBOS-Guest-Tools.apk') | ForEach-Object { (Get-FileHash "dist/$_" -Algorithm SHA256).Hash.ToLowerInvariant() + '  ' + $_ } | Set-Content dist/SHA256SUMS.txt -Encoding ascii
       - uses: actions/upload-artifact@ea165f8d65b6e75b540449e92b4886f43607fa02
         with:
           name: GBOS-Launcher-windows-x64
@@ -93,3 +67,37 @@ jobs:
     steps:
       - uses: actions/checkout@11bd71901bbe5b1630ceea73d27597364c9af683
       - run: python3 -B tests/routes_check.py
+
+  signed-preview:
+    needs: [windows, tests]
+    if: github.event_name == 'push' && github.ref == 'refs/heads/main' && github.repository == 'U0Axuan/gbos-launcher'
+    runs-on: ubuntu-latest
+    timeout-minutes: 6
+    steps:
+      - uses: actions/checkout@11bd71901bbe5b1630ceea73d27597364c9af683
+      - name: Sign the tested Windows executable and verify it offline
+        env:
+          GH_TOKEN: ${{ github.token }}
+        run: |
+          set -euo pipefail
+          sudo apt-get update -qq
+          sudo apt-get install -y --no-install-recommends osslsigncode
+          gh run download "$GITHUB_RUN_ID" -n GBOS-Launcher-windows-x64 -D signed
+          cp assets/GBOS-Guest-Tools.apk signed/
+          cd signed
+          sha256sum -c SHA256SUMS.txt
+          work=$(mktemp -d)
+          trap 'rm -rf "$work"' EXIT
+          openssl req -newkey rsa:3072 -nodes -x509 -sha256 -days 180 -keyout "$work/key" -out "$work/cert" -subj "/CN=GBOS Launcher Preview (Self-Signed)" -addext basicConstraints=critical,CA:FALSE -addext keyUsage=critical,digitalSignature -addext extendedKeyUsage=codeSigning 2>/dev/null
+          osslsigncode sign -certs "$work/cert" -key "$work/key" -h sha256 -n "GBOS Launcher Preview" -in GBOS-Launcher.exe -out "$work/signed.exe"
+          osslsigncode verify -CAfile "$work/cert" -in "$work/signed.exe"
+          mv "$work/signed.exe" GBOS-Launcher.exe
+          echo 'Self-signed preview. Not publicly trusted. Do not install the certificate as a trusted root.' > SIGNATURE.txt
+          openssl x509 -in "$work/cert" -noout -fingerprint -sha256 >> SIGNATURE.txt
+          sha256sum GBOS-Launcher.exe GBOS-Guest-Tools.apk > SHA256SUMS.txt
+          sha256sum -c SHA256SUMS.txt
+      - uses: actions/upload-artifact@ea165f8d65b6e75b540449e92b4886f43607fa02
+        with:
+          name: GBOS-Launcher-signed-preview
+          path: signed/
+          if-no-files-found: error

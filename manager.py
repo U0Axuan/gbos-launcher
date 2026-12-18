@@ -249,7 +249,7 @@ def swap_components(root, src, version):
 
 
 def github_routes(url,direct):
-    proxies=['gh-proxy.org','ghfast.top','gh-proxy.com']
+    proxies=['gh-proxy.org','gh-proxy.com']
     selected=os.getenv('GBOS_GIT_ROUTE','')
     proxies.sort(key=lambda h: selected!='GitHub '+h)
     return [('GitHub '+h,'https://'+h+'/'+url) for h in proxies]
@@ -310,7 +310,7 @@ def accelerated(target, url=None):
                 raise OSError('分段不完整')
             return data, int(cr[len(prefix):])
 
-    source = 'Google 中国 · 4 路下载' if url else 'Google 官方 · 4 路下载'
+    source = 'Google 备用 · 4 路下载' if url else 'Google 官方 · 4 路下载'
     checkpoint(source, start, 0)
     print(source)
     _, size = fetch(0, 0)
@@ -364,12 +364,14 @@ def shared_archive(cfg):
 
 def recovery(path, cfg):
     global route_note
-    cn=RECOVERY.replace('dl.google.com','dl.google.cn')
-    prefer_cn=cfg.get('RecoveryRoute')=='Google 中国恢复包'
+    alternatives={'Google 恢复包 · CDN':RECOVERY.replace('dl.google.com','redirector.gvt1.com/edgedl'),
+                  'Google 恢复包 · 备用':RECOVERY.replace('dl.google.com','dl-ssl.google.com')}
+    selected=cfg.get('RecoveryRoute')
+    preferred=alternatives.get(selected)
     direct = bool(cfg.get('DirectRecovery'))
     if cfg['China'] and (direct or not cfg['Mirror']):
         try:
-            return accelerated(path,cn) if prefer_cn else accelerated(path)
+            return accelerated(path,preferred) if preferred else accelerated(path)
         except Exception as err:
             if local_fault(err):
                 raise
@@ -379,7 +381,9 @@ def recovery(path, cfg):
     if cfg['China'] and cfg['Mirror']:
         sources.insert(int(direct), ('自定义恢复镜像', cfg['Mirror']))
     if cfg['China']:
-        sources.insert(0 if prefer_cn else len(sources),('Google 中国',cn))
+        sources.extend(alternatives.items())
+        if preferred:
+            sources.sort(key=lambda item:item[1]!=preferred)
     download(path, sources, DIGEST)
 
 
@@ -1005,45 +1009,100 @@ def fyde_image(root, source):
         work.unlink(missing_ok=True)
 
 
-def fyde_command(runtime, cfg):
-    image = Path(cfg['Target'])
-    if not image.is_absolute() or image.suffix.lower() not in ('.bin','.img') or not image.is_file():
-        raise ValueError('请提供已解压的本地 FydeOS RAW 镜像')
-    with image.open('rb') as stream:
-        stream.seek(512)
-        if stream.read(8) != b'EFI PART':
-            raise ValueError('没有找到 GPT，请检查 FydeOS PC 镜像')
-    share = runtime/'share'
-    code = share/'edk2-x86_64-code.fd'
+def fyde_disk(root, tool, mode, size):
+    disk=root/'fyde-system.qcow2'
+    if mode=='live':
+        return None
+    if mode not in ('install','disk') or disk.is_symlink():
+        raise ValueError('FydeOS 启动方式或系统盘路径异常')
+    if not disk.exists():
+        if mode!='install' or size not in (32,64,128,256):
+            raise ValueError('请先创建 FydeOS 系统盘')
+        if shutil.disk_usage(root).free < 10*1024**3:
+            raise OSError(28,'请先释放系统盘空间')
+        with tempfile.TemporaryDirectory(dir=root) as tmp:
+            target=Path(tmp)/'new.qcow2'
+            disk_op(tool,'create','-f','qcow2',target,str(size)+'G')
+            disk_op(tool,'check','-f','qcow2',target)
+            if disk.exists():
+                raise ValueError('系统盘已存在')
+            target.rename(disk)
+    elif mode=='install':
+        raise ValueError('系统盘已存在，请确认后再重新进入安装程序')
+    info=json.loads(disk_op(tool,'info','-f','qcow2','--output=json',disk))
+    if info.get('backing-filename') or info.get('data-file') or info.get('format-specific',{}).get('data',{}).get('data-file'):
+        raise ValueError('系统盘有外部依赖，已停止')
+    disk_op(tool,'check','-f','qcow2',disk)
+    return disk
+
+
+def fyde_command(runtime, cfg, disk=None):
+    mode=cfg.get('FydeMode') or 'live'
+    if mode not in ('live','install','retry','disk') or (mode=='live')!=(disk is None):
+        raise ValueError('启动参数与系统盘不匹配')
+    if mode!='disk':
+        image=Path(cfg['Target'])
+        if not image.is_absolute() or image.suffix.lower() not in ('.bin','.img') or not image.is_file():
+            raise ValueError('请提供已解压的本地 FydeOS RAW 镜像')
+        with image.open('rb') as stream:
+            stream.seek(512)
+            if stream.read(8)!=b'EFI PART':
+                raise ValueError('没有找到 GPT，请检查 FydeOS PC 镜像')
+    share=runtime/'share'
+    code=share/'edk2-x86_64-code.fd'
     if not code.is_file():
         raise ValueError('缺少 QEMU 的 x86_64 UEFI 固件')
-    tcg = cfg.get('TCG')
-    cmd = [runtime/'qemu-system-x86_64.exe','-L',share,'-name','FydeOS Live',
-           '-machine','q35','-accel','tcg' if tcg else 'whpx','-cpu','max' if tcg else WHPX_CPU,
-           '-m',str(cfg['RAM']*1024),'-smp',str(cfg['CPU']),'-drive','if=pflash,unit=0,format=raw,readonly=on,file='+str(code).replace(',',',,'),
-           '-device','uefi-vars-x64',
-           '-drive','if=none,id=live,format=raw,snapshot=on,file='+str(image).replace(',',',,'),
-           '-device','ide-hd,drive=live,bus=ide.0,bootindex=1','-vga','std',
-           '-device','qemu-xhci,id=xhci','-device','usb-tablet,bus=xhci.0','-device','usb-kbd,bus=xhci.0',
-           '-display',cfg.get('Backend') or 'sdl','-nic','none' if cfg.get('Offline') else 'user,model=e1000e',
-           '-no-reboot','-qmp','stdio','-serial','file:serial.log']
+    tcg=cfg.get('TCG')
+    cmd=[runtime/'qemu-system-x86_64.exe','-L',share,'-name','FydeOS '+mode,
+         '-machine','q35','-accel','tcg' if tcg else 'whpx','-cpu','max' if tcg else WHPX_CPU,
+         '-m',str(cfg['RAM']*1024),'-smp',str(cfg['CPU']),
+         '-drive','if=pflash,unit=0,format=raw,readonly=on,file='+str(code).replace(',',',,'),
+         '-device','uefi-vars-x64','-vga','std','-device','qemu-xhci,id=xhci',
+         '-device','usb-tablet,bus=xhci.0','-device','usb-kbd,bus=xhci.0',
+         '-display',cfg.get('Backend') or 'sdl','-nic','none' if cfg.get('Offline') else 'user,model=e1000e',
+         '-no-reboot','-qmp','stdio','-serial','file:serial.log']
+    if disk:
+        cmd+=['-drive','if=none,id=system,format=qcow2,file='+str(disk).replace(',',',,'),
+              '-device','ide-hd,drive=system,bus=ide.0,serial=GBOSFYDE,bootindex='+('1' if mode=='disk' else '2')]
+    if mode!='disk':
+        cmd+=['-drive','if=none,id=live,format=raw,snapshot=on,file='+str(image).replace(',',',,'),
+              '-device','usb-storage,drive=live,bus=xhci.0,removable=on,bootindex=1' if disk else 'ide-hd,drive=live,bus=ide.0,bootindex=1']
     return cmd + (['-full-screen'] if cfg.get('Full') else [])
 
 
-def fyde_live(root, cfg):
-    ensure_qemu(root, cfg['China'], bool(cfg.get('DirectGit')))
-    cmd = fyde_command(find_qemu(root), cfg)
-    session = root/'fyde-logs'/str(time.time_ns())
-    session.mkdir(parents=True)
-    print('FydeOS 临时试用，关闭或重启后丢弃更改。日志',session)
-    control = Path(task_file+'.power')
-    with (session/'qemu.log').open('wb') as log:
-        with subprocess.Popen(cmd,cwd=session,stdin=subprocess.PIPE,stdout=subprocess.PIPE,
-                              stderr=log,bufsize=0) as proc:
-            try:
-                monitor(proc,control,session/'serial.log',report)
-            except UnconfirmedShutdown:
-                print('未正常关机，临时写入已丢弃')
+def fyde_live(root,cfg):
+    ensure_qemu(root,cfg['China'],bool(cfg.get('DirectGit')))
+    runtime=find_qemu(root)
+    mode=cfg.get('FydeMode') or 'live'
+    if mode!='disk':
+        cfg['Target']=fyde_image(root,cfg['Target'])
+        fyde_command(runtime,dict(cfg,FydeMode='live'))
+    disk=fyde_disk(root,runtime/'qemu-img.exe','disk' if mode=='retry' else mode,cfg.get('FydeSize',64))
+    marker=root/'.fyde-unclean'
+    control=Path(task_file+'.power')
+    while True:
+        cmd=fyde_command(runtime,cfg,disk)
+        session=root/'fyde-logs'/str(time.time_ns())
+        session.mkdir(parents=True)
+        print('FydeOS',mode,'日志',session)
+        control.unlink(missing_ok=True)
+        if disk:
+            marker.write_text(session.name)
+        begin('boot','正在启动 FydeOS')
+        with (session/'qemu.log').open('wb') as log:
+            with subprocess.Popen(cmd,cwd=session,stdin=subprocess.PIPE,stdout=subprocess.PIPE,
+                                  stderr=log,bufsize=0) as proc:
+                try:
+                    again=monitor(proc,control,session/'serial.log',report)
+                except UnconfirmedShutdown:
+                    if disk:
+                        raise
+                    print('临时试用已结束，更改已丢弃')
+                    return
+        if disk:
+            marker.unlink(missing_ok=True)
+        if not again or mode!='disk':
+            return
 
 
 def preflight(root, exe, cfg, force=False):
@@ -1281,9 +1340,7 @@ def run(root, action, cfg):
         install_code(root,False,cfg['China'],bool(cfg.get('DirectGit')),reset=True)
         return
     if action == 'fyde':
-        begin('qemu','正在准备 FydeOS 试用环境')
-        cfg['Target'] = fyde_image(root,cfg['Target'])
-        begin('boot','启动 FydeOS 临时系统')
+        begin('qemu','正在准备 FydeOS 启动环境')
         return fyde_live(root, cfg)
     if any((root/'prepared'/flag).exists() for flag in ('.unclean','.unclean-virgl')) and not find_qemu(root):
         begin('qemu', '正在准备磁盘检查工具')

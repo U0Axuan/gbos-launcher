@@ -83,12 +83,12 @@ func (s *server) testRoutes() {
 	}
 	labels = append(labels[:len(urls)], qemuRoute)
 	urls = append(urls, qemuSetupURL)
-	for _, proxy := range []string{"ghfast.top", "gh-proxy.com"} {
+	for _, proxy := range []string{"gh-proxy.com"} {
 		labels = append(labels, "GitHub "+proxy)
 		urls = append(urls, "https://"+proxy+"/https://github.com/ArtemPozharov/gbos-win-whpx/archive/"+upstreamSHA+".zip")
 	}
-	labels = append(labels, "Google 中国恢复包")
-	urls = append(urls, strings.Replace(urls[2], "dl.google.com", "dl.google.cn", 1))
+	labels = append(labels, "Google 恢复包 · CDN", "Google 恢复包 · 备用")
+	urls = append(urls, strings.Replace(urls[2], "dl.google.com", "redirector.gvt1.com/edgedl", 1), strings.Replace(urls[2], "dl.google.com", "dl-ssl.google.com", 1))
 	s.busy = true
 	s.testing = true
 	s.status = "正在检测下载线路。"

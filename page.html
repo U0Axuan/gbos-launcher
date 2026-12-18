@@ -187,6 +187,18 @@ body .bar>.btn{margin-top:auto}
 body main,body footer{grid-column:2;min-width:0}
 }
 @media(max-width:899px){.bar .storageNav{display:none}}
+#hardware fieldset,#createVM form{min-width:0}
+#hardware section>label:not(:has(input[type=checkbox])),#hardware details>label:not(:has(input[type=checkbox])),#createVM label:not(:has(input[type=checkbox])),#config .grid label{display:grid;grid-template-columns:1fr;gap:5px;margin:12px 0 4px;font-weight:600}
+#config .grid{gap:14px;align-items:start}
+#hardware input:not([type=checkbox]),#hardware select,#createVM input:not([type=checkbox]),#createVM select,#screen input[type=url]{width:100%;max-width:100%;min-width:0;min-height:38px;margin:0;font-size:14px;font-weight:400;padding:7px 10px;border-radius:7px}
+#hardware label:has(input[type=checkbox]),#createVM label:has(input[type=checkbox]),#screen section>label:has(input[type=checkbox]){display:flex;gap:10px;align-items:flex-start;margin:15px 0 4px;line-height:22px;font-weight:500}
+#hardware input[type=checkbox],#screen input[type=checkbox],#createVM input[type=checkbox]{width:17px;height:17px;flex:none;margin:3px 0 0;accent-color:#346bd7}
+#hardware label:has(input[type=checkbox])+small{display:block;padding-left:27px;margin:0 0 12px;line-height:1.55}
+#hardware details{margin:14px 0;padding:10px 0;border-top:1px solid #8498ae45}
+#hardware details summary{font-weight:600}
+.guide ol{margin:8px 0 0;padding-left:22px}.guide li{padding:4px 0}.guide li::marker{font-weight:700;color:#5889de}
+.machine select[name=fydeSize]{width:auto;max-width:100%;min-height:36px}
+@media(max-width:480px){#config .grid{grid-template-columns:1fr;gap:0}}
 </style></head><body data-probing="{{.Probing}}" data-poll="{{if or .Probing .Busy .Checking .Testing}}yes{{end}}" data-busy="{{.Busy}}" data-vm="{{.Task.PID}}" data-tab="{{.Tab}}">
 
 <div class="bar"><div class="logo"><svg viewBox="0 0 36 36"><rect width="36" height="36" rx="11" fill="#305ee5"/><path d="M7 13 18 7l11 6-11 6z" fill="white"/><path d="m7 18 11 6 11-6M7 23l11 6 11-6" fill="none" stroke="#b4ddff" stroke-width="2.3"/></svg>GBOS Launcher</div>
@@ -228,7 +240,7 @@ body main,body footer{grid-column:2;min-width:0}
 <div id="summary">
 <section class="hero machine">
 <div class="device"><svg aria-hidden="true" viewBox="0 0 32 32"><rect x="2" y="4" width="28" height="19" rx="3"/><path d="M16 23v5m-7 0h14M7 10l4 4-4 4m7 0h7"/></svg></div>
-<div class="identity"><div class="row"><h2>{{if .Fyde}}FydeOS · 临时试用{{else}}{{.Machine.Name}}{{end}}</h2><span class="pill {{if .Task.VM}}ok{{end}}">{{if and .Probing (not .Busy)}}环境检测{{else if and (not .Busy) (not .Machine.Image) (not .Installed) (not .Blocked)}}{{if $review}}02 / 02　确认方案{{else}}01 / 02　安装准备{{end}}{{else}}{{.State}}{{end}}</span>
+<div class="identity"><div class="row"><h2>{{if .Fyde}}FydeOS{{else}}{{.Machine.Name}}{{end}}</h2><span class="pill {{if .Task.VM}}ok{{end}}">{{if and .Probing (not .Busy)}}环境检测{{else if and (not .Busy) (not .Machine.Image) (not .Installed) (not .Blocked)}}{{if $review}}02 / 02　确认方案{{else}}01 / 02　安装准备{{end}}{{else}}{{.State}}{{end}}</span>
 
 </div>
 {{if .Task.VM}}
@@ -244,10 +256,14 @@ body main,body footer{grid-column:2;min-width:0}
 {{else if .Blocked}}<p>{{if eq .Hypervisor "Windows 监控程序未运行"}}Windows 监控程序未运行。请先重启电脑，再检查 BIOS 虚拟化和 Windows 启动项。磁盘已保留。{{else}}需要启用 Windows 虚拟机监控程序平台（WHPX）。启用后请按系统提示重启电脑。{{end}}</p>
 </div><div class="operations"><form method="post" class="row" action="{{.Path}}"><button class="primary" name="act" value="features">打开 Windows 功能</button><button name="act" value="recheck">重新检测</button></form>
 <div class="mini"><a href="{{.Path}}?tab=tools">查看环境与修复步骤 →</a></div>
-{{else if .Machine.Image}}<p>FydeOS · {{if eq .Machine.Image "official:iris"}}官网 23.2 · Intel{{else if eq .Machine.Image "official:apu"}}官网 23.2 · AMD{{else}}本地镜像{{end}} · 关机丢弃更改</p></div><div class="operations"><form action="{{.Path}}" method="post"><input type="hidden" name="trust" value="yes"><button class="primary" name="act" value="launch">{{if or (eq .Machine.Image "official:iris") (eq .Machine.Image "official:apu")}}获取并试用{{else}}试用 FydeOS{{end}}</button></form>
+{{else if .Machine.Image}}<p>FydeOS · {{if eq .Machine.Image "official:iris"}}官网 23.2 · Intel{{else if eq .Machine.Image "official:apu"}}官网 23.2 · AMD{{else}}本地镜像{{end}} · {{if .FydeDisk}}独立系统盘{{else}}还未安装{{end}}</p></div>
+<div class="operations"><form action="{{.Path}}" method="post" class="row">
+<input type="hidden" name="trust" value="yes">
+{{if .FydeDisk}}<input type="hidden" name="fydeMode" value="disk"><button class="primary" name="act" value="launch">从系统盘启动</button>
+{{else}}<input type="hidden" name="fydeMode" value="install"><select name="fydeSize" aria-label="新系统盘容量"><option value="32">32 GiB</option><option value="64" selected>64 GiB（推荐）</option><option value="128">128 GiB</option><option value="256">256 GiB</option></select><button class="primary" name="act" value="launch">开始安装</button>{{end}}</form>
 
 {{else if and (not .Installed) (not $review)}}
-<p>{{if .SharedRecovery}}检测到其他实例的恢复包，将先校验并复用。{{else}}首次下载约 7.8 GB。{{end}}确认安装位置和下载方式后，启动器将自动准备虚拟机。</p>
+<p>{{if .SharedRecovery}}检测到其他实例的恢复包，将先校验并复用。{{else}}首次下载约 7.8 GB。{{end}}点击「下一步」检查磁盘空间。勾选信任组件后点「一键安装并启动」，等待虚拟机窗口打开。</p>
 </div><div class="operations"><a class="btn plancta" href="{{.Path}}?plan=1">下一步 · 确认方案 →</a>
 {{else}}
 <p>{{.Config.CPU}} 核　·　{{.Config.RAM}} GB　·　{{.Display}}　·　{{if .Config.SoftwareGPU}}软件图形 · 标准盘{{else}}VirGL · 加速盘{{end}}{{if .Config.TCG}}　·　TCG 软件模拟{{end}}{{if .Config.Full}}　·　全屏{{end}}</p>
@@ -277,7 +293,13 @@ body main,body footer{grid-column:2;min-width:0}
 {{if .Task.Sampled}}<div class="between line">主机 CPU 占比<b>{{.Task.CPUPercent}}%</b></div><div class="between line">常驻内存<b>{{.Task.Resident}} MiB</b></div>{{else}}<p>正在等待进程采样。</p>{{end}}</section></div>
 {{if .Task.DataUsage}}<p>Android /data · 开机时{{.Task.DataUsage}}</p>{{end}}<small>{{if .Task.Renderer}}{{.Task.Renderer}}{{else}}实际渲染器尚未确认。{{end}}</small>
 {{else if and .Machine.Image (not .Busy)}}
-<section><div class="between"><div><h2>启动镜像</h2><p>{{if eq .Machine.Image "official:iris"}}FydeOS for PC · 现代 Intel 23.2{{else if eq .Machine.Image "official:apu"}}FydeOS for PC · AMD 23.2{{else}}{{.Machine.Image}}{{end}}</p></div><button type="button" id="editImage" data-image="{{.Machine.Image}}" data-id="{{.Machine.ID}}">更换来源…</button></div><small>可随时改用本地镜像。仅临时试用，关机不保留写入。</small></section>
+<section class="guide"><h2>{{if .FydeDisk}}如何进入系统{{else}}安装 FydeOS{{end}}</h2>
+{{if .FydeDirty}}<div class="note">上次未正常关机。启动前会检查虚拟盘，检查失败时保留原文件。</div>{{end}}
+{{if .FydeDisk}}<p>完成安装后，点击「从系统盘启动」。系统盘已创建不代表安装已完成。如果没有可启动系统，请重新打开安装程序。</p>
+<details><summary>重新打开安装程序</summary><form method="post" action="{{.Path}}"><input type="hidden" name="trust" value="yes"><input type="hidden" name="fydeMode" value="retry"><label><input type="checkbox" name="retryConfirm" value="yes" required>已备份重要文件，知道重新安装可能清空这台虚拟机的系统盘</label><button class="danger" name="act" value="launch">打开安装程序</button></form></details>
+{{else}}<ol><li>保持推荐容量，点击「开始安装」。等待下载完成，出现新窗口。</li><li>在 FydeOS 欢迎页点「安装程序」，选择刚创建的虚拟硬盘，按提示完成安装。</li><li>正常关机，回到这里点「从系统盘启动」。以后就用这个按钮。</li></ol>{{end}}</section>
+<section><div class="between"><div><h2>安装镜像</h2><p>{{if eq .Machine.Image "official:iris"}}官网 · Intel 23.2{{else if eq .Machine.Image "official:apu"}}官网 · AMD 23.2{{else}}{{.Machine.Image}}{{end}}</p></div><button type="button" id="editImage" data-image="{{.Machine.Image}}" data-id="{{.Machine.ID}}">更换来源…</button></div>
+<form class="line row" method="post" action="{{.Path}}"><input type="hidden" name="trust" value="yes"><input type="hidden" name="fydeMode" value="live"><button name="act" value="launch">获取并试用</button><small>只想看看系统？试用不会挂载系统盘，退出后不保存。</small></form></section>
 {{else if and .Installed (not .Busy)}}
 <div class="grid"><section><a class="linkcard" data-panel="hardware" href="{{.Path}}?tab=settings"><h2>虚拟机配置 →</h2><p>处理器、内存、显示和实验性图形加速</p></a></section>
 <section><a class="linkcard" href="{{.Path}}?tab=storage"><h2>存储与恢复 →</h2><p>可用 {{.Space}}　·　迁移、快照和独立备份</p></a></section></div>
@@ -385,7 +407,7 @@ body main,body footer{grid-column:2;min-width:0}
 
 {{else if eq .Tab "downloads"}}
 <form method="post" action="{{.Path}}"><fieldset {{if .Busy}}disabled{{end}}>
-<input type="hidden" name="scope" value="downloads"><section><h2>下载与加速</h2><label><input type="checkbox" name="autocheck" {{if .Config.AutoCheck}}checked{{end}}>启动时自动检查启动器新版（确认后安装）</label><label><input type="checkbox" name="china" {{if .Config.China}}checked{{end}}>启用中国区加速</label><p>首次下载组件优先使用 gh-proxy.org，失败后直连 GitHub。QEMU 安装包和 Google 恢复镜像分别尝试从官方站点四路并行下载，分段失败时回退单路。</p>
+<input type="hidden" name="scope" value="downloads"><section><h2>下载与加速</h2><label><input type="checkbox" name="autocheck" {{if .Config.AutoCheck}}checked{{end}}>启动时自动检查启动器新版（确认后安装）</label><label><input type="checkbox" name="china" {{if .Config.China}}checked{{end}}>启用中国区加速</label><p>下载慢？勾选中国区加速并保存，再点击下方「开始测速」。测速结束回到首页点安装。本次启动器会话会优先使用更快的组件和恢复包线路。</p>
 <label class="line">自定义恢复镜像（可选）<input type="url" placeholder="https://…/recovery.zip" name="mirror" value="{{.Config.Mirror}}"></label><small>启用加速时优先使用此地址。仅支持 Ruby 16452207，校验失败自动回退。地址明文保存，请勿填写密钥。</small></section>
 <div class="row"><button class="primary" name="act" value="save">保存设置</button><a class="btn" href="{{.Path}}">返回主页</a><small>{{if .Busy}}任务结束后可修改{{else}}下次安装或启动生效{{end}}</small></div></fieldset></form>
 
@@ -395,7 +417,7 @@ body main,body footer{grid-column:2;min-width:0}
 <p>并行读取各线路的前 512 KiB，耗时包含连接时间。QEMU 测速显示官方单路速度。{{if .Config.China}}本次运行优先使用同类中更快的线路。{{else}}中国区加速已关闭，测速不会改变官方直连设置。{{end}}</p>
 {{if .Testing}}<progress></progress>{{end}}
 {{range .Samples}}<div class="between line"><b>{{.Label}}</b><span class="pill {{if .Rate}}ok{{else}}wait{{end}}">{{.Result}}</span></div>{{end}}
-{{if and .Samples .Config.China}}<div class="note">当前策略　{{if .Routes.DirectGit}}GitHub 直连优先{{else}}GitHub 代理优先{{end}} · {{if and .Config.Mirror (not .Routes.DirectRecovery)}}自定义镜像优先{{else}}Google 官方优先{{end}} · QEMU 官方四路优先</div>{{end}}
+{{if and .Samples .Config.China}}<div class="note">优先线路　{{or .Routes.GitRoute "GitHub 自动回退"}} · {{or .Routes.RecoveryRoute "恢复包自动回退"}} · QEMU 官方四路</div>{{end}}
 </section></div>
 {{else if eq .Tab "maintenance"}}
 <section><div class="between"><h2>GBOS Launcher　{{.AppVersion}}</h2><a target="_blank" rel="noreferrer" href="https://github.com/U0Axuan/gbos-launcher/releases">发布记录 ↗</a></div>
@@ -462,12 +484,12 @@ body main,body footer{grid-column:2;min-width:0}
 </footer>
 <dialog id="createVM" aria-labelledby="createTitle"><form action="{{.Path}}" method="post">
 <div class="between"><h2 id="createTitle">新建虚拟机</h2><button type="button" id="cancelVM">取消</button></div>
-<input name="instance" type="hidden"><label>系统<select id="vmOS"><option value="gbos">Googlebook OS</option><option value="fyde">FydeOS for PC · 实验性</option></select></label>
+<input name="instance" type="hidden"><label>系统<select id="vmOS"><option value="gbos">Googlebook OS</option><option value="fyde">FydeOS for PC · 安装或试用</option></select></label>
 <label>名称<input required maxlength="48" name="name" placeholder="例如：日常使用"></label>
 <div id="fydeOptions" hidden><label>镜像来源<select name="source" disabled><option value="official:iris">官网下载 · 现代 Intel 23.2</option><option value="official:apu">官网下载 · AMD 23.2</option><option value="local">手动选择本地镜像</option></select></label>
 <div id="rawLocal" hidden><label>已解压的 .bin 或 .img<input name="image" disabled placeholder="输入本机镜像路径"></label><button type="button" id="pickRaw">浏览文件…</button></div>
 <p id="rawOnline">首次启动从 download.fydeos.io 下载并校验 SHA-256，后续复用镜像。</p>
-<small>使用 UEFI 和基础显卡，无法保证进入桌面。关机将丢弃更改。<a href="https://fydeos.com/download/pc/" target="_blank" rel="noreferrer">官网说明 ↗</a></small></div>
+<small>创建后点击「开始安装」保存数据，或选择临时试用。使用 UEFI 和基础显卡，部分镜像可能无法进入桌面。<a href="https://fydeos.com/download/pc/" target="_blank" rel="noreferrer">官网说明 ↗</a></small></div>
 <div id="newData"><label>Android 数据分区<select name="newsize"><option value="16">16 GiB（默认）</option><option value="32">32 GiB</option><option value="64">64 GiB</option><option value="128">128 GiB</option><option value="256">256 GiB</option></select></label></div>
 <p id="newHint">独立保存配置和用户盘。创建后可检查安装位置并一键安装。</p>
 <div class="line between" style="position:sticky;bottom:0;background:var(--surface,#fff)"><small id="vmActionHint">创建后切换至新实例</small><button class="primary" name="act" value="machine-new">创建虚拟机</button></div>
@@ -476,20 +498,20 @@ body main,body footer{grid-column:2;min-width:0}
 <div class="panel" id="hardware" role="dialog" aria-modal="true" aria-label="虚拟机配置" {{if ne .Tab "settings"}}hidden{{end}}><div class="between"><h2>虚拟机配置</h2><a class="btn" data-close href="{{.Path}}">关闭</a></div>
 <div id="config">
 <form method="post" action="{{.Path}}"><fieldset {{if .Busy}}disabled{{end}}>
-<input type="hidden" name="scope" value="hardware"><section><h2>虚拟硬件</h2><p>建议为 Windows 保留至少一半的内存和处理器资源。</p>
+<input type="hidden" name="scope" value="hardware"><section><h2>虚拟硬件</h2><p>首次使用请保留默认设置。修改后点底部「保存」，下次开机生效。至少给 Windows 留一半内存和处理器。</p>
 <div class="grid"><label>处理器核心数<input type="number" min="1" max="32" name="cpu" value="{{.Config.CPU}}" required></label><label>内存大小（GB）<input type="number" min="2" max="64" name="ram" value="{{.Config.RAM}}" required></label></div>
 {{if not .Machine.Image}}
 {{if not .HasBase}}<label>Android 数据分区 · 仅首次安装<select name="datasize"><option value="16" {{if eq .Config.InitialGiB 16}}selected{{end}}>16 GiB（默认）</option><option value="32" {{if eq .Config.InitialGiB 32}}selected{{end}}>32 GiB</option><option value="64" {{if eq .Config.InitialGiB 64}}selected{{end}}>64 GiB</option><option value="128" {{if eq .Config.InitialGiB 128}}selected{{end}}>128 GiB</option><option value="256" {{if eq .Config.InitialGiB 256}}selected{{end}}>256 GiB</option></select></label>
 <small>按写入量占用电脑空间。基础盘创建后不能用这个设置改分区，安装较多应用可选择 64 GiB。</small>
 {{else if .DataCreated}}<p>初始数据分区 {{.DataCreated}} · 已创建</p>{{end}}
-<label><input type="checkbox" name="softwaregpu" {{if .Config.SoftwareGPU}}checked{{end}}> 使用软件图形和标准用户盘</label><small>默认启动 VirGL。仅在加速不可用或需要访问旧标准盘时切换。两个用户盘独立，保存后快照和备份随所选模式切换。</small>
+<label><input type="checkbox" name="softwaregpu" {{if .Config.SoftwareGPU}}checked{{end}}> 切换到软件图形（仅排障）</label><small>默认启动 VirGL。仅在加速不可用或需要访问旧标准盘时切换。两个用户盘独立，保存后快照和备份随所选模式切换。</small>
 {{end}}<label>显示后端<select name="backend"><option value="">自动选择</option><option value="sdl" {{if eq .Config.Backend "sdl"}}selected{{end}}>SDL</option><option value="gtk" {{if eq .Config.Backend "gtk"}}selected{{end}}>GTK</option></select></label>
-<label><input type="checkbox" name="tcg" {{if .Config.TCG}}checked{{end}}> CPU 兼容模式（TCG 软件模拟）</label><small>遇到 init 非法指令或 AVX 异常时可尝试。启动和运行会明显变慢，关闭后恢复 WHPX。</small>
+<label><input type="checkbox" name="tcg" {{if .Config.TCG}}checked{{end}}> 使用较慢的 CPU 兼容模式（TCG）</label><small>遇到 init 非法指令或 AVX 异常时可尝试。启动和运行会明显变慢，关闭后恢复 WHPX。</small>
 {{if .Machine.Image}}
 <input type="hidden" name="screen" value="auto">
 <label><input type="checkbox" name="full" {{if .Config.Full}}checked{{end}}> 启动时进入全屏</label>
 <label><input type="checkbox" name="offline" {{if .Config.Offline}}checked{{end}}> 离线运行</label>
-<p>FydeOS 临时试用使用 UEFI、基础 VGA 和 E1000e 网卡。重启或关机时丢弃更改。</p>
+<p>系统盘保留数据。试用模式退出后丢弃修改。使用 UEFI、基础显卡和 E1000e 网卡。</p>
 {{else}}
 <label><input type="checkbox" name="standardxsave" {{if .Config.StandardXSAVE}}checked{{end}}> WHPX 标准 XSAVE（实验）</label><small>默认关闭。仅在默认模式报告 XSAVE 大小不一致时尝试，保存后重测。</small>
 <label>屏幕分辨率<select name="screen"><option {{if eq .Config.Screen "1024x576"}}selected{{end}}>1024x576</option><option {{if eq .Config.Screen "1440x810"}}selected{{end}}>1440x810</option><option {{if eq .Config.Screen "2560x1440"}}selected{{end}}>2560x1440</option><option {{if eq .Config.Screen "3840x2160"}}selected{{end}}>3840x2160</option><option value="auto" {{if eq .Config.Screen "auto"}}selected{{end}}>自动适配主屏</option><option {{if eq .Config.Screen "960x540"}}selected{{end}}>960x540（低负载）</option><option {{if eq .Config.Screen "1280x720"}}selected{{end}}>1280x720</option><option {{if eq .Config.Screen "1280x800"}}selected{{end}}>1280x800</option><option {{if eq .Config.Screen "1600x900"}}selected{{end}}>1600x900</option><option {{if eq .Config.Screen "1920x1080"}}selected{{end}}>1920x1080</option></select></label>
@@ -545,9 +567,9 @@ body main,body footer{grid-column:2;min-width:0}
 {{define "power"}}
 <form method="post" action="{{.Path}}" class="row">
 <input type="hidden" name="pid" value="{{.Task.PID}}"><input type="hidden" name="power" value="yes">
-{{if not .Fyde}}{{if .Task.Frozen}}<button name="act" value="thaw">继续运行</button>{{if .Task.CanSleep}}<button name="act" value="hibernate" title="保存内存并退出 QEMU，设备不支持时保持暂停">保存并休眠</button>{{end}}{{else}}<button name="act" value="freeze" {{if not .Task.CanPower}}disabled{{end}}>暂停虚拟机</button>{{end}}
+{{if .Task.Frozen}}<button name="act" value="thaw">继续运行</button>{{if .Task.CanSleep}}<button name="act" value="hibernate" title="保存内存并退出 QEMU，设备不支持时保持暂停">保存并休眠</button>{{end}}{{else}}<button name="act" value="freeze" {{if not .Task.CanPower}}disabled{{end}}>暂停虚拟机</button>{{end}}
 {{if .Task.Preview}}<button name="act" value="hide-preview">关闭预览</button><a href="{{.Path}}?ui=frame&amp;pid={{.Task.PID}}&amp;save=1" download>保存截图</a>{{else}}<button name="act" value="preview">开启画面预览</button>{{end}}
-<button name="act" value="restart" {{if not .Task.CanPower}}disabled{{end}}>正常重启</button>{{end}}
+{{if not .Fyde}}<button name="act" value="restart" {{if not .Task.CanPower}}disabled{{end}}>正常重启</button>{{end}}
 <button class="danger" name="act" value="shutdown" {{if not .Task.CanPower}}disabled{{end}}>请求关机</button>
 </form>
 {{end}}

@@ -93,7 +93,8 @@ class PortableBuildTests(unittest.TestCase):
             self.assertEqual(download.call_count,len(m.GPU_PACKAGES))
             for call in download.call_args_list:
                 target, sources, checksum=call.args
-                self.assertIn('tsinghua',sources[0][1])
+                self.assertEqual(sources[:4],m.debian_mirrors(m.GPU_PACKAGES[next(k for k,x in m.GPU_PACKAGES.items() if x[1]==checksum)][0]))
+                self.assertIn('tsinghua',sources[1][1])
                 self.assertEqual(target.stem,checksum)
                 self.assertEqual(len(checksum),64)
             build.assert_called_once()
