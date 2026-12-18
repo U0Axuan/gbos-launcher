@@ -43,7 +43,7 @@ func pythonFor(home string, log io.Writer, china bool) (string, error) {
 	pathPart := pythonVersion + "/python-" + pythonVersion + "-embed-amd64.zip"
 	hosts := []string{"https://www.python.org/ftp/python/"}
 	if china {
-		hosts = append([]string{"https://mirrors.huaweicloud.com/python/", "https://mirrors.aliyun.com/python-release/windows/"}, hosts...)
+		hosts = append([]string{"https://mirrors.huaweicloud.com/python/"}, hosts...)
 	}
 	var last error
 	for _, base := range hosts {

@@ -14,6 +14,8 @@ urls=[m.RECOVERY,m.RECOVERY.replace('.com/','.cn/'),m.QEMU_URL]
 urls.extend('https://download.fydeos.io/v23.2/FydeOS_for_PC_'+k+'_v23.2-com.bin.zip' for k in ('apu','iris'))
 urls.extend(u for label,u in m.github_routes('https://github.com/'+m.REPO+'/archive/'+m.PIN+'.zip',False))
 urls.extend(u for label,u in m.debian_mirrors(m.GPU_PACKAGES['busybox-static'][0]))
-urls.extend('https://'+h+'/3.13.12/python-3.13.12-embed-amd64.zip' for h in ['mirrors.huaweicloud.com/python','mirrors.aliyun.com/python-release/windows','www.python.org/ftp/python'])
+urls.extend('https://'+h+'/3.13.12/python-3.13.12-embed-amd64.zip' for h in ['mirrors.huaweicloud.com/python','www.python.org/ftp/python'])
+urls.extend(m.RECOVERY.replace('dl.google.com',h) for h in ['redirector.gvt1.com/edgedl','dl.google.com/dl','dl-ssl.google.com','dl.google.cn'])
+urls.extend('https://'+h+'/https://github.com/'+m.REPO+'/archive/'+m.PIN+'.zip' for h in ['ghfast.cc','ghproxy.net','gh-proxy.net','gh.llkk.cc'])
 with concurrent.futures.ThreadPoolExecutor(6) as workers:
     list(workers.map(check,urls))
