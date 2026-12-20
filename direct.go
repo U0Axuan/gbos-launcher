@@ -20,11 +20,11 @@ func (s *server) directTransfer(w http.ResponseWriter, r *http.Request) {
 	pid := r.URL.Query().Get("pid")
 	s.mu.Lock()
 	task := s.progress()
-	allowed := s.busy && !s.safeRun && !s.activeFyde && s.cfg.DirectFiles && task.VM && task.PID > 0 && fmt.Sprint(task.PID) == pid
+	allowed := s.busy && !s.safeRun && !s.activeFyde && (task.ADBDirect || s.cfg.DirectFiles && task.ADBStatus == "") && !task.ADBBusy && task.VM && task.PID > 0 && fmt.Sprint(task.PID) == pid
 	log := s.logfile
 	s.mu.Unlock()
 	if !allowed {
-		http.Error(w, "请启用 ADB 直传并重新启动虚拟机", 409)
+		http.Error(w, "请先在活动中启用或修复 ADB，等待连接完成", 409)
 		return
 	}
 	var p parcel

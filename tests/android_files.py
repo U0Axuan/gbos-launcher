@@ -37,3 +37,22 @@ assert adb('content','read','--uri',base+quote(doc+'/guest.txt',safe=''))=='hell
 adb('am','force-stop','io.gbos.tools')
 assert 'guest.txt' in listing(doc)
 print('provider enumerated, read, and reconnected')
+
+# Exercise the production transfer on a normal (non-root) Android shell.
+import sys,tempfile
+sys.path.insert(0,str(Path(__file__).resolve().parents[1]))
+import vmops
+subprocess.run(['adb','unroot'],check=True)
+subprocess.run(['adb','wait-for-device'],check=True,timeout=25)
+serial=subprocess.check_output(['adb','get-serialno'],text=True).strip()
+assert serial.startswith('emulator-')
+with tempfile.TemporaryDirectory() as d:
+    inbox=Path(d)
+    (inbox/'request').write_text('11\npush\n中文 测试.txt')
+    for data in (b'GBOS one',b'GBOS two'):
+        (inbox/'payload').write_bytes(data)
+        result=vmops.direct_file('adb',serial,inbox,11)
+        print(result)
+        assert result.startswith('已校验'),result
+    assert adb('cat', "'/storage/emulated/0/Download/GBOS/中文 测试.txt'")=='GBOS one'
+print('Two Android downloads verified')

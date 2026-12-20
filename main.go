@@ -28,7 +28,7 @@ var workbench []byte
 var assets embed.FS
 var page = template.Must(template.ParseFS(assets, "page.html"))
 
-const title = "GBOS Launcher 0.25.0"
+const title = "GBOS Launcher 0.26.0"
 
 var upstreamFiles = []string{"install.ps1", "Start-Googlebook.bat", "launcher/launch_googlebook.py"}
 
@@ -379,7 +379,7 @@ func (s *server) serve(w http.ResponseWriter, r *http.Request) {
 			http.Redirect(w, r, "/"+s.token+"?tab=folders", 303)
 			return
 		}
-		if s.busy && (act == "shutdown" || act == "restart" || act == "hibernate" || act == "freeze" || act == "thaw" || act == "preview" || act == "hide-preview") && r.PostForm.Get("power") == "yes" {
+		if s.busy && (act == "adb-repair" || act == "shutdown" || act == "restart" || act == "hibernate" || act == "freeze" || act == "thaw" || act == "preview" || act == "hide-preview") && r.PostForm.Get("power") == "yes" {
 			s.power(act, r.PostForm.Get("pid"))
 		}
 		if s.busy && (act == "pause" || act == "resume" || act == "cancel") {
@@ -488,7 +488,7 @@ func (s *server) serve(w http.ResponseWriter, r *http.Request) {
 			if r.PostForm.Get("inline") != "yes" {
 				dest += "?tab=tasks"
 			}
-		case "preview", "hide-preview", "safe-launch", "compact", "grow", "expand", "repair", "rollback", "fyde", "gpucheck", "virgl", "migrate", "shutdown", "restart", "update", "prepare", "start":
+		case "adb-repair", "preview", "hide-preview", "safe-launch", "compact", "grow", "expand", "repair", "rollback", "fyde", "gpucheck", "virgl", "migrate", "shutdown", "restart", "update", "prepare", "start":
 			dest += "?tab=tasks"
 		case "speed":
 			dest += "?tab=downloads"
@@ -590,6 +590,13 @@ func newToken() (string, error) {
 	return hex.EncodeToString(b), e
 }
 func main() {
+	if len(os.Args) == 2 && os.Args[1] == "--rescue" {
+		if err := rescue(); err != nil {
+			reportFatal(err)
+			os.Exit(1)
+		}
+		return
+	}
 	if len(os.Args) == 3 && os.Args[1] == "--window" {
 		windowMain(os.Args[2])
 		return

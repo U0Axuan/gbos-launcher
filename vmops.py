@@ -34,8 +34,8 @@ def check_disks(folder, tool, repair_check=False):
             disk_op(tool, 'check', '-f', 'qcow2', path)
 
 
-def request(proc, name, arguments=None):
-    data = (json.dumps({'execute': name, 'id': name, **({'arguments':arguments} if arguments else {})})+'\n').encode()
+def request(proc, name, arguments=None, ident=None):
+    data = (json.dumps({'execute': name, 'id': ident or name, **({'arguments':arguments} if arguments else {})})+'\n').encode()
     while data:
         n = proc.stdin.write(data)
         if not n:
@@ -206,7 +206,118 @@ class SleepImage:
             send('human-monitor-command',{'command-line':'info snapshots'})
 
 
-def monitor(proc, control, serial, report, guest=None, sleep=None):
+class LiveADB:
+    """Per-process ADB transport. Never restart the global server or select a USB device."""
+    def __init__(self, endpoint, prepare, stop, task, pid, direct):
+        self.endpoint = endpoint
+        self.prepare = prepare
+        self.stop = stop
+        self.task = task
+        self.pid = pid
+        self.direct = False
+        self.events = queue.Queue()
+        self.busy = ''
+        self.note = '尚未检测' if endpoint else '未开启 · 可在本次运行中启用'
+        self.forward = None
+        self.next_check = time.monotonic()+5
+        if endpoint and direct:
+            self.enable_direct()
+
+    def enable_direct(self):
+        if not self.direct and not self.stop.is_set():
+            self.direct=True
+            threading.Thread(target=direct_worker,args=(*self.endpoint,self.stop,self.task,self.pid),daemon=True).start()
+
+    def start(self, action):
+        if self.busy or self.stop.is_set():
+            return False
+        self.busy=action
+        if action=='repair':
+            self.note='正在重连当前虚拟机…' if self.endpoint else '准备并校验 Android 平台工具…'
+        threading.Thread(target=self.worker,args=(action,),daemon=True).start()
+        return True
+
+    def worker(self,action):
+        result='ADB 未连接，请重试'
+        ok=False
+        try:
+            if not self.endpoint:
+                tool=self.prepare()
+                self.events.put(('forward',tool,False))
+                return
+            tool,addr=self.endpoint
+            def call(*args):
+                if self.stop.is_set():
+                    raise InterruptedError()
+                p=subprocess.run([tool,*args],capture_output=True,text=True,errors='replace',timeout=5)
+                return p.returncode, (p.stdout+' '+p.stderr).strip()
+            if action=='repair' and not (Path(str(self.task)+'.inbox')/'request').exists():
+                call('disconnect',addr)
+            if action!='check' or self.note.startswith(('尚未检测','未连接','设备离线')):
+                call('connect',addr)
+            rc,state=call('-s',addr,'get-state')
+            if 'unauthorized' in state.lower():
+                result='未授权 · 请解锁 Android，允许 USB 调试后重试'
+            elif 'offline' in state.lower():
+                result='设备离线 · 点击修复 ADB 重新连接'
+            elif rc or state!='device':
+                result='未连接 · 检查 Android 开发者选项中的调试授权及 adbd 服务'
+            else:
+                rc,boot=call('-s',addr,'shell','getprop','sys.boot_completed')
+                if rc or boot!='1':
+                    result='已连接 · 等待 Android 完成启动'
+                elif action=='power':
+                    rc,out=call('-s',addr,'shell','svc','power','shutdown')
+                    ok=not rc and not out
+                    result='Android 已接收关机命令' if ok else 'Android 未确认关机命令'
+                else:
+                    ok=True
+                    result='已连接 · Android 已就绪'
+        except subprocess.TimeoutExpired:
+            result='ADB 响应超时，请重试'
+        except Exception as exc:
+            result='平台工具准备失败，请检查网络并重试' if not self.endpoint else 'ADB 调用失败，请检查平台工具'
+            print(result,type(exc).__name__)
+        self.events.put((action,result,ok))
+
+    def poll(self,msg,send,ready):
+        now=time.monotonic()
+        if self.forward and (msg.get('id')=='adb-forward' or now>self.forward[2]):
+            tool,addr,_=self.forward
+            self.forward=None
+            self.busy=''
+            if msg.get('id')=='adb-forward' and msg.get('return')=='':
+                self.endpoint=tool,addr
+                self.start('repair')
+            else:
+                self.note='无法添加本机端口，请检查 QEMU 网络后重试'
+        try:
+            action,result,ok=self.events.get_nowait()
+        except queue.Empty:
+            return None
+        if action=='forward':
+            import socket
+            with socket.socket() as sock:
+                sock.bind(('127.0.0.1',0))
+                addr='127.0.0.1:'+str(sock.getsockname()[1])
+            if ready and send('human-monitor-command',{'command-line':'hostfwd_add net0 tcp:'+addr+'-:5555'},'adb-forward'):
+                self.forward=result,addr,now+8
+                self.note='正在建立本机端口…'
+            else:
+                self.busy=''
+                self.note='QEMU 控制通道不可用，无法添加端口'
+            return None
+        self.busy=''
+        self.note=result
+        self.next_check=now+15
+        if action=='repair' and self.endpoint:
+            self.enable_direct()
+        if action=='power':
+            return ok
+        return None
+
+
+def monitor(proc, control, serial, report, guest=None, sleep=None, live=None):
     """QMP uses the child pipes only. No TCP listener and no forced shutdown."""
     meter = ProcessMeter()
     messages = queue.Queue()
@@ -251,12 +362,13 @@ def monitor(proc, control, serial, report, guest=None, sleep=None):
     if control:
         snap = control.with_suffix('.frame')
     stage_rank = 0
-    def send(name, arguments=None):
+    power_note = ""
+    def send(name, arguments=None, ident=None):
         nonlocal ready, disconnected, pending
         if disconnected or closing.is_set():
             return False
         try:
-            request(proc, name, arguments)
+            request(proc, name, arguments, ident)
             return True
         except (OSError, ValueError) as err:
             disconnected, ready, pending = True, False, ''
@@ -271,6 +383,19 @@ def monitor(proc, control, serial, report, guest=None, sleep=None):
                 msg = messages.get(timeout=.25)
             except queue.Empty:
                 msg = {}
+            if live:
+                handled=live.poll(msg,send,ready)
+                if pending and power_note=='正在请求 Android 正常关机' and not live.busy and handled is None:
+                    live.start('power')
+                if handled is not None and pending:
+                    if handled:
+                        acknowledged.set()
+                        power_note='已向 Android 发送正常关机命令'
+                    elif send('system_powerdown'):
+                        power_note='ADB 未确认，已发送电源按键，请在虚拟机内确认关机'
+                    else:
+                        pending=''
+                        power_note='两个通道均未确认，请在虚拟机内关机'
             if sleep:
                 sleep.receive(msg,send)
             if 'QMP' in msg:
@@ -295,14 +420,18 @@ def monitor(proc, control, serial, report, guest=None, sleep=None):
                 capture=0
             if msg.get('id') == 'system_powerdown':
                 if 'return' not in msg:
-                    print('关机请求未被接受', msg)
+                    power_note='QEMU 拒绝了电源请求，请在虚拟机内关机'
+                    print(power_note, msg)
                     pending = ''
-            if ready and not closing.is_set() and control.is_file():
+            if control and not closing.is_set() and control.is_file() and (ready or (live and live.endpoint and disconnected)):
                 action = control.read_text().strip()
                 control.unlink(missing_ok=True)
                 if sleep and (sleep.loading or sleep.saving):
                     continue
-                if action=='hibernate' and sleep and state=='paused' and not pending:
+                if action=='adb-repair' and live and not pending and state=='running':
+                    if not live.start('repair'):
+                        print('ADB 操作正在进行')
+                elif action=='hibernate' and sleep and state=='paused' and not pending:
                     sleep.start(send)
                 elif action=='freeze' and state=='running' and not pending:
                     send('stop')
@@ -317,11 +446,16 @@ def monitor(proc, control, serial, report, guest=None, sleep=None):
                         control.with_suffix('.png').unlink(missing_ok=True)
                 elif action in ('shutdown','restart') and not pending:
                     acknowledged.clear()
-                    if send('system_powerdown'):
+                    use_adb=live and live.endpoint and (live.busy=='check' or live.start('power'))
+                    if use_adb or send('system_powerdown'):
                         pending, requested, timed_out = action, now, False
-                        print('已请求客体正常关机', action)
+                        power_note='正在请求 Android 正常关机' if use_adb else '已发送电源按键，请在虚拟机内确认关机'
+                        print(power_note, action)
+                    else:
+                        power_note='电源请求发送失败，请在虚拟机内关机'
             if pending and now-requested > 90:
                 timed_out = True
+                power_note="等待 90 秒超时，已取消自动重启，未强制断电"
                 print('等待关机超时，请从客体系统中正常关机。' +
                       ('已取消自动重启。' if pending == 'restart' else ''))
                 pending = ''
@@ -368,22 +502,31 @@ def monitor(proc, control, serial, report, guest=None, sleep=None):
                             stage='固件启动中'
                 except OSError:
                     pass
+                if live and live.endpoint and not pending and state=='running' and not live.busy and now>=live.next_check:
+                    live.start('check')
                 label={'running':'运行中','paused':'已暂停','shutdown':'关机中'}.get(state,state)
                 if pending:
                     label='等待正常关机后重启' if pending=='restart' else '等待正常关机'
                 if panic:
                     label='客体内核崩溃'
                 note = stage
-                if not panic and (timed_out or disconnected):
+                if not pending and not panic and (timed_out or disconnected):
                     label = '控制通道断开' if disconnected else '等待关机超时'
                     note = stage + '。请在客体系统内关机，未强制结束进程。'
                 if not panic and stage_rank<6 and now-start>180 and not pending and state=='running':
                     note+=' · 等待超过 3 分钟，可开启画面预览并检查串口日志'
                 if sleep and sleep.notice:
                     note=sleep.notice
-                report(label, CanSleep=bool(sleep and not (sleep.disabled or sleep.saving or sleep.loading)), VM=True, Frozen=state=='paused', Preview=preview, Desktop=stage_rank>=6 and not panic,
+                available=not panic and not pending and state=='running' and not (sleep and (sleep.loading or sleep.saving))
+                adb_active=bool(live and live.busy in ('power','repair'))
+                report(label, PowerNote=(power_note+' · 剩余 '+str(max(0,90-int(now-requested)))+' 秒' if pending else power_note),
+                       ADBStatus=live.note if live else '', ADBAddress=live.endpoint[1] if live and live.endpoint else '',
+                       ADBDirect=bool(live and live.direct), ADBBusy=adb_active,
+                       CanRepair=bool(live and available and not live.busy and (ready or live.endpoint)),
+                       CanShutdown=bool(available and not adb_active and (ready or (live and live.endpoint))),
+                       CanSleep=bool(sleep and not (sleep.disabled or sleep.saving or sleep.loading)), VM=True, Frozen=state=='paused', Preview=preview, Desktop=stage_rank>=6 and not panic,
                        DataUsage=(guest or {}).get('usage',''), Renderer=(guest or {}).get('renderer',''), PID=proc.pid, Elapsed=int(now-start), Boot=note,
-                       CanPower=ready and not panic and not pending and state=='running', **meter.sample(proc,now))
+                       CanPower=ready and available and not adb_active, **meter.sample(proc,now))
         except (OSError, ValueError) as err:
             if proc.poll() is None:
                 print('控制通道提示', err)
@@ -488,9 +631,50 @@ def direct_file(adb, addr, inbox, pid):
         if 'Success' not in result.splitlines():
             raise ValueError('安装失败')
         return 'APK 已安装'
-    dest='/sdcard/Download/'+str(time.time_ns())+'_'+name
-    call('-s',addr,'push',str(payload),dest,timeout=65)
-    return '已保存到 '+dest
+    import shlex
+    def shell(*args,timeout=8):
+        return call('-s',addr,'shell',shlex.join(args),timeout=timeout)
+    user=shell('am','get-current-user')
+    if not re.fullmatch('[0-9]{1,6}',user):
+        raise ValueError('无法识别前台用户')
+    folder='/storage/emulated/'+user+'/Download/GBOS'
+    shell('mkdir','-p',folder)
+    # Never publish a partial file or overwrite an existing download.
+    tag=str(time.time_ns())
+    temp=folder+'/.transfer-'+tag
+    wanted=hashlib.sha256(payload.read_bytes()).hexdigest()
+    try:
+        call('-s',addr,'push',str(payload),temp,timeout=45)
+        for i in range(2):
+            dest=folder+'/'+name
+            shell('mv','-n',temp,dest)
+            if shell('sh','-c','if test -e "$1"; then echo exists; else echo moved; fi','gbos',temp)=='moved':
+                break
+            stem,ext=os.path.splitext(name)
+            name=stem+'-'+tag+ext
+        else:
+            raise ValueError('文件重名')
+    finally:
+        try:
+            shell('rm','-f',temp)
+        except (OSError,subprocess.SubprocessError):
+            pass
+    try:
+        actual=shell('sha256sum',dest,timeout=12).split()
+        if not actual or actual[0]!=wanted:
+            return '未通过内容校验，请勿使用该文件：'+dest
+        if shell('am','get-current-user')!=user:
+            return '传输时切换了 Android 用户，请检查原用户目录：'+dest
+        shell('content','call','--user',user,'--uri','content://media','--method','scan_file','--arg',dest)
+        for _ in range(4):
+            listing=shell('content','query','--user',user,'--uri','content://media/external/file',
+                          '--projection','_id:_size','--where',"_data='"+dest+"'")
+            if re.search(r'\b_id=\d+',listing) and re.search(r'\b_size='+str(payload.stat().st_size)+r'\b',listing):
+                return '已校验 · 文件 → 内部存储 → Download（下载）→ GBOS → '+name+'\n'+dest
+            time.sleep(.5)
+    except (OSError,subprocess.SubprocessError):
+        pass
+    return '文件已写入，未确认内容或系统索引。请在文件管理器按完整路径检查：'+dest
 
 
 def direct_worker(adb,addr,stop,task,pid):
@@ -503,7 +687,7 @@ def direct_worker(adb,addr,stop,task,pid):
                 result=direct_file(adb,addr,inbox,pid)
             except (ValueError,OSError,subprocess.SubprocessError) as exc:
                 print('ADB 直传失败',type(exc).__name__)
-                result='传输或安装失败，请检查 ADB 授权、剩余空间和安装包兼容性'
+                result='传输或安装失败，请在活动中修复 ADB，检查调试授权、剩余空间和安装包兼容性'
             try:
                 (inbox/'response').write_text(result,encoding='utf-8')
                 (inbox/'response').replace(inbox/'result')
@@ -656,14 +840,20 @@ def launch_vm(root, args, tool, task, report, standard_xsave=False, hardware=Non
                                   stderr=log,bufsize=0) as proc:
                 stop = threading.Event()
                 guest = {}
-                if battery and hardware.get('DirectFiles'):
-                    threading.Thread(target=direct_worker,args=(*battery,stop,task,proc.pid),daemon=True).start()
+                live=None
+                if hardware and not hardware.get('Offline') and (battery or hardware.get('_adb_prepare')):
+                    live=LiveADB(battery,hardware.get('_adb_prepare'),stop,task,proc.pid,hardware.get('DirectFiles'))
                 if battery and (hardware.get('ProbeRenderer') or hardware.get('Battery')):
-                    threading.Thread(target=battery_worker,args=(*battery,stop,guest,hardware.get("Battery",False),hardware.get("DirectFiles",False),hardware.get("ProbeRenderer",False)),daemon=True).start()
+                    threading.Thread(target=battery_worker,args=(*battery,stop,guest,hardware.get("Battery",False),True,hardware.get("ProbeRenderer",False)),daemon=True).start()
                 try:
-                    restart = monitor(proc,control,serial,report,guest,sleep)
+                    restart = monitor(proc,control,serial,report,guest,sleep,live)
                 finally:
                     stop.set()
+                    if live and live.endpoint and not live.direct:
+                        try:
+                            subprocess.run([live.endpoint[0],'disconnect',live.endpoint[1]],capture_output=True,timeout=4)
+                        except (OSError,subprocess.SubprocessError):
+                            pass
         if restart=='saved':
             print('休眠状态已保存，下次启动时恢复')
             return

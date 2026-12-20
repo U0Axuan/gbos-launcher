@@ -40,3 +40,4 @@ func memoryWarning(ram int) string { return "" }
 
 func pickImage() (string, error)      { return pickFolder() }
 func desktopClipboard() textClipboard { return nil }
+func rescue() error                   { return fmt.Errorf("仅 Windows 可用") }

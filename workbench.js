@@ -90,9 +90,13 @@
     });
     while (old.childNodes.length > children.length) old.lastChild.remove();
   }
+  // Keep the actual submit target between pointerdown and click, even if a poll finishes.
+  let pressing=null;
+  document.addEventListener('pointerdown',e=>{pressing=e.target.closest('form button');},true);
+  for(const event of ['pointerup','pointercancel','blur']) window.addEventListener(event,()=>{pressing=null;},true);
   function patch(doc,id) {
     const old = byId(id), next = doc.getElementById(id);
-    if (!old || !next || old.innerHTML === next.innerHTML) return;
+    if (!old || !next || (pressing && old.contains(pressing) && body.dataset.vm===doc.body.dataset.vm && ['progress','summary'].includes(id)) || old.innerHTML === next.innerHTML) return;
     if (old.contains(document.activeElement) && document.activeElement.matches('input,textarea,select')) return;
     if (['summary','progress','liveState'].includes(id) && body.dataset.vm === '0' &&
         doc.body.dataset.vm === '0' && body.dataset.busy === 'true' && doc.body.dataset.busy === 'true') {
@@ -128,7 +132,7 @@
       if (!doc.getElementById('screen')) throw Error();
       const before = body.dataset, after = doc.body.dataset;
       const ready = before.probing !== after.probing && ['', 'settings','tasks'].includes(before.tab);
-      const change = ready || before.busy !== after.busy || before.vm !== after.vm;
+      const change = ready || (before.direct !== after.direct && ['share','folders'].includes(before.tab)) || before.busy !== after.busy || before.vm !== after.vm;
       const expired = before.tab === 'share' && byId('screen').dataset.sharing !== doc.getElementById('screen').dataset.sharing;
       const sessionChanged = before.tab === 'folders' && byId('screen').dataset.session !== doc.getElementById('screen').dataset.session;
       if (change || sessionChanged || expired || before.tab === 'maintenance') {
@@ -298,10 +302,10 @@ document.addEventListener('submit',async e=>{
   if(install&&!confirm('确定安装 '+f.name+' 到当前虚拟机？请仅安装可信来源应用。'))return;
   const data=tools?null:new FormData(form);
   form.dataset.sending='yes';
-  status.textContent=install||tools?'正在安装…':'正在传输…';
+  status.textContent=install||tools?'正在安装…':'正在传输并校验 Android 文件…';
   try{
     const r=await fetch(form.action+'&mode='+(tools?'tools':install?'install':'push'),{method:'POST',body:data});
-    status.textContent=await r.text();
+    status.textContent=await r.text();status.style.whiteSpace="pre-wrap";status.style.overflowWrap="anywhere";status.style.userSelect="text";
   }catch{status.textContent='连接中断，请检查客体后再重试';}
   finally{delete form.dataset.sending;}
 });

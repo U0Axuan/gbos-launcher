@@ -18,7 +18,7 @@ import (
 	"time"
 )
 
-const currentVersion = "v0.25.0"
+const currentVersion = "v0.26.0"
 const project = "U0Axuan/gbos-launcher"
 
 type asset struct {

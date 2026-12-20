@@ -56,16 +56,20 @@ class FydeDirect(unittest.TestCase):
     def test_adb_push_and_install(self):
         addr='127.0.0.1:9654'
         def run(cmd,**kwargs):
+            if 'sha256sum' in cmd[-1]:return Mock(stdout=hashlib.sha256(b'test').hexdigest())
+            if 'content query' in cmd[-1]:return Mock(stdout='Row: 0 _id=42, _size=4')
+            if 'echo moved' in cmd[-1]:return Mock(stdout='moved')
             return Mock(stdout='Success' if 'install' in cmd else '1')
         with patch('subprocess.run',side_effect=run) as proc:
             for mode in ['push','install']:
                 (self.root/'request').write_text('99\n'+mode+'\n测试 文件.apk',encoding='utf-8')
                 (self.root/'payload').write_bytes(b'test')
-                v.direct_file('adb',addr,self.root,99)
+                result=v.direct_file('adb',addr,self.root,99)
                 cmd=proc.call_args.args[0]
-                self.assertEqual(cmd[:4],['adb','-s',addr,mode])
+                if mode=="install": self.assertEqual(cmd[:4],['adb','-s',addr,mode])
                 if mode=='push':
-                    self.assertTrue(cmd[-1].startswith('/sdcard/Download/'))
+                    self.assertIn('已校验',result)
+                    self.assertIn('/storage/emulated/1/Download/GBOS/测试 文件.apk',result)
                 else:
                     self.assertTrue(cmd[-1].endswith('.apk'))
 

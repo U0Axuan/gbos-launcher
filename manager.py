@@ -112,7 +112,7 @@ def matches_download(path, expected):
     return digest(path) == expected
 
 
-def download(target, sources, expected):
+def download(target, sources, expected, quiet=False):
     global route_note
     if phase != 'image' and expected != QEMU_HASH:
         route_note = ''
@@ -124,7 +124,7 @@ def download(target, sources, expected):
     for label, url in sources:
         for attempt in range(2):
             offset = part.stat().st_size if part.exists() and not attempt else 0
-            checkpoint(label, offset, 0)
+            if not quiet: checkpoint(label, offset, 0)
             print(label, '起点 MiB', offset >> 20)
             # Never truncate an earlier prefix when a server ignores Range.
             scratch = None
@@ -161,13 +161,13 @@ def download(target, sources, expected):
                             now = time.monotonic()
                             if now-last >= 1:
                                 size = out.tell()
-                                checkpoint(label, size, total, (size-offset)/1048576/max(.01,now-started))
+                                if not quiet: checkpoint(label, size, total, (size-offset)/1048576/max(.01,now-started))
                                 print(f'{size >> 20} / {total >> 20 or "?"} MiB')
                                 last = now
                         if total and out.tell() != total:
                             raise OSError('下载中断')
-                checkpoint(label, output.stat().st_size, total)
-                report('正在校验下载文件',label)
+                if not quiet: checkpoint(label, output.stat().st_size, total)
+                if not quiet: report('正在校验下载文件',label)
                 if expected and not matches_download(output, expected):
                     output.unlink()
                     raise DownloadError('checksum')
@@ -980,13 +980,13 @@ def assemble_disk(root, archive, tool, data_gib=16):
         print('独立基础盘准备完成，原恢复包已保留')
 
 
-def battery_tools(root):
+def battery_tools(root, live=False):
     # Use only a verified copy. Do not select arbitrary adb.exe from the VM directory.
     cache = root/'downloads'
     cache.mkdir(exist_ok=True)
     path = cache/'platform-tools_r37.0.1-win.zip'
     download(path,[('Android 平台工具','https://dl.google.com/android/repository/'+path.name)],
-             '45f4d63113e895ebde0c90f194099a4676b6ac653bd28d54314a9e022bbc1a99')
+             '45f4d63113e895ebde0c90f194099a4676b6ac653bd28d54314a9e022bbc1a99',quiet=live)
     dest = root/'adb-37.0.1'
     dest.mkdir(exist_ok=True)
     with zipfile.ZipFile(path) as z:
@@ -1491,6 +1491,7 @@ def run(root, action, cfg):
         if cfg['Full']:
             args.append('--fullscreen')
         try:
+            cfg['_adb_prepare']=lambda: battery_tools(root,live=True)
             launch_vm(root, args, runtime/'qemu-img.exe', task_file, report, hardware=cfg, standard_xsave=bool(cfg.get('StandardXSAVE') and not cfg.get('TCG')))
         except (OSError, RuntimeError, subprocess.SubprocessError):
             if action=='virgl':

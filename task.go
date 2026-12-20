@@ -10,20 +10,22 @@ import (
 )
 
 type transfer struct {
-	CanSleep, Preview, Frozen, Desktop bool
-	SleepProbe, Renderer, DataUsage    string
-	Phase, RouteNote, Failure          string
-	Sampled                            bool
-	CPUPercent, Reads, Writes          float64
-	Resident                           int64
-	History                            []float64
-	VM, CanPower, Migration            bool
-	PID, Elapsed                       int
-	Boot                               string
-	Stage, Source                      string
-	Done, Total                        int64
-	Speed                              float64
-	Active, Paused                     bool
+	PowerNote, ADBStatus, ADBAddress           string
+	CanShutdown, CanRepair, ADBBusy, ADBDirect bool
+	CanSleep, Preview, Frozen, Desktop         bool
+	SleepProbe, Renderer, DataUsage            string
+	Phase, RouteNote, Failure                  string
+	Sampled                                    bool
+	CPUPercent, Reads, Writes                  float64
+	Resident                                   int64
+	History                                    []float64
+	VM, CanPower, Migration                    bool
+	PID, Elapsed                               int
+	Boot                                       string
+	Stage, Source                              string
+	Done, Total                                int64
+	Speed                                      float64
+	Active, Paused                             bool
 }
 
 func (t transfer) Uptime() string {
@@ -36,7 +38,16 @@ func (s *server) power(act, pid string) {
 	}
 	switch act {
 	case "shutdown", "restart":
-		if !t.CanPower || s.activeFyde && act == "restart" {
+		if !(t.CanPower || t.CanShutdown) || s.activeFyde && act == "restart" {
+			return
+		}
+	case "adb-repair":
+		if !t.CanRepair || t.ADBBusy || t.Frozen || s.safeRun || s.activeFyde || s.cfg.Offline {
+			s.record("当前无法修复 ADB，请检查网络、暂停状态和会话")
+			return
+		}
+		if _, err := os.Stat(s.logfile + ".inbox"); !os.IsNotExist(err) {
+			s.record("文件传输正在进行，请完成后再修复 ADB")
 			return
 		}
 	case "hibernate":
@@ -58,10 +69,14 @@ func (s *server) power(act, pid string) {
 	path := s.logfile + ".power"
 	if _, err := os.Stat(path); !os.IsNotExist(err) {
 		s.status = "正在处理上一条虚拟机指令，请稍后再试。"
+		s.record(s.status)
 		return
 	}
 	if os.WriteFile(path+".tmp", []byte(act), 0600) != nil || os.Rename(path+".tmp", path) != nil {
-		s.status = "未能发送电源请求。"
+		s.status = "未能发送控制请求，请检查日志目录写入权限。"
+		s.record(s.status)
+	} else if msg := map[string]string{"shutdown": "关机请求已提交，等待虚拟机响应", "restart": "重启请求已提交，等待正常关机", "adb-repair": "已提交本次 ADB 连接修复"}[act]; msg != "" {
+		s.record(msg)
 	}
 }
 func (t transfer) Rate() string {
@@ -152,6 +167,19 @@ func (s *server) decorate(v *view, tab string) {
 	v.FydeDisk = filesExist(s.home, "fyde-system.qcow2")
 	v.FydeDirty = filesExist(s.home, ".fyde-unclean")
 	v.Task = s.progress()
+	if v.Task.VM {
+		if action, e := os.ReadFile(s.logfile + ".power"); e == nil {
+			switch string(action) {
+			case "shutdown", "restart":
+				v.Task.PowerNote = "指令已提交，等待控制进程接收…"
+				v.Task.CanPower = false
+				v.Task.CanShutdown = false
+			case "adb-repair":
+				v.Task.ADBStatus = "等待控制进程接收修复请求…"
+				v.Task.CanRepair = false
+			}
+		}
+	}
 	if s.safeRun {
 		v.Task.CanSleep = false
 	}
