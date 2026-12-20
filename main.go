@@ -220,6 +220,28 @@ func (s *server) serve(w http.ResponseWriter, r *http.Request) {
 				s.stopBridge()
 				s.startBridge()
 				s.folderNote = "已撤销配对。原 Guest Tools 不能再访问，WebDAV 独立管理。"
+			case "folder-reveal":
+				if m := s.mount; m != nil && m.snapshot().Session == r.PostForm.Get("session") {
+					if st, e := os.Lstat(m.Folder); e != nil || !st.IsDir() || openUI(m.Folder) != nil {
+						s.folderNote = "无法打开电脑目录。"
+					}
+				}
+			case "folder-remember-auto":
+				m := s.mount
+				if m == nil || m.snapshot().Session != r.PostForm.Get("session") || s.activeFyde {
+					s.folderNote = "共享已变化，请重新确认。"
+					break
+				}
+				s.folderNote = s.saveFavorite(favorite{m.Folder, m.listener.Addr().(*net.TCPAddr).Port}, false)
+				if s.folderNote != "" {
+					break
+				}
+				if s.cfg.AutoShare {
+					s.folderNote = "已收藏，开机时将自动只读共享。"
+					break
+				}
+				r.PostForm.Set("enabled", "yes")
+				fallthrough
 			case "folder-auto":
 				c := s.cfg
 				c.AutoShare = r.PostForm.Get("enabled") == "yes"

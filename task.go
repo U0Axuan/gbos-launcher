@@ -182,6 +182,11 @@ func (s *server) decorate(v *view, tab string) {
 		v.Bridge = s.bridge != nil
 		v.PairCode = s.bridge.code()
 		v.Paired = v.Bridge && s.bridge.key != ""
+		if !v.Bridge {
+			if st, err := os.Stat(s.pairFile()); err == nil && st.Size() == 48 {
+				v.Paired = true
+			}
+		}
 		if v.Mount != nil {
 			v.Saved = s.favorite(v.Mount.Folder).Path != ""
 		}

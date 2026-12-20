@@ -93,8 +93,8 @@ func TestHostFilesLifecycle(t *testing.T) {
 	check("GET", "file", id+"/../secret", 403)
 	check("PUT", "create", id+"/new.txt", 403)
 	check("PUT", "file", id+"/中文 #1.txt", 403)
-	post("folder-auto")
-	send(s, "POST", s.host, "/test", "http://localhost", url.Values{"act": {"folder-star"}, "session": {s.mount.snapshot().Session}})
+
+	send(s, "POST", s.host, "/test", "http://localhost", url.Values{"act": {"folder-remember-auto"}, "session": {s.mount.snapshot().Session}})
 	if !s.cfg.AutoShare || len(s.favorites()) != 1 {
 		t.Fatal("remember")
 	}

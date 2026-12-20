@@ -365,17 +365,23 @@ progress:indeterminate{background-image:linear-gradient(90deg,transparent,#598af
 
 {{if and .Status (not .Busy) (ne .Status .Help.Title)}}<div class="note">{{.Status}}　<a data-panel="activity" href="{{.Path}}?tab=tasks">查看活动 →</a></div>{{end}}
 {{else if eq .Tab "folders"}}
-<section class="shelf"><h2>共享电脑文件夹</h2>
+{{if .FolderNote}}<div class="note">{{.FolderNote}}</div>{{end}}<section class="shelf"><h2>共享电脑文件夹</h2>
 {{if and .Task.VM (not .Config.Offline)}}<p>选好目录立即共享。默认只读，不会删除或改动电脑文件。</p>
 <form class="row" method="post" action="{{.Path}}"><button class="primary" name="act" value="folder-quick">选择文件夹并共享…</button><button name="act" value="folder-public">共享 GBOS Shared</button></form>
-<small>第二个按钮会在用户主目录创建或使用 GBOS Shared，并共享其中已有的全部文件。</small>
+<small>GBOS Shared 位于电脑用户主目录。首次使用会创建此文件夹，已有文件也会共享。</small>
 {{else if .Config.Offline}}<p>请在虚拟机配置中关闭「离线运行」，再重新启动。</p>{{else}}<a class="btn" href="{{.Path}}">先启动虚拟机 →</a>{{end}}
-{{if not .Machine.Image}}<form class="between line" method="post" action="{{.Path}}"><small>下次启动时只读共享全部收藏目录</small><input type="hidden" name="enabled" value="{{if .Config.AutoShare}}no{{else}}yes{{end}}"><button name="act" value="folder-auto">{{if .Config.AutoShare}}关闭自动共享{{else}}开启自动共享{{end}}</button></form>{{end}}</section>
+{{if .Mount}}<form class="between line" method="post" action="{{.Path}}"><input type="hidden" name="session" value="{{.Mount.Session}}">
+<b style="min-width:0;overflow-wrap:anywhere">{{.Mount.Folder}} · {{if .Mount.Writable}}读写{{else}}只读{{end}}</b>
+<div class="row"><button name="act" value="folder-reveal">打开电脑目录</button><button class="danger" name="act" value="folder-close">停止共享</button></div></form>{{end}}
+{{if not .Machine.Image}}
+{{if and .Mount (not .Saved)}}<form class="between line" method="post" action="{{.Path}}"><input type="hidden" name="session" value="{{.Mount.Session}}"><small>下次启动将只读共享全部收藏目录</small><button name="act" value="folder-remember-auto">{{if .Config.AutoShare}}加入自动共享{{else}}收藏并开启自动共享{{end}}</button></form>{{end}}
+{{if or .Config.AutoShare (and .Favorites (or .Saved (not .Mount)))}}<form class="between line" method="post" action="{{.Path}}"><small>下次启动时只读共享全部收藏目录</small><input type="hidden" name="enabled" value="{{if .Config.AutoShare}}no{{else}}yes{{end}}"><button name="act" value="folder-auto">{{if .Config.AutoShare}}关闭自动共享{{else}}开启自动共享{{end}}</button></form>{{end}}{{end}}</section>
+{{if and .Paired (not .Bridge)}}<form method="post" class="between line" action="{{.Path}}"><small>已保存 Guest Tools 配对。开启共享后可访问。</small><button name="act" value="folder-unpair">撤销配对</button></form>{{end}}
 {{if .Bridge}}<section><div id="pairState" aria-live="polite">
 {{if .Paired}}<h2>电脑已配对</h2><p>在虚拟机打开 Guest Tools → 打开我的电脑。也可在支持系统文件选择器的应用中选择「我的电脑」。</p>
 {{else}}<h2>首次连接</h2>
 {{if .Config.DirectFiles}}<form id="direct" action="{{.Path}}?ui=direct&amp;pid={{.Task.PID}}" method="post"><button type="submit" id="installTools">安装 Guest Tools 0.4</button><p role="status"></p></form>{{end}}
-<p>1　用虚拟机浏览器打开 <b style="user-select:all">http://10.0.2.2:17835/</b> 安装 Guest Tools 0.4。已装旧测试版需先卸载。</p>
+<p>1　{{if .Config.DirectFiles}}也可{{end}}用虚拟机浏览器打开 <b style="user-select:all">http://10.0.2.2:17835/</b> 安装 Guest Tools 0.4。旧版 0.3 需先卸载。</p>
 <p>2　打开 Guest Tools，输入配对码，点「配对电脑」，然后点「打开我的电脑」。</p>{{end}}
 {{if .PairCode}}<div class="line between"><b class="big" style="letter-spacing:3px;user-select:all">{{.PairCode}}</b><small>3 分钟内一次有效，请勿转发</small></div>{{end}}
 <form method="post" class="row" action="{{.Path}}"><button name="act" value="folder-pair">{{if .PairCode}}刷新配对码{{else if .Paired}}重新配对{{else}}生成配对码{{end}}</button>
@@ -383,9 +389,9 @@ progress:indeterminate{background-image:linear-gradient(90deg,transparent,#598af
 <small>配对后可访问这台虚拟机当前和以后开启的所有共享。只在可信虚拟机中使用，复制虚拟机后请撤销旧配对。</small>
 </div></section>{{else if and .Mount (not .Machine.Image)}}<div class="note">Guest Tools 连接不可用，请检查本机端口 17835 或改用 WebDAV。</div>{{end}}
 {{range .MoreShares}}<section><form class="between" method="post" action="{{$.Path}}"><input type="hidden" name="session" value="{{.Session}}"><b>{{.Folder}}</b><button name="act" value="folder-stop">停止共享</button></form><p>http://{{.Address}}/ · gbos · {{if .Writable}}可写{{else}}只读{{end}}</p><details><summary>显示密码</summary>{{.Password}}</details></section>{{end}}
-{{if .FolderNote}}<div class="note">{{.FolderNote}}</div>{{end}}
+
 {{if .Mount}}
-<section class="shelf"><div class="between"><h2>电脑文件夹已共享</h2><span class="pill {{if .Mount.Writable}}wait{{else}}ok{{end}}">{{if .Mount.Writable}}允许读写{{else}}只读{{end}}</span></div>
+<section class="shelf"><div class="between"><h2>访问记录与手动连接</h2><span class="pill {{if .Mount.Writable}}wait{{else}}ok{{end}}">{{if .Mount.Writable}}允许读写{{else}}只读{{end}}</span></div>
 <p style="overflow-wrap:anywhere">{{.Mount.Folder}}{{if .Saved}}　<small>★ 已收藏</small>{{end}}</p>
 <div id="traffic" class="traffic">
 <div><small>访问状态</small><strong>{{.Mount.State}}</strong></div>
@@ -400,8 +406,8 @@ progress:indeterminate{background-image:linear-gradient(90deg,transparent,#598af
 <form class="line between" method="post" action="{{.Path}}">
 <input type="hidden" name="session" value="{{.Mount.Session}}">
 <div class="row">{{if not .Saved}}<button name="act" value="folder-star">收藏目录</button>{{end}}
-<details><summary class="btn">重置密码</summary><p>共享地址不变，旧密码立即失效。需要在虚拟机内重新登录。</p><button name="act" value="folder-rotate">确认重置</button></details></div>
-<button class="danger" name="act" value="folder-close">停止共享</button></form></section>
+<details><summary class="btn">重置 WebDAV 密码</summary><p>共享地址不变，旧密码立即失效。需要在虚拟机内重新登录。</p><button name="act" value="folder-rotate">确认重置</button></details></div>
+</form></section>
 {{end}}
 {{if .Favorites}}
 <section><div class="between"><h2>常用目录</h2><small>{{len .Favorites}} / 5　·　{{if .Config.AutoShare}}开机只读共享{{else}}不自动开启{{end}}</small></div>
