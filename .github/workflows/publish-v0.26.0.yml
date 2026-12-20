@@ -1,0 +1,63 @@
+name: Publish GBOS v0.26.0 stable
+on:
+  push:
+    branches: [main]
+    paths: [.github/workflows/publish-v0.26.0.yml]
+permissions:
+  actions: read
+  contents: write
+concurrency: gbos-publish-v0-26-0
+jobs:
+  publish:
+    if: github.repository == 'U0Axuan/gbos-launcher' && github.ref == 'refs/heads/main'
+    runs-on: ubuntu-latest
+    timeout-minutes: 8
+    env:
+      GH_TOKEN: ${{ github.token }}
+      GH_REPO: U0Axuan/gbos-launcher
+      SOURCE: b77e3c71be68f5a148b641aab1e474b828049ebe
+      TAG: v0.26.0
+      PACKAGE_FILE: GBOS-Launcher-v0.26.0-windows-x64.zip
+    steps:
+      - uses: actions/checkout@11bd71901bbe5b1630ceea73d27597364c9af683
+        with:
+          fetch-depth: 6
+          persist-credentials: false
+      - name: Verify tested Windows build and publish stable release
+        shell: bash
+        run: |
+          set -euo pipefail
+          if gh release view "$TAG" >/dev/null 2>&1; then
+            echo 'Release exists, no changes made.'
+            exit 0
+          fi
+          git diff --exit-code "$SOURCE" HEAD -- . ':!*.md' ':!.github/workflows/files-smoke.yml' ':!.github/workflows/publish-v0.26.0.yml'
+          [[ "$(gh run view 50570178235 --json headSha,conclusion --jq '.headSha + ":" + .conclusion')" == "$SOURCE:success" ]]
+          [[ "$(gh api "repos/$GH_REPO/actions/artifacts/17343181333" --jq .digest)" == "sha256:4c690c2969e8c26689e37bdf92f50be9f0b10f4ecd59bc53e4ef78395e38f064" ]]
+          [[ "$(gh api "repos/$GH_REPO/actions/artifacts/17343181333" --jq '.workflow_run.id')" == "50570178235" ]]
+          gh api "repos/$GH_REPO/actions/artifacts/17343181333/zip" > "$PACKAGE_FILE"
+          echo "4c690c2969e8c26689e37bdf92f50be9f0b10f4ecd59bc53e4ef78395e38f064  $PACKAGE_FILE" > SHA256SUMS.txt
+          sha256sum -c SHA256SUMS.txt
+          unzip -q "$PACKAGE_FILE" -d dist
+          (cd dist && test -s SIGNATURE.txt && test -s README.md && sha256sum -c --strict SHA256SUMS.txt)
+          cat > notes.md <<'NOTES'
+          ## Windows x64 正式版 · 文件直传、ADB 和关机修复
+          正常关闭虚拟机和旧启动器，解压完整 ZIP，打开 GBOS-Launcher.exe。保留原虚拟机目录。休眠中的实例先用旧版恢复并正常关机。
+
+          - 直传文件在「文件 → 内部存储 → Download → GBOS」。同名另存，核对内容和系统索引后显示已校验。旧文件请在 Download 根目录按时间查找。
+          - 运行中打开「活动 → 本次启用 ADB」或「修复 ADB」，在 Android 内允许调试。旧版仍在运行可先解压到新目录，双击 GBOS-Repair.cmd。需要单台运行中的 GBOS、已有 ADB 转发和平台工具缓存。
+          - 保存工作后请求关机。ADB 未确认时尝试发送电源按键，请按提示在虚拟机内确认。超时不会强制断电。
+
+          Android 模拟器已验证同名中文文件传输和回读。Windows Googlebook 实机重连及电源响应待验证。
+          沿用已校验的 v0.26.0 体验包，包内说明保留体验版字样，已下载的用户无需重复更新。EXE 使用构建专用自签名证书，Windows 可能显示未知发布者。
+          NOTES
+          gh release create "$TAG" "$PACKAGE_FILE" SHA256SUMS.txt --target "$GITHUB_SHA" --latest --title "GBOS Launcher v0.26.0 正式版" --notes-file notes.md
+          [[ "$(gh api "repos/$GH_REPO/git/ref/tags/$TAG" --jq .object.sha)" == "$GITHUB_SHA" ]]
+          [[ "$(gh api "repos/$GH_REPO/releases/latest" --jq 'select(.draft==false and .prerelease==false) | .tag_name')" == "$TAG" ]]
+          gh release download "$TAG" -D verify
+          cd verify
+          cmp ../SHA256SUMS.txt SHA256SUMS.txt
+          sha256sum --check --strict SHA256SUMS.txt
+          unzip -q "$PACKAGE_FILE" -d contents
+          (cd contents && sha256sum --check --strict SHA256SUMS.txt)
+          gh release view "$TAG" --json url,assets --jq '.url, (.assets[] | [.name,.size,.digest] | @tsv)'
