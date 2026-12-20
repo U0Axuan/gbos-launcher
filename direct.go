@@ -31,7 +31,8 @@ func (s *server) directTransfer(w http.ResponseWriter, r *http.Request) {
 	var p parcel
 	var err error
 	mode := r.URL.Query().Get("mode")
-	if mode == "report" || mode == "console" {
+	report := mode == "report" || mode == "trialTerminal" || mode == "trialRoyale"
+	if report || mode == "console" {
 		p = parcel{Name: "report", data: []byte("report")}
 	} else if mode == "tools" {
 		if !verifiedTools() {
@@ -50,7 +51,7 @@ func (s *server) directTransfer(w http.ResponseWriter, r *http.Request) {
 		return
 	}
 
-	if mode != "console" && mode != "report" && mode != "tools" && mode != "push" && !(mode == "install" && strings.EqualFold(filepath.Ext(p.Name), ".apk")) {
+	if mode != "console" && !report && mode != "tools" && mode != "push" && !(mode == "install" && strings.EqualFold(filepath.Ext(p.Name), ".apk")) {
 		http.Error(w, "操作无效", 400)
 		return
 	}
@@ -77,7 +78,7 @@ func (s *server) directTransfer(w http.ResponseWriter, r *http.Request) {
 	for i := 0; i < 400; i++ {
 		if res, e := os.ReadFile(filepath.Join(base, "result")); e == nil && len(res) > 0 {
 			w.Header().Set("Content-Type", "text/plain; charset=utf-8")
-			if !(mode == "console" && strings.HasPrefix(string(res), "已请求打开") || mode == "report" && strings.HasPrefix(string(res), "Android 诊断") || mode == "tools" && strings.HasPrefix(string(res), "Guest Tools 已安装并打开") || mode == "push" && strings.HasPrefix(string(res), "已校验 · ") || mode == "install" && string(res) == "APK 已安装") {
+			if !(mode == "console" && strings.HasPrefix(string(res), "已请求打开") || report && strings.HasPrefix(string(res), "Android 诊断") || mode == "tools" && strings.HasPrefix(string(res), "Guest Tools 已安装并打开") || mode == "push" && strings.HasPrefix(string(res), "已校验 · ") || mode == "install" && string(res) == "APK 已安装") {
 				w.WriteHeader(http.StatusBadGateway)
 			}
 			w.Write(res)

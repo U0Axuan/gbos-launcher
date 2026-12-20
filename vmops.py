@@ -331,14 +331,22 @@ class USBStatus:
         self.waiting={}
 
     def poll(self,now,send):
+        if self.waiting and not self.retried and 5<=now-self.sent<15:
+            self.retried=True
+            for token,key in list(self.waiting.items()):
+                if key in ('CameraID','BluetoothID'):
+                    if send('qom-get',{'path':'/machine/peripheral/gb'+key,'property':'attached'},token+'-retry'):
+                        self.waiting[token+'-retry']=key
         if not self.targets or now<self.next:
             return
         self.next=now+20
         self.seq+=1
         self.waiting.clear()
+        self.retried=False
         self.sent=now
         queries=[(key,'qom-get',{'path':'/machine/peripheral/gb'+key,'property':'attached'})
                  for key,_,_ in self.targets]
+        if self.seq%2==0:queries.reverse()
         queries.extend((key,'human-monitor-command',{'command-line':cmd})
                        for key,cmd in [('host','info usbhost'),('bus','info usb')])
         for key,command,args in queries:
@@ -355,6 +363,7 @@ class USBStatus:
         key=self.waiting.pop(token,None)
         if not key:
             return
+        self.waiting={k:v for k,v in self.waiting.items() if v!=key}
         value=msg.get('return')
         hint=''
         if 'error' in msg:
@@ -764,7 +773,7 @@ def tool_users(run):
     return '、'.join(rows)+('（仅列前 6 位）' if len(ids)>6 else '')
 
 
-def crash_groups(logs):
+def crash_groups(logs,limit=8):
     """Keep only structured clues, never log messages, paths, or arguments."""
     import re
     groups={}
@@ -785,6 +794,9 @@ def crash_groups(logs):
             clues.append('Wayland 渲染器创建失败')
         if 'java.lang.Runtime.nativeLoad(' in line:
             clues.append('原生库加载阶段')
+        for marker in ('dlopen failed','cannot locate symbol','wrong ELF class','not accessible for the namespace','library not found','EGL_BAD_CONFIG','EGL_BAD_MATCH','VK_ERROR_INITIALIZATION_FAILED','VK_ERROR_INCOMPATIBLE_DRIVER'):
+            if marker in line and marker not in clues:
+                clues.insert(0,marker)
         code=re.search(r'AndroidRuntime:\s+([a-zA-Z][\w.]{2,60}): ([0-9]{1,4})\s*$',line)
         if code:
             clues.append(code[1]+' · 代码 '+code[2])
@@ -799,10 +811,53 @@ def crash_groups(logs):
                 if key in line.lower() and key not in clues:
                     clues.append(key)
     return [name+' · '+(' → '.join(clues[:12]) or '只有进程名，未捕获异常类型')
-            for name,clues in reversed(list(groups.items())[-8:])]
+            for name,clues in reversed(list(groups.items())[-limit if limit else 0:])]
 
 
-def android_report(adb,addr):
+def app_trial(mode,run):
+    import re
+    pkg={'trialTerminal':'com.android.virtualization.terminal','trialRoyale':'com.supercell.clashroyale'}[mode]
+    def shell(*args,timeout=5):
+        return run('shell',*args,timeout=timeout)
+    rc,user=shell('am','get-current-user')
+    if rc or not user.isdigit():
+        return '无法确定当前 Android 用户'
+    rc,activity=shell('cmd','package','resolve-activity','--brief','--user',user,
+                      '-a','android.intent.action.MAIN','-c','android.intent.category.LAUNCHER','-p',pkg)
+    component=activity.splitlines()[-1] if activity else ''
+    if rc or not re.fullmatch(re.escape(pkg)+r'/[a-zA-Z0-9_.]+',component):
+        return '用户 '+user+' 未找到可启动入口，请确认应用已安装并启用'
+    rows=['Android 诊断 · 用户 '+user+' · '+pkg]
+    if mode=='trialTerminal':
+        rc,kvm=shell('ls','/dev/kvm')
+        rows.append('KVM · '+('缺少 /dev/kvm，Linux 虚拟机启动受阻' if rc and 'No such file' in kvm else
+                             '节点存在，使用权限未验证' if not rc else '无法验证访问权限'))
+    rc,stamp=shell('date','+%s.%N')
+    stamp=stamp[:14] if re.fullmatch(r'\d{10}\.\d{3,9}',stamp) else ''
+    if rc or not re.fullmatch(r'\d{10}\.\d{3}',stamp):
+        return '无法读取客体时间，未重启应用'
+    rc,out=shell('am','start','-S','-W','--user',user,'-n',component,timeout=16)
+    rows.append('已发起冷启动' if not rc and 'Status: ok' in out else '启动未确认，检查本次退出记录')
+    time.sleep(10)
+    rc,pids=shell('pidof',pkg)
+    rows.append('采样时主进程仍在，需确认界面可用' if not rc and pids else
+                '采样时未找到主进程' if rc==1 and not pids else '进程状态未知')
+    rc,logs=shell('logcat','-b','crash','-d','-T',stamp,'-v','threadtime')
+    targets=[x for x in crash_groups(logs,limit=None) if x.startswith((pkg+' · ',pkg+':'))] if not rc else []
+    rows.extend(targets or ['本次未采集到目标崩溃栈' if not rc else '无法读取崩溃缓冲区'])
+    rc,history=shell('dumpsys','activity','exit-info',pkg)
+    if not rc:
+        for record in history.split('ApplicationExitInfo #')[1:]:
+            ts=re.search(r'\btimestamp=(\d{13})\b',record)
+            reason=re.search(r'\breason=(\d+)\s*\(([A-Za-z_ ]{1,40})\)',record)
+            uid=re.search(r'\brealUid=(\d+)\b',record)
+            if ts and int(ts[1])>=int(stamp.replace('.','')) and reason and reason[1]!='10' and re.search(r'\bprocess='+re.escape(pkg)+r'\s',record) and uid and int(uid[1])//100000==int(user):
+                rows.append('退出原因 · '+reason[2])
+                break
+    return '\n'.join(rows)
+
+
+def android_report(adb,addr,mode="report"):
     import re
     def run(*args,timeout=4):
         try:
@@ -810,6 +865,7 @@ def android_report(adb,addr):
             return p.returncode,(p.stdout if not p.returncode else p.stderr).strip()
         except (OSError,subprocess.TimeoutExpired):
             return 1,''
+    if mode!="report":return app_trial(mode,run)
     def read(*args):
         rc,out=run('shell',*args)
         return '' if rc or 'SecurityException' in out else out
@@ -967,7 +1023,7 @@ def guest_tools(adb, addr, payload, automatic_user=None, stop=None):
 def direct_file(adb, addr, inbox, pid):
     import re
     owner,mode,name=(inbox/'request').read_text(encoding='utf-8').splitlines()
-    if owner!=str(pid) or not re.fullmatch(r'[\w][\w. -]{0,119}',name) or mode not in ('push','install','tools','report','console'):
+    if owner!=str(pid) or not re.fullmatch(r'[\w][\w. -]{0,119}',name) or mode not in ('push','install','tools','report','console','trialTerminal','trialRoyale'):
         raise ValueError('无效会话')
     def call(*args,timeout=8):
         return subprocess.run([adb,*args],capture_output=True,text=True,errors='replace',check=True,timeout=timeout).stdout.strip()
@@ -977,8 +1033,8 @@ def direct_file(adb, addr, inbox, pid):
         subprocess.Popen([adb,'-s',addr,'shell','-tt'],creationflags=subprocess.CREATE_NEW_CONSOLE,
                          close_fds=True,cwd=Path(adb).parent)
         return '已请求打开 Android 命令行，输入 exit 退出'
-    if mode=='report':
-        return android_report(adb,addr)
+    if mode in ('report','trialTerminal','trialRoyale'):
+        return android_report(adb,addr,mode)
     if mode=='tools':
         return guest_tools(adb,addr,inbox/'payload')
     call('connect',addr)

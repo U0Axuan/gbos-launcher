@@ -239,3 +239,5 @@ Tools 0.6 ACS 证书核对通过，验证 0.5 配对保留和前台麦克风测�
 0.28.0：ACS 签名 50600364830，Android 50600474939 验证配对保留、录音测试 143616 个采样、直传及升级。本地 102 项 Python 测试、Go race/vet、四种界面尺寸和模拟 USB 选择通过。WHPX 上游配置关闭 VMX/SVM，未强制打开。未宣称修复应用崩溃。
 0.29.0：修复 RGB/IR 复合设备识别。按物理设备计数，新增 Windows 驱动和 UsbDk 状态、QEMU info usbhost/usb 分层监测及 Android USB 枚举。
 0.29.1：QMP 按对象读取 USBDevice.attached，区分 false、查询错误、超时和过期，列表作补充。 Python 104 项、Go race、双平台 vet 和 Linux QEMU USB 模拟设备实测通过。Windows 真机待验。
+
+0.30.0 测试 · 已接入两款应用的单独冷启动复测、退出记录筛选和 USB 超时重试。107 项 Python、Go race、Windows vet、QEMU 控制通道冒烟通过。尚未验证 Android 真机。

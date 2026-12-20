@@ -100,3 +100,42 @@ E AndroidRuntime: gfsqezd.ay: 02
         u.receive({'id':'usb-CameraID2','error':{'class':'DeviceNotFound'}},23)
         u.receive({'id':'usb-bus2','error':{'class':'CommandNotFound'}},23)
         self.assertIn('设备对象未找到',u.summary(24))
+
+class AppTrial(unittest.TestCase):
+    @patch('vmops.time.sleep')
+    def test_user_target(self,sleep):
+        for mode,pkg in [('trialRoyale','com.supercell.clashroyale'),('trialTerminal','com.android.virtualization.terminal')]:
+            def run(_,cmd,*a,**kw):
+                if cmd=='am' and a[0]=='start':
+                    self.assertIn('10',a)
+                    self.assertEqual(a[-1],pkg+'/.Main')
+                    return 0,'Status: ok'
+                if cmd=='logcat':
+                    self.assertIn('1797555555.123',a)
+                    return 0,'Process: other.app\nSIGSEGV\nFATAL EXCEPTION: main\nProcess: '+pkg+'\ndlopen failed: cannot locate symbol private-text'
+                return {'am':(0,'10'),'cmd':(0,pkg+'/.Main'),'ls':(1,'No such file'),
+                        'date':(0,'1797555555.123456789'),'pidof':(1,''),
+                        'dumpsys':(0,'ApplicationExitInfo #0 timestamp=1797555555999 process='+pkg+' realUid=1010001 reason=4 (CRASH)')}[cmd]
+            r=v.app_trial(mode,run)
+            self.assertIn('cannot locate symbol',r)
+            self.assertIn('退出原因 · CRASH',r)
+            self.assertNotIn('other.app',r)
+            self.assertNotIn('private-text',r)
+            self.assertEqual('缺少 /dev/kvm' in r,mode=='trialTerminal')
+
+    def test_wrong_component(self):
+        run=Mock(side_effect=[(0,'10'),(0,'other/.Main')])
+        self.assertIn('未找到',v.app_trial('trialRoyale',run))
+        self.assertEqual(run.call_count,2)
+
+    def test_retry_isolated(self):
+        u=v.USBStatus(dict(CameraID='17EF:482F',BluetoothID='8087:0032'))
+        send=Mock(return_value=True)
+        u.poll(0,send)
+        u.receive({'id':'usb-CameraID1','return':False},1)
+        u.poll(6,send)
+        self.assertEqual(send.call_count,5)
+        u.receive({'id':'usb-BluetoothID1-retry','return':True},7)
+        u.receive({'id':'usb-BluetoothID1','return':False},8)
+        self.assertIn('未挂接',u.summary(9).splitlines()[0])
+        self.assertIn('已挂接',u.summary(9).splitlines()[1])

@@ -312,7 +312,10 @@ document.addEventListener('submit',async e=>{
   if(form.dataset.sending)return;
   const f=form.querySelector('input')?.files[0], status=form.querySelector('p');
   const terminal=e.submitter?.id==='androidConsole';
-  const report=e.submitter?.id==='androidReport';
+  const trial=['trialTerminal','trialRoyale'].includes(e.submitter?.id)?e.submitter.id:'';
+  const report=!!trial||e.submitter?.id==='androidReport';
+  if(trial&&!confirm('请先保存工作。将关闭并重新打开'+(trial==='trialTerminal'?' Linux 终端':'皇室战争')+'，等待 10 秒后读取本次崩溃摘要。不会清除应用数据。'))return;
+  if(report)form.querySelector('#saveReport').hidden=true;
   const tools=e.submitter?.id==='installTools';
   if(tools&&!confirm('为当前 Android 用户安装并打开 Guest Tools 0.6？不会自动卸载旧版。'))return;
   if(!terminal&&!tools&&!report&&(!f || f.size>32*1024*1024 || !f.size)){status.textContent='请选择非空且不超过 32 MiB 的文件';return;}
@@ -320,9 +323,9 @@ document.addEventListener('submit',async e=>{
   if(install&&!confirm('确定安装 '+f.name+' 到当前虚拟机？请仅安装可信来源应用。'))return;
   const data=terminal||tools||report?null:new FormData(form);
   form.dataset.sending='yes';
-  status.textContent=terminal?'正在打开 Android 命令行…':report?'正在读取设备和最近崩溃摘要…':tools?'正在为当前用户安装并打开 Guest Tools，请查看虚拟机内的提示…':install?'正在安装…':'正在传输并校验 Android 文件…';
+  status.textContent=terminal?'正在打开 Android 命令行…':trial?'正在重新启动应用并检查本次崩溃…':report?'正在读取设备和最近崩溃摘要…':tools?'正在为当前用户安装并打开 Guest Tools，请查看虚拟机内的提示…':install?'正在安装…':'正在传输并校验 Android 文件…';
   try{
-    const r=await fetch(form.action+'&mode='+(terminal?'console':report?'report':tools?'tools':install?'install':'push'),{method:'POST',body:data});
+    const r=await fetch(form.action+'&mode='+(terminal?'console':report?(trial||'report'):tools?'tools':install?'install':'push'),{method:'POST',body:data});
     status.textContent=(r.ok||tools?'':'未确认成功 · ')+await r.text();status.style.whiteSpace="pre-wrap";status.style.overflowWrap="anywhere";status.style.userSelect="text";
     if(report && r.ok){const save=form.querySelector('#saveReport');save.hidden=false;save.dataset.report=status.textContent;}
   }catch{status.textContent='连接中断，请检查客体后再重试';}
