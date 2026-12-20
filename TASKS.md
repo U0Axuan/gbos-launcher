@@ -189,3 +189,5 @@ P0 待实机续跑 · Linux 终端验证 KVM 与 Wayland，皇室战争核对本
 - [ ] Windows + Android 用户 10 验证两次冷启动的启动日志、退出原因；终端进入 Linux shell，游戏进入主界面。检查 USB 真实枚举、相机画面、蓝牙及麦克风录音。通过前暂停功能迭代。
 - [x] 首次构建 VirGL 前已选蓝牙设备时保留厂商服务和权限配置，终端复测列出图形属性。
 - [ ] 用隔离的新安装目录验证 8087:0032 在 Windows、QEMU、Android 三层的状态及实际配对。旧盘不自动更换基础盘。终端复测检查 EGL、Vulkan HAL、ANGLE 属性和本次启动日志。
+- [x] 旧 VirGL 独立修复副本命令及真实 QCOW2 分区回归。
+- [ ] Windows 上使用完整 GBVENDOR 运行 repair_virgl.py，验收副本启动、应用数据、蓝牙配对和切回原目录。尚未集成启动器。

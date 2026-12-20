@@ -247,3 +247,5 @@ Tools 0.6 ACS 证书核对通过，验证 0.5 配对保留和前台麦克风测�
 2026-12-20 · 基于 caf9854，vmops.py 与 test_media.py 修复 ADB 超时误判、Android 本地时间退出记录漏报和 QMP 重试被迟到错误取消。python -m unittest test_media 17 项通过。未连接用户 Windows 主机或客体，未验证应用恢复与 USB 透传。下一步按 TASKS.md 的 P0 项实测，未发版。
 
 2026-12-20 · 基于 b698c0b。gpu_builder.py、manager.py 修复已选择蓝牙时仍清空服务的问题，仅影响首次构建。vmops.py 补充系统蓝牙声明缺失提示及终端图形属性。test_gpu.py、test_media.py 等四个模块共 51 项通过，缺少 qemu-img / qemu-io 跳过 3 项，构建脚本 sh -n 通过。未构建完整镜像，未验证实机，未发布。现有镜像的服务恢复及两款应用闪退仍待处理。
+
+2026-12-20 · 627d8f9 后续。repair_virgl.py、test_repair_virgl.py、VIRGL_REPAIR.md 已加入独立副本修复流程。QEMU 10.0.13，python -B -m unittest discover 共 60 项通过，无跳过。新测试使用小型真实 QCOW2 和模拟厂商构建，按客体可见内容分块核验。未运行完整镜像构建、Windows 及 Android 实机验收，未发版。后续按 TASKS.md 续跑。
