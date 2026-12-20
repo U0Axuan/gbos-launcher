@@ -154,3 +154,4 @@
 - [x] 直传按前台用户落盘，校验内容、索引、重名和完整路径
 - [ ] Windows 实机验证旧版会话重连与 Googlebook 电源响应
 - [ ] 单独核验上游 20261218 QEMU 与 WHPX、VirGL
+- [x] v0.26.0 正式发布并验证 GitHub Latest 及 ZIP、EXE、APK、CMD

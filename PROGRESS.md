@@ -222,3 +222,4 @@ Android 15 API 35 测试 50566921425 成功。实际安装 0.4 APK，在应用�
 ## 0.26.0 修复体验版
 vmops.py、direct.go、workbench.js 和 rescue.ps1。95 项 Python 测试、Go race/vet、4 种 Chromium 尺寸、Linux QEMU 运行中增加转发及电源回退通过。Android 模拟器以非 root 连传两份同名中文文件，内容和索引均通过。Windows 实机会话仍待验证。上游跟踪提示新构建，暂保留已验证的 20261213。操作见 README.md。
 发布检查点：使用 50570178235 的签名包，Android 50570178194 回读通过。
+正式版 v0.26.0 发布任务 50570810838 成功，Latest 和下载回验均通过，ZIP SHA256 4c690c2969e8c26689e37bdf92f50be9f0b10f4ecd59bc53e4ef78395e38f064。
