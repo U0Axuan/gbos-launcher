@@ -43,6 +43,7 @@ public class Tools extends Activity {
             finally{if(c!=null)c.disconnect();}
         }).start();
     }
+    private InputCheck inputs;
     private LinearLayout panel;
     private EditText address,text;
     void button(String name, Runnable fn){
@@ -57,7 +58,7 @@ public class Tools extends Activity {
         state.setTextSize(19);
         Runnable update=()->state.setText(HostFiles.prefs(this).contains("key")?"已配对 · 在系统文件选择器中打开「我的电脑」":"电脑文件夹 · 输入启动器显示的 8 位配对码");
         update.run();panel.addView(state);
-        EditText code=new EditText(this);code.setSingleLine();code.setHint("首次使用 0.5 请重新配对");
+        EditText code=new EditText(this);code.setSingleLine();code.setHint("首次使用或更换电脑时填写");
         code.setInputType(android.text.InputType.TYPE_CLASS_NUMBER);code.setSaveEnabled(false);panel.addView(code);
         button("配对电脑",()->{
             String pin=code.getText().toString().trim();
@@ -76,7 +77,15 @@ public class Tools extends Activity {
             catch(ActivityNotFoundException e){Toast.makeText(this,"请从文件管理器中访问我的电脑",0).show();}
         });
         button("忘记电脑",()->{HostFiles.prefs(this).edit().clear().apply();HostFiles.changed(this);update.run();});
-        TextView title=new TextView(this);title.setTextSize(21);title.setText("GBOS Guest Tools 0.5 · 临时互传");panel.addView(title);
+        TextView media=new TextView(this);
+        inputs=new InputCheck(this,media);
+        panel.addView(media);
+        button("测试麦克风 · 3 秒",inputs::start);
+        button("打开系统相机检查画面",()->{
+            try{startActivity(new Intent(android.provider.MediaStore.INTENT_ACTION_STILL_IMAGE_CAMERA));}
+            catch(RuntimeException e){media.setText("未找到可用的系统相机，请检查 USB 透传");}
+        });
+        TextView title=new TextView(this);title.setTextSize(21);title.setText("GBOS Guest Tools 0.6 · 临时互传");panel.addView(title);
         address=new EditText(this);address.setHint("输入电脑「连接 → 临时互传」的地址");
         address.setText(endpoint);address.setSingleLine();address.setSaveEnabled(false);panel.addView(address);
         text=new EditText(this);text.setHint("在这里输入或粘贴文字");text.setMinLines(3);panel.addView(text);
@@ -128,6 +137,12 @@ public class Tools extends Activity {
         super.onWindowFocusChanged(focus);
         ClipSync.focus(focus);
     }
-    protected void onPause(){ClipSync.focus(false);super.onPause();}
+    public void onRequestPermissionsResult(int code,String[] permissions,int[] grants){
+        super.onRequestPermissionsResult(code,permissions,grants);
+        if(code==InputCheck.REQUEST){
+            Toast.makeText(this,grants.length>0 && grants[0]==0?"已允许，请再次点测试麦克风":"未允许录音，测试未启动",1).show();
+        }
+    }
+    protected void onPause(){inputs.cancel();ClipSync.focus(false);super.onPause();}
     protected void onDestroy(){if(isFinishing())ClipSync.stop();super.onDestroy();}
 }
