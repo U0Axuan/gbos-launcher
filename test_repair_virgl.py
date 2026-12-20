@@ -98,3 +98,18 @@ class Clone(unittest.TestCase):
         self.assertEqual(before,self.digest())
         self.assertFalse(self.target.exists())
         self.assertFalse(list(self.root.parent.glob('.gbos-bt-*')))
+
+class ManagedClone(unittest.TestCase):
+    def test_modes(self):
+        from unittest.mock import patch
+        for mode in ('clone-bt','clone-pastel'):
+            with tempfile.TemporaryDirectory() as tmp, patch.object(r.manager,'find_qemu',return_value=Path(tmp)), patch.object(r.manager,'prepare_gpu') as prepare, patch.object(r,'repair') as clone:
+                root=Path(tmp)
+                cfg={'Target':str(root/'dest'),'China':True}
+                r.manager.run(root,mode,cfg)
+                args=clone.call_args.args
+                self.assertEqual(args[1],root/'dest')
+                args[3](root/'stage',args[2])
+                self.assertTrue(prepare.call_args.args[2]['BluetoothID'])
+                self.assertEqual(prepare.call_args.kwargs['pastel'],mode=='clone-pastel')
+                self.assertNotIn('BluetoothID',cfg)

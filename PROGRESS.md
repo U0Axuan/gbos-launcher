@@ -251,3 +251,5 @@ Tools 0.6 ACS 证书核对通过，验证 0.5 配对保留和前台麦克风测�
 2026-12-20 · 627d8f9 后续。repair_virgl.py、test_repair_virgl.py、VIRGL_REPAIR.md 已加入独立副本修复流程。QEMU 10.0.13，python -B -m unittest discover 共 60 项通过，无跳过。新测试使用小型真实 QCOW2 和模拟厂商构建，按客体可见内容分块核验。未运行完整镜像构建、Windows 及 Android 实机验收，未发版。后续按 TASKS.md 续跑。
 
 2026-12-20 · 基于 a612b47。gpu_builder.py、manager.py、repair_virgl.py 增加可选 Pastel 副本，vmops.py 终端复测区分 Vulkan 枚举结果与配置声明。test_gpu.py、test_media.py 新增 6 项。python -B -m unittest discover 共 66 项通过，构建脚本 sh -n 通过。测试使用模拟厂商文件和真实 QCOW2 小盘，未构建完整 Android 镜像，未发布。实机步骤见 VIRGL_REPAIR.md。
+
+2026-12-20 · 0.31.0 兼容性测试版。存储页接入蓝牙和 Pastel 副本，沿用目录冲突检查、实例锁及下载校验。129 项 Python 测试、Go race、Linux 和 Windows vet、Windows amd64 交叉构建、内嵌 Python 与 EXE 资源和更新包测试通过。首次 /tmp 不足已换至工作盘，补入原有 syso 后复测通过。Windows 实机及完整 Android 镜像待验收。

@@ -25,10 +25,17 @@ var vmops string
 //go:embed gpu_builder.py
 var gpuBuilder string
 
+//go:embed repair_virgl.py
+var repairSource string
+
 func workerScript() string {
 	embedded := "GBOS_TOOLS_B64 = \"" + base64.StdEncoding.EncodeToString(guestAPK) + "\"\n"
 	src := strings.Replace(manager, "from vmops import monitor, xsave_cmdline, disk_op, launch_vm, migration, UnconfirmedShutdown, AcceleratorError, check_accelerator_error", vmops, 1)
 	src = strings.Replace(src, "from gpu_builder import GPU_PACKAGES, gpu_build, GROW_PACKAGES, gpu_ramdisk", gpuBuilder, 1)
+	_, body, _ := strings.Cut(repairSource, "# BEGIN CLONE CORE")
+	body, _, _ = strings.Cut(body, "# END CLONE CORE")
+	src = strings.Replace(src, "    from repair_virgl import repair", "", 1)
+	src = strings.Replace(src, "def clone_virgl(", strings.ReplaceAll(body, "manager.PIN", "PIN")+"\ndef clone_virgl(", 1)
 	return embedded + strings.Replace(src, "from vault import vault_action", strings.Replace(vaultSource, "from vmops import check_disks, disk_op", "", 1), 1)
 }
 
@@ -203,7 +210,12 @@ func (s *server) manage(r *http.Request) {
 		s.status = "请先完成标准安装并确认独立用户盘。"
 		return
 	}
-	if action == "migrate" {
+	clone := action == "clone-bt" || action == "clone-pastel"
+	if clone && (s.machine().Image != "" || c.SoftwareGPU || !filesExist(s.home, "prepared/base-virgl.qcow2", "prepared/userdata-virgl.qcow2") || f("trust") != "yes") {
+		s.status = "请使用已有 VirGL 用户盘，确认关闭虚拟机并信任构建工具。"
+		return
+	}
+	if action == "migrate" || clone {
 		if f("copy") != "yes" || !filepath.IsAbs(base) || strings.HasPrefix(base, `\\`) || !filesExist(s.home, ".version", "install.ps1", "launcher/launch_googlebook.py", "prepared/vm.json", "prepared/base.qcow2") {
 			s.status = "请确认迁移并选择有效的本机父目录。"
 			return
@@ -239,11 +251,11 @@ func (s *server) manage(r *http.Request) {
 		s.status = err.Error()
 		return
 	}
-	if !maintenance && !vault && action != "migrate" && action != "update" && !c.TCG && hostBlock(s.hostInfo) != "" {
+	if !maintenance && !vault && !clone && action != "migrate" && action != "update" && !c.TCG && hostBlock(s.hostInfo) != "" {
 		s.status = hostBlock(s.hostInfo)
 		return
 	}
-	if !maintenance && !vault && action != "migrate" && action != "update" {
+	if !maintenance && !vault && !clone && action != "migrate" && action != "update" {
 		if n, e := diskAvailable(s.home); e == nil {
 			if msg := diskWarning(n, action != "fyde" && freshInstall(s.home)); msg != "" && f("space") != "yes" {
 				s.status = msg
@@ -356,6 +368,10 @@ func (s *server) manage(r *http.Request) {
 				}
 				s.status = fixFor(s.installFault).Title
 			}
+			return
+		}
+		if clone {
+			s.status = "副本校验完成，当前目录未切换。请在存储页切换到父目录 " + base + " 进行测试。"
 			return
 		}
 		if action == "migrate" {

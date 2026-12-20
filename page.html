@@ -516,6 +516,16 @@ progress:indeterminate{background-image:linear-gradient(90deg,transparent,#598af
 {{if .Warning}}<div class="note">{{.Warning}}</div>{{end}}
 <p class="line">首次安装建议预留 40 GiB。恢复镜像、虚拟磁盘和便携 Python 都保存在选定位置。配置与日志仍在当前用户目录。</p></section>
 {{if .Installed}}
+{{if and .UserDisk (not .Machine.Image) (not .Config.SoftwareGPU)}}
+<section><h2>VirGL 兼容性副本</h2>
+<p>保留原虚拟机，新副本恢复蓝牙服务。选择 Vulkan 测试时，还会保留 SwiftShader 软件驱动。两种模式都使用 Mesa EGL。</p>
+<form method="post" action="{{.Path}}"><fieldset {{if or .Busy .Unclean}}disabled{{end}}>
+<label>新副本的父目录<input type="text" name="base" value="{{.Pending}}" placeholder="E:&#92;GBOS-Test" required></label>
+<p>目标下的 GBOS Launcher&#92;VM 必须尚不存在。请预留一份完整副本和构建空间。旧 VirGL 快照只保留在原目录，完成后手动切换位置。</p>
+<label><input type="checkbox" name="copy" value="yes" required>已正常关机，确认目标目录可信并已备份重要数据</label>
+<label><input type="checkbox" name="trust" value="yes" required>同意下载并运行经校验的构建工具</label>
+<div class="row"><button name="act" value="clone-bt">创建蓝牙副本</button><button name="act" value="clone-pastel">创建蓝牙 + Vulkan 副本</button><button name="act" value="browse" formnovalidate>浏览文件夹</button></div>
+</fieldset></form></section>{{end}}
 <section><h2>迁移当前虚拟机</h2><p>先关闭虚拟机，再选择一个新的父目录。复制虚拟机、用户盘和本地 QEMU 后，逐个文件校验并检查磁盘依赖。校验成功才切换，原目录保留。</p>
 <form method="post" action="{{.Path}}"><fieldset {{if or .Busy .Unclean}}disabled{{end}}>
 <label>迁移到<input type="text" name="base" value="{{.Pending}}" placeholder="E:&#92;VirtualMachines" required></label>

@@ -1,4 +1,8 @@
-# GBOS Launcher 0.30.1 · Windows x64 兼容性测试版
+# GBOS Launcher 0.31.0 · Windows x64 兼容性测试版
+
+## VirGL 兼容性副本
+
+已有 VirGL 用户盘时，正常关机后进入「存储与恢复 → VirGL 兼容性副本」。可创建蓝牙副本或蓝牙 + Vulkan 副本。完成后手动切换，原目录和旧快照保留。Vulkan 使用 SwiftShader 软件驱动。Linux 终端及皇室战争闪退仍需实机验证。详见 [副本说明](VIRGL_REPAIR.md)。
 
 ## 外设和应用兼容性
 

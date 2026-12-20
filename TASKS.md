@@ -193,3 +193,5 @@ P0 待实机续跑 · Linux 终端验证 KVM 与 Wayland，皇室战争核对本
 - [ ] Windows 上使用完整 GBVENDOR 运行 repair_virgl.py，验收副本启动、应用数据、蓝牙配对和切回原目录。尚未集成启动器。
 - [x] 副本可选 --pastel，增加 Vulkan 设备枚举及缺少构建确认时的保护。
 - [ ] 按 VIRGL_REPAIR.md 对照验证真实镜像容量、SwiftShader 枚举、GLES、终端及游戏。硬件 Vulkan 与应用恢复未验证。
+- [x] 0.31.0 存储页接入两种 VirGL 副本，使用内嵌脚本，成功后由用户选择切换。
+- [ ] 验证 GitHub 预发布资产及 Windows 原机两组副本，核对终端、游戏和蓝牙。

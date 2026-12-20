@@ -34,7 +34,7 @@ func TestEmbeddedPython(t *testing.T) {
 		t.Skip("python3 not on PATH")
 	}
 	cmd := exec.Command(python, "-I", "-X", "utf8", "-u", "-")
-	cmd.Stdin = strings.NewReader("__name__ = 'worker_check'\n" + workerScript() + "\nassert callable(launch_vm) and callable(migration) and callable(gpu_build)\n")
+	cmd.Stdin = strings.NewReader("__name__ = 'worker_check'\n" + workerScript() + "\nassert callable(launch_vm) and callable(migration) and callable(gpu_build) and callable(repair) and callable(clone_virgl)\n")
 	if b, e := cmd.CombinedOutput(); e != nil {
 		t.Fatalf("%v: %s", e, b)
 	}

@@ -11,6 +11,7 @@ from gpu_builder import gpu_region
 from vmops import disk_op, migration, check_mobile_virgl
 
 
+# BEGIN CLONE CORE
 def compare_region(tool, left, right, offset, length):
     if not length:
         return
@@ -49,7 +50,7 @@ def disk_size(tool, path, parent):
     return info['virtual-size']
 
 
-def repair(root, target, tool, build):
+def repair(root, target, tool, build, progress=None):
     root, target = root.resolve(), target.absolute()
     resolved = target.resolve()
     if (target.exists() or target.is_symlink() or resolved == root or
@@ -68,7 +69,7 @@ def repair(root, target, tool, build):
     with tempfile.TemporaryDirectory(dir=target.parent,prefix='.gbos-bt-') as tmp:
         scratch = Path(tmp)
         clone = scratch/'VM'
-        migration(root,clone,tool,lambda msg,**kw: print(msg,flush=True))
+        migration(root,clone,tool,progress or (lambda msg,**kw: print(msg,flush=True)))
         folder = clone/'prepared'
         base = folder/'base-virgl.qcow2'
         user = folder/'userdata-virgl.qcow2'
@@ -88,6 +89,8 @@ def repair(root, target, tool, build):
         if disk_size(tool,base,'base.qcow2') != base_size:
             raise ValueError('新基础盘容量不一致')
         (scratch/user.name).rename(user)
+        if progress:
+            progress('正在逐段核验厂商分区和用户数据')
         check_mobile_virgl(folder,tool)
         if disk_size(tool,user,base.name) != size:
             raise ValueError('用户盘容量变化')
@@ -101,6 +104,7 @@ def repair(root, target, tool, build):
         clone.rename(target)
 
 
+# END CLONE CORE
 def main():
     parser = argparse.ArgumentParser(description='在新目录重建 VirGL 蓝牙服务配置，保留原 VM')
     parser.add_argument('source', type=Path)
