@@ -43,6 +43,7 @@ type folderShare struct {
 }
 
 func (s *server) unmount() {
+	s.stopBridge()
 	for _, m := range append(s.additional, s.mount) {
 		if m != nil {
 			m.stop()
@@ -132,6 +133,7 @@ func (s *server) mountFolder(dir string, writable bool) string {
 		s.additional = append(s.additional, s.mount)
 	}
 	s.mount = m
+	s.startBridge()
 	s.folderDraft = dir
 	go func() {
 		m.httpd.Serve(ln)

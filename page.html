@@ -328,6 +328,7 @@ progress:indeterminate{background-image:linear-gradient(90deg,transparent,#598af
 {{if .Task.VM}}
 <div class="grid"><section><div class="between"><h2>连接</h2><a href="{{.Path}}?tab=folders">管理 →</a></div>
 <div class="between line"><a href="{{.Path}}?tab=folders">共享文件夹</a><small>{{if .Mount}}{{if .Mount.Writable}}{{.Mount.State}} · 读写{{else}}{{.Mount.State}} · 只读{{end}}{{else}}未开启{{end}}</small></div>
+{{if not .Config.Offline}}<form class="row" method="post" action="{{.Path}}"><button name="act" value="folder-quick">选择文件夹并只读共享…</button></form>{{end}}
 <div class="between line"><a href="{{.Path}}?tab=share">临时互传</a><small>{{if .Sharing}}已开启{{else}}未开启{{end}}</small></div></section>
 <section><div class="between"><h2>运行概况</h2><a data-panel="activity" href="{{.Path}}?tab=tasks">详细信息 →</a></div>
 {{if .Task.Sampled}}<div class="between line">主机 CPU 占比<b>{{.Task.CPUPercent}}%</b></div><div class="between line">常驻内存<b>{{.Task.Resident}} MiB</b></div>{{else}}<p>正在等待进程采样。</p>{{end}}</section></div>
@@ -364,6 +365,23 @@ progress:indeterminate{background-image:linear-gradient(90deg,transparent,#598af
 
 {{if and .Status (not .Busy) (ne .Status .Help.Title)}}<div class="note">{{.Status}}　<a data-panel="activity" href="{{.Path}}?tab=tasks">查看活动 →</a></div>{{end}}
 {{else if eq .Tab "folders"}}
+<section class="shelf"><h2>共享电脑文件夹</h2>
+{{if and .Task.VM (not .Config.Offline)}}<p>选好目录立即共享。默认只读，不会删除或改动电脑文件。</p>
+<form class="row" method="post" action="{{.Path}}"><button class="primary" name="act" value="folder-quick">选择文件夹并共享…</button><button name="act" value="folder-public">共享 GBOS Shared</button></form>
+<small>第二个按钮会在用户主目录创建或使用 GBOS Shared，并共享其中已有的全部文件。</small>
+{{else if .Config.Offline}}<p>请在虚拟机配置中关闭「离线运行」，再重新启动。</p>{{else}}<a class="btn" href="{{.Path}}">先启动虚拟机 →</a>{{end}}
+{{if not .Machine.Image}}<form class="between line" method="post" action="{{.Path}}"><small>下次启动时只读共享全部收藏目录</small><input type="hidden" name="enabled" value="{{if .Config.AutoShare}}no{{else}}yes{{end}}"><button name="act" value="folder-auto">{{if .Config.AutoShare}}关闭自动共享{{else}}开启自动共享{{end}}</button></form>{{end}}</section>
+{{if .Bridge}}<section><div id="pairState" aria-live="polite">
+{{if .Paired}}<h2>电脑已配对</h2><p>在虚拟机打开 Guest Tools → 打开我的电脑。也可在支持系统文件选择器的应用中选择「我的电脑」。</p>
+{{else}}<h2>首次连接</h2>
+{{if .Config.DirectFiles}}<form id="direct" action="{{.Path}}?ui=direct&amp;pid={{.Task.PID}}" method="post"><button type="submit" id="installTools">安装 Guest Tools 0.4</button><p role="status"></p></form>{{end}}
+<p>1　用虚拟机浏览器打开 <b style="user-select:all">http://10.0.2.2:17835/</b> 安装 Guest Tools 0.4。已装旧测试版需先卸载。</p>
+<p>2　打开 Guest Tools，输入配对码，点「配对电脑」，然后点「打开我的电脑」。</p>{{end}}
+{{if .PairCode}}<div class="line between"><b class="big" style="letter-spacing:3px;user-select:all">{{.PairCode}}</b><small>3 分钟内一次有效，请勿转发</small></div>{{end}}
+<form method="post" class="row" action="{{.Path}}"><button name="act" value="folder-pair">{{if .PairCode}}刷新配对码{{else if .Paired}}重新配对{{else}}生成配对码{{end}}</button>
+{{if or .Paired .PairCode}}<button class="danger" name="act" value="folder-unpair">撤销配对</button>{{end}}</form>
+<small>配对后可访问这台虚拟机当前和以后开启的所有共享。只在可信虚拟机中使用，复制虚拟机后请撤销旧配对。</small>
+</div></section>{{else if and .Mount (not .Machine.Image)}}<div class="note">Guest Tools 连接不可用，请检查本机端口 17835 或改用 WebDAV。</div>{{end}}
 {{range .MoreShares}}<section><form class="between" method="post" action="{{$.Path}}"><input type="hidden" name="session" value="{{.Session}}"><b>{{.Folder}}</b><button name="act" value="folder-stop">停止共享</button></form><p>http://{{.Address}}/ · gbos · {{if .Writable}}可写{{else}}只读{{end}}</p><details><summary>显示密码</summary>{{.Password}}</details></section>{{end}}
 {{if .FolderNote}}<div class="note">{{.FolderNote}}</div>{{end}}
 {{if .Mount}}
@@ -375,9 +393,9 @@ progress:indeterminate{background-image:linear-gradient(90deg,transparent,#598af
 <div><small>上次操作</small><strong>{{if .Mount.Last}}{{.Mount.Operation}} · {{.Mount.Last}}{{else}}暂无记录{{end}}</strong></div>
 </div>
 <small>按本次密码下的访问请求统计，无法确认虚拟机是否已挂载。</small>
-<div class="line between"><small>WebDAV 地址</small><b style="user-select:all">http://{{.Mount.Address}}/</b></div>
+<details {{if not .Bridge}}open{{end}}><summary>手动连接 WebDAV</summary><div class="line between"><small>WebDAV 地址</small><b style="user-select:all">http://{{.Mount.Address}}/</b></div>
 <div class="line between"><small>用户名</small><b>gbos</b></div>
-<div class="line between"><small>本次密码</small><details><summary>显示密码</summary><b style="user-select:all">{{.Mount.Password}}</b></details></div>
+<div class="line between"><small>本次密码</small><details><summary>显示密码</summary><b style="user-select:all">{{.Mount.Password}}</b></details></div></details>
 {{if .Mount.Writable}}<p>虚拟机中的覆盖和删除会直接影响电脑原件。请先保存并关闭文件。</p>{{end}}
 <form class="line between" method="post" action="{{.Path}}">
 <input type="hidden" name="session" value="{{.Mount.Session}}">
@@ -394,28 +412,28 @@ progress:indeterminate{background-image:linear-gradient(90deg,transparent,#598af
 <div class="row">{{if $.Task.VM}}<button name="act" class="primary" value="folder-reopen">只读开启</button>{{end}}
 <button name="act" value="folder-forget">移除收藏</button></div>
 </form>{{end}}</section>{{end}}
-<section class="shelf"><div class="between"><h2>挂载电脑上的文件夹</h2><span class="pill">WebDAV</span></div>
+<section><details><summary>手动输入路径、收藏或允许写入</summary><div class="between"><h2>挂载电脑上的文件夹</h2><span class="pill">WebDAV</span></div>
 <p>直接访问电脑上的文件，无需复制到虚拟磁盘。最多同时共享五个目录，默认只读。</p>
 <form method="post" action="{{.Path}}"><div class="between"><label for="folder">本地目录</label><button name="act" value="folder-pick" formnovalidate>选择文件夹…</button></div>
 <input id="folder" name="folder" type="text" style="width:100%;margin:10px 0" placeholder="D:&#92;GBOS-Share" value="{{.FolderDraft}}" required>
 <label><input type="checkbox" name="remember" value="yes"> 收藏到本机，保留目录和首选端口</label>
 <label><input type="checkbox" name="write" value="yes"> 允许写入、覆盖和删除电脑上的原文件</label>
-<div class="line between">{{if .Task.VM}}<small>仅限本次运行</small><button class="primary" name="act" value="folder-open">开启共享</button>{{else}}<small>需要正在运行的托管虚拟机</small><a class="btn" href="{{.Path}}">前往启动 →</a>{{end}}</div></form></section>
-<section><h2>在虚拟机中连接</h2>
+<div class="line between">{{if .Task.VM}}<small>仅限本次运行</small><button class="primary" name="act" value="folder-open">开启共享</button>{{else}}<small>需要正在运行的托管虚拟机</small><a class="btn" href="{{.Path}}">前往启动 →</a>{{end}}</div></form></details></section>
+<section><details><summary>使用其他文件管理器连接 WebDAV</summary>
 <p>1　打开支持 WebDAV 的文件管理器，选择「添加网络位置」。</p>
 <p>2　选择 WebDAV（HTTP），输入共享地址、用户名和本次密码，远程路径填 /。</p>
 <p>3　连接后从侧栏打开目录。只需查看文件时，也可以在虚拟机浏览器中打开地址并登录。</p>
-<div class="line"><small>电脑端开启共享后，仍需在虚拟机中连接。仅适用于默认 QEMU 用户网络。HTTP 未加密，请使用专用目录，勿共享敏感资料。关机后停止共享。重开时核对端口并更新密码。</small></div></section>
+<div class="line"><small>电脑端开启共享后，仍需在虚拟机中连接。仅适用于默认 QEMU 用户网络。HTTP 未加密，请使用专用目录，勿共享敏感资料。关机后停止共享。重开时核对端口并更新密码。</small></div></details></section>
 {{else if eq .Tab "share"}}
 {{if and .Task.VM .Config.DirectFiles (not .Fyde) (not .Safe)}}
 <section><h2>直传到 Android</h2><p>拖放到下方区域，或选择单个文件（最大 32 MiB）。普通文件保存至下载目录。</p>
-<form id="direct" action="{{.Path}}?ui=direct&amp;pid={{.Task.PID}}" method="post" enctype="multipart/form-data"><label style="padding:16px;border:1px dashed var(--edge);display:block">选择文件<input type="file" required name="file"></label><div class="row"><button class="primary">保存到下载目录</button><button type="submit" id="installAPK" disabled>安装 APK…</button><button type="submit" id="installTools" formnovalidate>安装 Guest Tools 0.3…</button></div><p role="status"></p></form></section>
+<form id="direct" action="{{.Path}}?ui=direct&amp;pid={{.Task.PID}}" method="post" enctype="multipart/form-data"><label style="padding:16px;border:1px dashed var(--edge);display:block">选择文件<input type="file" required name="file"></label><div class="row"><button class="primary">保存到下载目录</button><button type="submit" id="installAPK" disabled>安装 APK…</button><button type="submit" id="installTools" formnovalidate>安装 Guest Tools 0.4…</button></div><p role="status"></p></form></section>
 {{else if and (not .Machine.Image) (not .Config.DirectFiles)}}<small>下次启动前可在「虚拟机配置 → Android 增强与磁盘」开启 ADB 文件直传。</small>{{end}}
 {{if not .Machine.Image}}<details><summary>安装 Android 增强工具</summary><p>开启临时互传后，在客体浏览器打开下方地址，选择下载 Guest Tools。安装后输入同一地址。可手动双向传递文字，也可在 Android 输入法设置中启用「GBOS 电脑输入」插入电脑发送的中文。连接限时 10 分钟。</p></details>
 {{end}}{{if .Exchange.Endpoint}}<section class="shelf"><div class="between"><h2>在客体浏览器或 Guest Tools 打开</h2><span class="pill ok">{{.Exchange.Until}} 到期</span></div>
 <p class="linktext">{{.Exchange.URL}}</p><div class="between"><small>地址仅供本次使用，请勿转发。关闭会清空双向暂存。</small><form method="post" action="{{.Path}}?exchange=close"><button class="danger">结束互传</button></form></div></section>
 {{if not .Machine.Image}}<section><div class="between"><h2>双向剪贴板</h2>{{if .Exchange.Sync}}<form method="post" action="{{.Path}}?exchange=clip-off"><button class="danger">停止同步</button></form>{{else}}<form method="post" action="{{.Path}}?exchange=clip-on&amp;key={{.Exchange.SyncKey}}"><button>仅同步文字</button> <button formaction="{{.Path}}?exchange=clip-images&amp;key={{.Exchange.SyncKey}}">文字和图片</button></form>{{end}}</div>
-{{if .Exchange.Sync}}<p id="syncStatus" role="status">{{.Exchange.SyncStatus}}</p><p>电脑已允许{{if .Exchange.Images}}文字和图片。请在 Guest Tools 0.3 勾选图片，再开启同步。{{else}}文字。请在 Guest Tools 连接后开启同步。{{end}}工具窗口聚焦或 GBOS 键盘显示时生效。</p>{{end}}
+{{if .Exchange.Sync}}<p id="syncStatus" role="status">{{.Exchange.SyncStatus}}</p><p>电脑已允许{{if .Exchange.Images}}文字和图片。请在 Guest Tools 0.4 勾选图片，再开启同步。{{else}}文字。请在 Guest Tools 连接后开启同步。{{end}}工具窗口聚焦或 GBOS 键盘显示时生效。</p>{{end}}
 <small>默认关闭。持有临时地址的客体可读写已授权的新内容。文字上限 64 KiB，PNG 上限 4 MiB、419 万像素。请勿复制密码或敏感信息。结束互传即撤销权限。</small></section>{{end}}
 {{template "exchange" .Exchange}}
 {{else}}<section class="shelf"><h2>在电脑与虚拟机之间传递文件和文字</h2><p>开启后，在虚拟机浏览器输入临时地址即可互传。无需登录，不会自动读取剪贴板。仅支持默认 QEMU 用户网络。</p>
@@ -560,7 +578,7 @@ progress:indeterminate{background-image:linear-gradient(90deg,transparent,#598af
 <label><input type="checkbox" name="noaudio" {{if .Config.NoAudio}}checked{{end}}> 关闭虚拟声卡</label><small>标准镜像由 CPU 渲染。TCG 下可尝试 960×540 并关闭声卡，虚拟机将没有声音。</small>
 <label><input type="checkbox" name="full" {{if .Config.Full}}checked{{end}}>启动时进入全屏</label><small id="resolution" data-window="{{.WindowResolution}}" data-full="{{.FullResolution}}">下次启动预计使用 {{.Display}}</small></section>
 <details><summary>网络与外设</summary>
-<label><input type="checkbox" name="autoshare" {{if .Config.AutoShare}}checked{{end}}> GBOS 启动时只读共享收藏目录</label><small>每次生成新密码，请在客体 WebDAV 客户端连接。</small>
+<label><input type="checkbox" name="autoshare" {{if .Config.AutoShare}}checked{{end}}> GBOS 启动时只读共享收藏目录</label><small>Guest Tools 配对一次即可。手动使用 WebDAV 时每次生成新密码。</small>
 <label><input type="checkbox" name="offline" {{if .Config.Offline}}checked{{end}}> 离线运行（断开虚拟网卡）</label>
 <label>网卡型号<select name="nic"><option value="">VirtIO（推荐）</option><option value="e1000e" {{if eq .Config.NIC "e1000e"}}selected{{end}}>Intel E1000e</option><option value="rtl8139" {{if eq .Config.NIC "rtl8139"}}selected{{end}}>Realtek RTL8139</option></select></label>
 <label>本地 MAC 地址<input name="mac" placeholder="自动分配，如 02:00:00:00:00:01" value="{{.Config.MAC}}"></label><small>替换网卡需要客体驱动，断网时请恢复 VirtIO。</small>

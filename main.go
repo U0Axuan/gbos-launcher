@@ -28,7 +28,7 @@ var workbench []byte
 var assets embed.FS
 var page = template.Must(template.ParseFS(assets, "page.html"))
 
-const title = "GBOS Launcher 0.24.0"
+const title = "GBOS Launcher 0.25.0"
 
 var upstreamFiles = []string{"install.ps1", "Start-Googlebook.bat", "launcher/launch_googlebook.py"}
 
@@ -49,6 +49,7 @@ func prepared(dir string) bool {
 }
 
 type server struct {
+	bridge                                              *hostBridge
 	goodPID                                             int
 	safeRun                                             bool
 	sharedPID                                           int
@@ -105,6 +106,8 @@ type view struct {
 	Favorites                               []favorite
 	Saved                                   bool
 	FolderDraft, FolderNote                 string
+	Bridge, Paired                          bool
+	PairCode                                string
 	Exchange                                exchangeView
 	Points, Trashed                         []point
 	BinSummary                              string
@@ -207,6 +210,69 @@ func (s *server) serve(w http.ResponseWriter, r *http.Request) {
 		if strings.HasPrefix(act, "folder-") {
 			s.folderNote = ""
 			switch act {
+			case "folder-pair":
+				s.beginPair()
+			case "folder-unpair":
+				if e := os.Remove(s.pairFile()); e != nil && !os.IsNotExist(e) {
+					s.folderNote = "无法删除配对记录，请检查权限。"
+					break
+				}
+				s.stopBridge()
+				s.startBridge()
+				s.folderNote = "已撤销配对。原 Guest Tools 不能再访问，WebDAV 独立管理。"
+			case "folder-auto":
+				c := s.cfg
+				c.AutoShare = r.PostForm.Get("enabled") == "yes"
+				if err := s.saveConfig(c); err != nil {
+					s.folderNote = "保存失败，请检查配置目录。"
+					break
+				}
+				s.cfg = c
+				s.sharedPID = s.progress().PID
+				s.folderNote = "已保存，下次启动生效。"
+			case "folder-quick", "folder-public":
+				task := s.progress()
+				if !task.VM || task.PID <= 0 || s.cfg.Offline {
+					s.folderNote = "请先启动联网的虚拟机。"
+					break
+				}
+				home, logfile := s.home, s.logfile
+				var chosen string
+				var err error
+				if act == "folder-quick" {
+					s.mu.Unlock()
+					_ = http.NewResponseController(w).SetWriteDeadline(time.Time{})
+					chosen, err = pickFolder()
+					s.mu.Lock()
+				} else {
+					var user string
+					user, err = os.UserHomeDir()
+					if err == nil {
+						chosen = filepath.Join(user, "GBOS Shared")
+						err = os.Mkdir(chosen, 0700)
+						if os.IsExist(err) {
+							err = nil
+						}
+					}
+				}
+				if err != nil {
+					s.folderNote = "无法选择或创建目录，请使用下方手动设置。"
+					break
+				}
+				if chosen == "" {
+					break
+				}
+				if home != s.home || logfile != s.logfile || task.PID != s.progress().PID {
+					s.folderNote = "虚拟机已切换，请重新选择。"
+					break
+				}
+				s.folderNote = s.mountFolder(chosen, false)
+				if s.folderNote == "" {
+					s.record("已只读共享电脑文件夹")
+					if s.bridge != nil && s.bridge.key == "" {
+						s.beginPair()
+					}
+				}
 			case "folder-pick":
 				s.mu.Unlock()
 				_ = http.NewResponseController(w).SetWriteDeadline(time.Time{})

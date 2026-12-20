@@ -149,7 +149,7 @@
       }
       else if (before.busy === 'true') patch(doc,'summary');
       if (before.busy !== after.busy) {patch(doc,'config'); previewDisplay();}
-      for (const key of ['syncState','syncStatus','inbox','dataUsage','probeResult','liveState','traffic','signal','progress','logs','history','routes']) patch(doc,key);
+      for (const key of ['syncState','syncStatus','inbox','dataUsage','probeResult','liveState','traffic','pairState','signal','progress','logs','history','routes']) patch(doc,key);
       showFrame();
       byId('exit').disabled = after.busy === 'true';
       Object.assign(before,after);
@@ -290,9 +290,9 @@ document.addEventListener('submit',async e=>{
   if(form.id!=='direct')return;
   e.preventDefault();
   if(form.dataset.sending)return;
-  const f=form.querySelector('input').files[0], status=form.querySelector('p');
+  const f=form.querySelector('input')?.files[0], status=form.querySelector('p');
   const tools=e.submitter?.id==='installTools';
-  if(tools&&!confirm('安装内置 GBOS Guest Tools 0.3 测试版？旧版签名不同，需先在客体卸载旧版。'))return;
+  if(tools&&!confirm('安装内置 GBOS Guest Tools 0.4 测试版？旧版签名不同，需先在客体卸载旧版。'))return;
   if(!tools&&(!f || f.size>32*1024*1024 || !f.size)){status.textContent='请选择非空且不超过 32 MiB 的文件';return;}
   const install=e.submitter?.id==='installAPK';
   if(install&&!confirm('确定安装 '+f.name+' 到当前虚拟机？请仅安装可信来源应用。'))return;

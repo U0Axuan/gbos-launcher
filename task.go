@@ -179,6 +179,9 @@ func (s *server) decorate(v *view, tab string) {
 	}
 	if v.Tab == "folders" {
 		v.Favorites = s.favorites()
+		v.Bridge = s.bridge != nil
+		v.PairCode = s.bridge.code()
+		v.Paired = v.Bridge && s.bridge.key != ""
 		if v.Mount != nil {
 			v.Saved = s.favorite(v.Mount.Folder).Path != ""
 		}

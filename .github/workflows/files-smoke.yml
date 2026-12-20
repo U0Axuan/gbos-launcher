@@ -1,0 +1,36 @@
+name: Android shared folders
+on:
+  workflow_dispatch:
+  push:
+    paths: ['.github/workflows/files-smoke.yml', 'tests/android_files.py', 'assets/GBOS-Guest-Tools.apk']
+permissions:
+  contents: read
+jobs:
+  files:
+    runs-on: ubuntu-latest
+    timeout-minutes: 15
+    steps:
+      - uses: actions/checkout@11bd71901bbe5b1630ceea73d27597364c9af683
+      - uses: actions/setup-go@v5
+        with:
+          go-version: stable
+          cache: false
+      - name: Test installed provider on Android
+        run: |
+          set -euo pipefail
+          go test -c -o "$RUNNER_TEMP/host.test"
+          export PATH="$ANDROID_HOME/emulator:$ANDROID_HOME/platform-tools:$ANDROID_HOME/cmdline-tools/latest/bin:$PATH"
+          sudo chmod 666 /dev/kvm
+          image='system-images;android-35;google_apis;x86_64'
+          sdkmanager "$image" >/dev/null
+          echo no | avdmanager create avd -n test -k "$image" --force
+          emulator -avd test -no-window -no-audio -no-boot-anim -no-snapshot -gpu swiftshader_indirect > "$RUNNER_TEMP/emu.log" 2>&1 &
+          trap 'adb emu kill || true; tail -12 "$RUNNER_TEMP/emu.log"' EXIT
+          timeout 280 bash -c 'until adb shell getprop sys.boot_completed 2>/dev/null | grep -q 1; do sleep 3; done'
+          adb root
+          adb wait-for-device
+          adb shell input keyevent 82
+          adb install assets/GBOS-Guest-Tools.apk
+          export GBOS_EMULATOR_TEST="$RUNNER_TEMP/pin"
+          "$RUNNER_TEMP/host.test" -test.run '^TestAndroidBridgeFixture$' &
+          python tests/android_files.py
