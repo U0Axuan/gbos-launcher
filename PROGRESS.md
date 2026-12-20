@@ -232,3 +232,4 @@ v0.26.1 发布作业 50572059843 成功。Latest 及 ZIP、EXE、APK、CMD 回�
 0.27.0：Guest Tools 0.5 使用独立包名和 provider，移除临时随机签名，构建与签名分离。
 0.27.0：ACS 签名作业 50595752357，已验证正式证书指纹 aea1a8e0a9ea81585425e17cbc5c433a2eb334206e4f9a8cbdeefbd74d0e3c57。
 0.27.0 已发布。Windows 50595935287，Android 50595935235，正式发布 50596238474 通过。99 项 Python、Go race/vet、Chromium UI、Android 非 root 共存升级、ZIP 及独立 APK 校验通过。Windows Googlebook 实机待测。
+0.27.1 诊断测试版：用户 10 的 RX 9060 XT 已有 VirGL 输出，摄像头 0。终端 SIGABRT 和皇室战争需分别排查，原 AVF 检测无效。

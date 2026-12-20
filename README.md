@@ -1,4 +1,4 @@
-# GBOS Launcher 0.27.0 · Windows x64 正式版
+# GBOS Launcher 0.27.1 · Windows x64 诊断测试版
 
 ## 升级 Guest Tools
 

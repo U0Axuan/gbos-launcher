@@ -25,12 +25,23 @@ class Media(unittest.TestCase):
             self.assertEqual(cmd[:3],['adb','-s','selected'])
             out=''
             if 'get-current-user' in cmd:out='10'
+            if 'features' in cmd:out='feature:android.software.virtualization_framework=1'
             if 'users' in cmd:out='UserInfo{0:a:0} UserInfo{10:b:0}'
             if 'packages' in cmd and '-u' in cmd:out='package:io.gbos.companion'
             if 'logcat' in cmd:out='Process: com.example, PID: 12\njava.lang.UnsatisfiedLinkError: secret'
             return Mock(returncode=0,stdout=out)
         with patch('subprocess.run',side_effect=command):
             report=v.android_report('adb','selected')
-        for mark in ['0 保留记录','10 保留记录','com.example','UnsatisfiedLinkError']:
+        for mark in ['software.virtualization_framework · 已声明','0 保留记录','10 保留记录','com.example','UnsatisfiedLinkError']:
             self.assertIn(mark,report)
         self.assertNotIn('secret',report)
+
+    def test_crash_separation(self):
+        rows=v.crash_groups('Cmdline: com.android.virtualization.terminal\nsignal 6 (SIGABRT)\nAbort message: wayland private-text\n#01 pc 00 /secret/libwayland_android_bridge.so\nFATAL EXCEPTION: main\nProcess: com.supercell.clashroyale, PID: 10\njava.lang.RuntimeException: secret\n at com.game.start(Game.java:42)')
+        self.assertEqual(len(rows),2)
+        self.assertIn('com.supercell.clashroyale',rows[0])
+        self.assertIn('at com.game.start',rows[0])
+        self.assertNotIn('SIGABRT',rows[0])
+        self.assertIn('libwayland_android_bridge.so',rows[1])
+        self.assertNotIn('secret',str(rows))
+        self.assertNotIn('private-text',str(rows))

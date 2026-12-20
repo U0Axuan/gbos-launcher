@@ -657,6 +657,37 @@ def tool_users(run):
     return '、'.join(rows)+('（仅列前 6 位）' if len(ids)>6 else '')
 
 
+def crash_groups(logs):
+    """Keep only structured clues, never log messages, paths, or arguments."""
+    import re
+    groups={}
+    name=None
+    for line in logs.splitlines():
+        if any(x in line for x in ('FATAL EXCEPTION:', '*** *** ***', 'Fatal signal ')):
+            name=None
+        match=re.search(r'(?:Process: |Cmdline: |>>> )([a-zA-Z0-9._:]+)',line)
+        if match:
+            name=match[1][:100]
+            if '>>> ' not in line or name not in groups:
+                groups.pop(name,None)
+                groups[name]=[]
+        if not name:
+            continue
+        clues=groups[name]
+        for clue in re.findall(r'\b(?:SIG[A-Z]{3,10}|[\w.]+(?:Exception|Error)|lib[\w.+-]+\.so)\b',line):
+            if clue not in clues:
+                clues.append(clue[:100])
+        frame=re.search(r'\bat ([\w.$]+)\(',line)
+        if frame and not any(c.startswith('at ') for c in clues):
+            clues.append('at '+frame[1][:120])
+        if 'Abort message:' in line:
+            for key in ('wayland','egl','vulkan','kvm','permission denied','assertion','dlopen'):
+                if key in line.lower() and key not in clues:
+                    clues.append(key)
+    return [name+' · '+(' → '.join(clues[:12]) or '只有进程名，未捕获异常类型')
+            for name,clues in reversed(list(groups.items())[-8:])]
+
+
 def android_report(adb,addr):
     import re
     def run(*args,timeout=4):
@@ -675,22 +706,21 @@ def android_report(adb,addr):
     for key,title in [('ro.product.cpu.abilist','ABI'),('ro.dalvik.vm.native.bridge','转译库')]:
         rows.append(title+' · '+(read('getprop',key)[:110] or '未报告'))
     caps=read('pm','list','features')
-    for name in ('microphone','camera.any','virtualization_framework','bluetooth_le'):
-        rows.append(name+' · '+('已声明' if 'feature:android.hardware.'+name in caps.splitlines() else '未报告'))
+    features={x.split('=',1)[0] for x in caps.splitlines()}
+    for feature in ('hardware.microphone','hardware.camera.any','software.virtualization_framework','hardware.bluetooth_le'):
+        rows.append(feature+' · '+('已声明' if 'feature:android.'+feature in features else '未报告'))
+    rows.append('客体 /dev/kvm · '+('存在' if read('ls','/dev/kvm')=='/dev/kvm' else '未发现或无权访问'))
     pcm=read('cat','/proc/asound/pcm')
     rows.append('录音 PCM · '+('存在' if 'capture' in pcm else '未发现' if pcm else '无法读取'))
     cam=re.search(r'Number of camera devices:\s*(\d+)',read('dumpsys','media.camera'))
     rows.append('摄像头数量 · '+(cam[1] if cam else '未知'))
     rows.append(next((x.strip()[:180] for x in read('dumpsys','SurfaceFlinger').splitlines() if 'GLES:' in x),'GLES · 未报告'))
-    logs=read('logcat','-b','crash','-d','-t','240','-v','brief')
-    # Never export raw logcat text, filesystem paths or exception messages.
-    hits=[]
-    for line in logs.splitlines():
-        m=re.search(r'(?:Process: |Cmdline: |>>> )([a-zA-Z0-9._:]+)|\b(SIG[A-Z]{3,10}|[\w.]+(?:Exception|Error)|lib[\w.+-]+\.so)\b',line)
-        if m and m[0] not in hits[-1:]:
-            hits.append(m[0][:100])
-    rows.append('最近崩溃摘要（可能含其他应用包名）')
-    rows.extend(hits[-28:] or ['无可读记录。复现闪退后立即重试。'])
+    policy=read('dumpsys','media.audio_policy')
+    inputs=sorted(set(re.findall(r'\bAUDIO_DEVICE_IN_(?:BUILTIN_MIC|USB_DEVICE|USB_HEADSET|WIRED_HEADSET|BACK_MIC)\b',policy)))
+    rows.append('音频策略输入 · '+('、'.join(inputs) or '未报告'))
+    logs=read('logcat','-b','crash','-d','-t','1200','-v','brief')
+    rows.append('按进程列出最近崩溃（含包名）')
+    rows.extend(crash_groups(logs) or ['无可读记录。复现闪退后立即重试。'])
     return '\n'.join(rows)
 
 
