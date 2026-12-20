@@ -253,3 +253,7 @@ Tools 0.6 ACS 证书核对通过，验证 0.5 配对保留和前台麦克风测�
 2026-12-20 · 基于 a612b47。gpu_builder.py、manager.py、repair_virgl.py 增加可选 Pastel 副本，vmops.py 终端复测区分 Vulkan 枚举结果与配置声明。test_gpu.py、test_media.py 新增 6 项。python -B -m unittest discover 共 66 项通过，构建脚本 sh -n 通过。测试使用模拟厂商文件和真实 QCOW2 小盘，未构建完整 Android 镜像，未发布。实机步骤见 VIRGL_REPAIR.md。
 
 2026-12-20 · 0.31.0 兼容性测试版。存储页接入蓝牙和 Pastel 副本，沿用目录冲突检查、实例锁及下载校验。129 项 Python 测试、Go race、Linux 和 Windows vet、Windows amd64 交叉构建、内嵌 Python 与 EXE 资源和更新包测试通过。首次 /tmp 不足已换至工作盘，补入原有 syso 后复测通过。Windows 实机及完整 Android 镜像待验收。
+
+发布验收 · GitHub main 46e1f4260b04da9f94a0eced941931fe57137cb8，v0.31.0 预发布，Actions 50631742571 成功（含 Windows、签名自检与回下载校验）。线上 ZIP SHA256 4ce3af1b5c1179b23e839115a2ea6dfec7fdbd310231a2b963bcda0fd9764e65。独立 QEMU 上游任务 50631742628 发现 20261218 更新，未切换。后续需审核新版本及实机回归。
+
+2026-12-20 · QEMU 11.2.0 Windows x64 20261218。核对上游安装包 SHA-512，保留旧目录。修复新版本首次创建副本前未准备 QEMU。131 项 Python、Go race、双平台 vet、Windows 交叉编译、更新包与嵌入脚本测试通过。原 v0.31.0 发布资产保持不变。

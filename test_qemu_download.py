@@ -12,7 +12,7 @@ class QemuTransferTest(unittest.TestCase):
     def setUp(self):
         tmp = tempfile.TemporaryDirectory()
         self.addCleanup(tmp.cleanup)
-        self.target = Path(tmp.name) / 'qemu-20261213.exe'
+        self.target = Path(tmp.name) / 'qemu-20261218.exe'
         self.part = self.target.with_suffix('.part')
         self.data = b'MZ' + bytes(range(251))*3820
         cfg = patch.multiple(m, QEMU_HASH=hashlib.sha256(self.data).hexdigest(),

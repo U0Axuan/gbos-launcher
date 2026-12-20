@@ -113,3 +113,11 @@ class ManagedClone(unittest.TestCase):
                 self.assertTrue(prepare.call_args.args[2]['BluetoothID'])
                 self.assertEqual(prepare.call_args.kwargs['pastel'],mode=='clone-pastel')
                 self.assertNotIn('BluetoothID',cfg)
+
+    def test_clone_before_first_launch_after_upgrade(self):
+        from unittest.mock import patch
+        with tempfile.TemporaryDirectory() as tmp, patch.object(r.manager,'find_qemu',side_effect=[None,Path(tmp)]), patch.object(r.manager,'ensure_qemu') as ensure, patch.object(r,'repair') as clone:
+            root=Path(tmp)
+            r.manager.run(root,'clone-bt',{'China':True,'Target':str(root/'dest')})
+            ensure.assert_called_once_with(root,True,False)
+            self.assertEqual(clone.call_args.args[2],root/'qemu-img.exe')

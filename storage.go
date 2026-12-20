@@ -128,9 +128,9 @@ func (s *server) storage(v *view) {
 		v.Space = fmt.Sprintf("%.1f GiB", float64(n)/gib)
 		v.Warning = diskWarning(n, v.Machine.Image == "" && freshInstall(s.home))
 	}
-	v.Qemu = "将自动安装新版 QEMU"
-	if filesExist(filepath.Join(s.home, "qemu-20261213"), "qemu-img.exe", "qemu-system-x86_64.exe", ".gbos-source") {
-		v.Qemu = "已安装 QEMU 11.1.94"
+	v.Qemu = "将自动安装 QEMU " + qemuVersion
+	if filesExist(filepath.Join(s.home, qemuDir), "qemu-img.exe", "qemu-system-x86_64.exe", ".gbos-source") {
+		v.Qemu = "已安装 QEMU " + qemuVersion
 	}
 }
 func (s *server) diagnose() {
@@ -141,7 +141,7 @@ func (s *server) diagnose() {
 		version = version[:10]
 	}
 	summary := map[string]any{"launcher": title, "host": s.runtimeInfo(), "runtime": string(version), "qemu": v.Qemu, "free": v.Space, "cores": s.cfg.CPU, "memory_GiB": s.cfg.RAM, "screen": s.cfg.Screen, "china": s.cfg.China, "custom_mirror": s.cfg.Mirror != "", "base_disk": prepared(s.home), "kernel": filesExist(s.home, "prepared/kernel"), "initrd": filesExist(s.home, "prepared/initrd.gz"), "userdata": filesExist(s.home, "prepared/userdata.qcow2")}
-	summary["qemu_img_local"] = filesExist(s.home, "qemu-20261213/qemu-img.exe")
+	summary["qemu_img_local"] = filesExist(s.home, qemuDir+"/qemu-img.exe")
 	summary["disk_check_pending"] = filesExist(s.home, "prepared/.unclean")
 	summary["virgl_disk_check_pending"] = filesExist(s.home, "prepared/.unclean-virgl")
 	summary["virgl_user_disk"] = filesExist(s.home, "prepared/userdata-virgl.qcow2")

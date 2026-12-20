@@ -50,7 +50,7 @@ func TestSpaceAndReport(t *testing.T) {
 }
 
 func TestRuntimeReport(t *testing.T) {
-	d := filepath.Join(fixture(t, "VM/qemu-20261213/qemu-img.exe", "VM/prepared/.unclean"), "VM")
+	d := filepath.Join(fixture(t, "VM/qemu-20261218/qemu-img.exe", "VM/prepared/.unclean"), "VM")
 	s := &server{home: d, logDir: d, hostInfo: "未找到 Python", installFault: "image_tool"}
 	if err := os.MkdirAll(filepath.Dir(portable(d)), 0700); err != nil {
 		t.Fatal(err)

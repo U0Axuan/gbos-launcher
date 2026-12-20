@@ -151,13 +151,13 @@ class ManagerTest(unittest.TestCase):
     @patch('subprocess.run')
     @patch.dict('os.environ')
     def test_local_qemu(self, run):
-        folder = self.root / 'qemu-20261213'
+        folder = self.root / 'qemu-20261218'
         folder.mkdir()
         (folder/'share').mkdir()
         (folder/'.gbos-source').write_text(m.QEMU_HASH)
         for name in ['qemu-img.exe','qemu-system-x86_64.exe','VERSION','libglib-2.0-0.dll','share/bios-256k.bin']:
             (folder/name).touch()
-        (folder/"VERSION").write_text("11.1.94")
+        (folder/"VERSION").write_text("11.2.0")
         m.ensure_qemu(self.root)
         self.assertEqual(run.call_count,2)
         self.assertEqual(run.call_args.args[0][1],'--version')
@@ -180,13 +180,13 @@ class ManagerTest(unittest.TestCase):
                 for name in ('qemu-system-x86_64.exe','qemu-img.exe','SDL2.dll',
                              'libglib-2.0-0.dll','share/bios-256k.bin','qemu-system-arm.exe'):
                     (target/name).touch()
-                (target/'VERSION').write_text('11.1.94')
+                (target/'VERSION').write_text('11.2.0')
         run.side_effect = extract
         dest = m.portable_qemu(self.root,True)
-        self.assertEqual(dest,self.root/'qemu-20261213')
+        self.assertEqual(dest,self.root/'qemu-20261218')
         self.assertFalse((dest/'qemu-system-arm.exe').exists())
         self.assertEqual(download.call_count,2)
-        qemu.assert_called_once_with(self.root/'downloads/qemu-20261213.exe', True)
+        qemu.assert_called_once_with(self.root/'downloads/qemu-20261218.exe', True)
         with self.assertRaises(ValueError):
             m.portable_qemu(self.root,True)
 
@@ -259,3 +259,13 @@ class ManagerTest(unittest.TestCase):
             m.recovery(self.path,dict(China=True,Mirror=''))
         self.assertEqual(m.failure_code(err.exception),'space')
         download.assert_not_called()
+
+class QemuRelease(unittest.TestCase):
+    def test_runtime_and_setup_agree(self):
+        root=Path(__file__).resolve().parent
+        routes=(root/'routes.go').read_text(encoding='utf-8')
+        for name,value in [('qemuBuild',m.QEMU_BUILD),('qemuVersion',m.QEMU_VERSION)]:
+            self.assertIn(f'const {name} = "{value}"',routes)
+        self.assertIn('qemu-'+m.QEMU_BUILD,(root/'page.html').read_text(encoding='utf-8'))
+        self.assertTrue(m.QEMU_URL.endswith('/'+m.QEMU_BUILD[:4]+'/qemu-w64-setup-'+m.QEMU_BUILD+'.exe'))
+        self.assertRegex(m.QEMU_HASH,r'^[0-9a-f]{128}$')

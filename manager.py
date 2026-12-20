@@ -425,7 +425,8 @@ def recovery(path, cfg):
     download(path, sources, DIGEST)
 
 
-QEMU_BUILD = '20261213'
+QEMU_BUILD = '20261218'
+QEMU_VERSION = '11.2.0'
 
 
 def find_qemu(root):
@@ -439,8 +440,8 @@ def find_qemu(root):
 
 
 SEVEN = 'https://github.com/ip7z/7zip/releases/download/26.06/'
-QEMU_URL = 'https://qemu.weilnetz.de/w64/2026/qemu-w64-setup-20261213.exe'
-QEMU_HASH = 'ab1bfb3038718415ca20fe1243ed5af6cd5aabd9a20884af003a2398361ce57a238e05377b80a1b0e077886bb26d8dbd162f40b9bd582b0c3b0f2b8cbca73bee'
+QEMU_URL = 'https://qemu.weilnetz.de/w64/2026/qemu-w64-setup-20261218.exe'
+QEMU_HASH = 'ce9e978ccf715a9cb987c7097ce7e99eb60567af771672eb215895943e89e3e0fa86dafa21394cd4dcfcb9b3f796515c43daa3dd1bef8983917bcc0466a6d2c8'
 TOOLS = {
     '7zr.exe': 'e80db2dad715a6c5adabe292d31ed54e11f4e9b99ca349827b50573b175891bc',
     '7z2606-x64.exe': '9b697f65ecc2d9b0152f5ee96d72dde522a7827690349d9307935dacf40f42ec',
@@ -467,7 +468,7 @@ def parallel_qemu(target):
     if start > size:
         raise ValueError('QEMU 缓存大小异常')
     stop = Event()
-    source = 'QEMU 11.1.94 · 官方四路'
+    source = f'QEMU {QEMU_VERSION} · 官方四路'
     checkpoint(source, start, size)
     print(source, '续传起点', start, '字节')
 
@@ -561,7 +562,7 @@ def download_qemu(target, china):
                 raise
             print('QEMU 分段下载失败，回退单路', err)
             route_note = 'QEMU 分段请求未完成，已切换官方单路下载。'
-    download(target, [('QEMU 11.1.94 · 官方单路', QEMU_URL)], QEMU_HASH)
+    download(target, [(f'QEMU {QEMU_VERSION} · 官方单路', QEMU_URL)], QEMU_HASH)
 
 
 def validate_bundle(folder):
@@ -569,8 +570,8 @@ def validate_bundle(folder):
                 'libglib-2.0-0.dll', 'share/bios-256k.bin', 'VERSION')
     if not all((folder / name).is_file() for name in required):
         raise ValueError('便携 QEMU 文件不完整')
-    if (folder / "VERSION").read_text().strip() != "11.1.94":
-        raise ValueError("QEMU 版本与已验证的 20261213 构建不符")
+    if (folder / "VERSION").read_text().strip() != QEMU_VERSION:
+        raise ValueError(f"QEMU 版本与 {QEMU_BUILD} 构建不符，应为 {QEMU_VERSION}")
 
 
 def portable_qemu(root, china, direct=False):
@@ -1368,7 +1369,11 @@ def clone_virgl(root, action, cfg):
     from repair_virgl import repair
     tool_dir = find_qemu(root)
     if not tool_dir:
-        raise ValueError('请先准备本地 QEMU')
+        begin('qemu','正在为副本准备新版 QEMU')
+        ensure_qemu(root,cfg['China'],bool(cfg.get('DirectGit')))
+        tool_dir = find_qemu(root)
+        if not tool_dir:
+            raise ValueError('未找到新版 QEMU')
     def build(clone, tool):
         prepare_gpu(clone, tool, dict(cfg,BluetoothID=True), pastel=action=='clone-pastel')
     begin('clone','正在检查 VirGL 副本来源')
