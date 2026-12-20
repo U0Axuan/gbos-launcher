@@ -711,7 +711,27 @@ def media_devices(cmd,cfg):
         print('已请求 USB 设备透传，需确认客体实际识别',name,ident)
 
 
+def request_nested(cmd,vendor=None):
+    if cmd.count('-accel')!=1 or cmd[cmd.index('-accel')+1]!='whpx':
+        print('嵌套虚拟化仅支持 WHPX，当前未请求')
+        return
+    if vendor is None:
+        import winreg
+        with winreg.OpenKey(winreg.HKEY_LOCAL_MACHINE,r'HARDWARE\DESCRIPTION\System\CentralProcessor\0') as key:
+            vendor=winreg.QueryValueEx(key,'VendorIdentifier')[0]
+    feature={'GenuineIntel':'vmx','AuthenticAMD':'svm'}.get(vendor)
+    if not feature or cmd.count('-cpu')!=1:
+        raise ValueError('无法确认嵌套虚拟化参数，请取消 Linux 终端实验选项')
+    pos=cmd.index('-cpu')+1
+    opts=cmd[pos].split(',')
+    flags=('vmx','svm')
+    cmd[pos]=','.join([s for s in opts if s.lstrip('+-').split('=')[0] not in flags]+
+                      [x+('=on' if x==feature else '=off') for x in flags])
+    print('WHPX 已请求',feature,'请通过 Android 诊断检查 /dev/kvm')
+
+
 def configure_devices(cmd, cfg):
+    if cfg.get('Nested'):request_nested(cmd)
     import socket
     media_devices(cmd,cfg)
     if cfg.get('Tablet'):

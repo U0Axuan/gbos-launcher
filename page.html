@@ -585,6 +585,7 @@ progress:indeterminate{background-image:linear-gradient(90deg,transparent,#598af
 <button type="button" id="smoothPointer">应用流畅预设 · 720p + 绝对指针</button><small>放大窗口时卡顿可尝试。保存并重新启动后生效。</small>
 <label><input type="checkbox" name="noaudio" {{if .Config.NoAudio}}checked{{end}}> 关闭虚拟声卡</label><small>标准镜像由 CPU 渲染。TCG 下可尝试 960×540 并关闭声卡，虚拟机将没有声音。</small>
 <label><input type="checkbox" name="full" {{if .Config.Full}}checked{{end}}>启动时进入全屏</label><small id="resolution" data-window="{{.WindowResolution}}" data-full="{{.FullResolution}}">下次启动预计使用 {{.Display}}</small></section>
+<label><input type="checkbox" name="nested" {{if .Config.Nested}}checked{{end}}> Linux 终端嵌套虚拟化（实验）</label><small>仅用于 WHPX。关机后开启，再检查 Android 诊断中的 /dev/kvm。若开机异常，请关机取消此选项。无法保证客体内核支持。</small>
 <details><summary>网络与外设</summary>
 <label><input type="checkbox" name="autoshare" {{if .Config.AutoShare}}checked{{end}}> GBOS 启动时只读共享收藏目录</label><small>Guest Tools 配对一次即可。手动使用 WebDAV 时每次生成新密码。</small>
 <label><input type="checkbox" name="offline" {{if .Config.Offline}}checked{{end}}> 离线运行（断开虚拟网卡）</label>

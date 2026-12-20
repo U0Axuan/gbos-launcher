@@ -139,3 +139,12 @@ class AppTrial(unittest.TestCase):
         u.receive({'id':'usb-BluetoothID1','return':False},8)
         self.assertIn('未挂接',u.summary(9).splitlines()[0])
         self.assertIn('已挂接',u.summary(9).splitlines()[1])
+
+    def test_nested_vendor(self):
+        for vendor,flags in [('GenuineIntel','vmx=on,svm=off'),('AuthenticAMD','vmx=off,svm=on')]:
+            cmd=['qemu','-accel','whpx','-cpu','max,vmx=off,-svm,pmu=off']
+            v.request_nested(cmd,vendor)
+            self.assertEqual(cmd[-1],'max,pmu=off,'+flags)
+        cmd=['qemu','-accel','tcg','-cpu','max']
+        v.request_nested(cmd,'GenuineIntel')
+        self.assertEqual(cmd[-1],'max')

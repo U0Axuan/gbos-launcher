@@ -241,3 +241,4 @@ Tools 0.6 ACS 证书核对通过，验证 0.5 配对保留和前台麦克风测�
 0.29.1：QMP 按对象读取 USBDevice.attached，区分 false、查询错误、超时和过期，列表作补充。 Python 104 项、Go race、双平台 vet 和 Linux QEMU USB 模拟设备实测通过。Windows 真机待验。
 
 0.30.0 测试 · 已接入两款应用的单独冷启动复测、退出记录筛选和 USB 超时重试。107 项 Python、Go race、Windows vet、QEMU 控制通道冒烟通过。尚未验证 Android 真机。
+0.30.0 增补 · 可选 WHPX 嵌套虚拟化，按宿主厂商开启 VMX 或 SVM。108 项 Python、Go race 与 Windows vet 通过。未实测客体 KVM。
