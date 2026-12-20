@@ -11,6 +11,7 @@ import (
 	"os"
 	"path/filepath"
 	"runtime"
+	"strconv"
 	"strings"
 	"testing"
 )
@@ -20,12 +21,18 @@ func TestSelectUpdate(t *testing.T) {
 		name := "GBOS-Launcher-" + tag + "-windows-x64.zip"
 		return release{Tag: tag, Assets: []asset{{Name: name, Digest: "sha256:" + strings.Repeat("a", 64), URL: "https://github.com/" + project + "/releases/download/" + tag + "/" + name}}}
 	}
+	parts := strings.Split(currentVersion, ".")
+	patch, err := strconv.Atoi(parts[2])
+	if err != nil {
+		t.Fatal(err)
+	}
+	next := parts[0] + "." + parts[1] + "." + strconv.Itoa(patch+1)
 	draft := mk("v5.0.0")
 	draft.Draft = true
 	foreign := mk("v3.0.0")
 	foreign.Assets[0].URL = "https://example.org/file.zip"
-	v, err := selectRelease([]release{draft, foreign, mk("v0.9.0"), mk("v0.24.0"), mk(currentVersion), mk("v0.1.0")})
-	if err != nil || v.Tag != "v0.24.0" {
+	v, err := selectRelease([]release{draft, foreign, mk("v0.9.0"), mk(next), mk(currentVersion), mk("v0.1.0")})
+	if err != nil || v.Tag != next {
 		t.Fatal(v, err)
 	}
 	invalid := mk("v1.0.0")
