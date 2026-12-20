@@ -19,7 +19,7 @@ class Media(unittest.TestCase):
         cmd=['qemu']
         with patch('subprocess.run',return_value=Mock(returncode=0,stdout=b'vendorid',stderr=b'')):
             v.media_devices(cmd,{'CameraID':'1234:5678'})
-        self.assertEqual(cmd[-1],'usb-host,bus=xhci.0,vendorid=0x1234,productid=0x5678')
+        self.assertEqual(cmd[-1],'usb-host,bus=xhci.0,vendorid=0x1234,productid=0x5678,id=gbCameraID')
     def test_report(self):
         def command(cmd,**kwargs):
             self.assertEqual(cmd[:3],['adb','-s','selected'])
@@ -68,3 +68,16 @@ E AndroidRuntime: gfsqezd.ay: 02
         with patch('subprocess.run',return_value=Mock(returncode=0,stdout=b'vendorid',stderr=b'')):
             with self.assertRaises(ValueError):
                 v.media_devices(cmd,{'CameraID':'abc1:0001','BluetoothID':'ABC1:0001'})
+
+    def test_usb_layers(self):
+        usb=v.USBStatus(dict(CameraID='17EF:482F',BluetoothID='8087:0032'))
+        usb.poll(1,lambda *args:True)
+        usb.receive({'id':'usb-host1','return':' USB device 17ef:482f\n USB device 8087:0032'},1)
+        usb.receive({'id':'usb-bus1','return':'  Device 0.0, Port 1, Speed 480 Mb/s, Product Camera, ID: gbCameraID\r\n'},1)
+        camera,bt=usb.summary(2).splitlines()
+        self.assertIn('主机可见 · 已挂接',camera)
+        self.assertIn('主机可见 · 未挂接',bt)
+        self.assertIn('挂接未知',usb.summary(34))
+        usb.poll(34,lambda *args:True)
+        usb.receive({'id':'usb-host2','return':'Command "info usbhost" is not available.'},34)
+        self.assertIn('主机枚举未知',usb.summary(35))

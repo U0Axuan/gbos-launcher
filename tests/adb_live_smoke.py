@@ -9,7 +9,7 @@ with tempfile.TemporaryDirectory() as tmp:
     ctl=root/'task.power'
     cmd=['qemu-system-x86_64','-L',str(share/'qemu'),'-bios',str(share/'seabios/bios-256k.bin'),
          '-accel','tcg','-nodefaults','-display','none','-m','128','-netdev','user,id=net0',
-         '-device','virtio-net-pci,netdev=net0,romfile=','-qmp','stdio']
+         '-device','virtio-net-pci,netdev=net0,romfile=','-device','qemu-xhci','-device','usb-tablet,id=gbCameraID','-qmp','stdio']
     with subprocess.Popen(cmd,stdin=subprocess.PIPE,stdout=subprocess.PIPE,bufsize=0) as p:
         stop=threading.Event()
         live=v.LiveADB(None,lambda:'/bin/false',stop,root/'task',p.pid,False)
@@ -18,7 +18,7 @@ with tempfile.TemporaryDirectory() as tmp:
         seen=[]
         def report(label,**t):
             print(label,t['ADBStatus'],t['PowerNote'])
-            if not seen and t['CanRepair']:
+            if not seen and t['CanRepair'] and '已挂接客体' in t['USBStatus']:
                 ctl.write_text('adb-repair')
                 seen.append('repair')
             elif seen==['repair'] and t['ADBDirect']:
@@ -31,7 +31,7 @@ with tempfile.TemporaryDirectory() as tmp:
                 seen.append('fallback')
                 v.request(p,'quit')
         try:
-            v.monitor(p,ctl,root/'serial',report,live=live)
+            v.monitor(p,ctl,root/'serial',report,live=live,usb=v.USBStatus({'CameraID':'17ef:482f'}))
         except v.UnconfirmedShutdown:
             assert seen==['repair','forward','fallback'],seen
             print('Live port and power fallback PASS')

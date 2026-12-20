@@ -178,3 +178,4 @@
 - [x] Tools 0.6 前台录音测试与相机入口、USB 设备选择、SDL 宿主指针、独立 Android Shell
 - [x] 识别 Wayland 渲染器错误和原生库加载阶段、显示本次 VMX/SVM 参数、导出诊断
 - [ ] Windows 实机验证外设、WHPX 嵌套能力与 Linux 终端、四款应用兼容性
+- [x] 0.29.0 USB 分层状态与复合设备识别。未修改驱动，Windows 实际透传待验证。

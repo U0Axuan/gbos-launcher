@@ -141,19 +141,25 @@ func memoryWarning(ram int) string {
 }
 
 // Only report IDs used by QEMU, never device serial numbers.
-func usbInventory() ([]byte, error) {
+func usbInventory() ([]byte, error) { return readUSBInventory("") }
+func readUSBInventory(prefix string) ([]byte, error) {
 	ctx, cancel := context.WithTimeout(context.Background(), 10*time.Second)
 	defer cancel()
-	script := `$ErrorActionPreference='Stop'
+	script := prefix + `$ErrorActionPreference='Stop'
  [Console]::OutputEncoding=[Text.UTF8Encoding]::new($false)
- $devices=@(Get-CimInstance Win32_PnPEntity -Filter "Present=True" | ForEach-Object {
+ $all=@(Get-CimInstance Win32_PnPEntity | Where-Object { $_.Present -and $_.DeviceID -like 'USB\VID_*' })
+ $dk=Get-CimInstance Win32_SystemDriver -Filter "Name='UsbDk'" -ErrorAction SilentlyContinue
+ $state=if ($dk) { $dk.State } elseif (Test-Path "$env:windir\System32\drivers\UsbDk.sys") {'Unknown'} else {'Missing'}
+ $devices=@($all | ForEach-Object {
    if ($_.PNPClass -in @('Camera','Image','Bluetooth') -and $_.DeviceID -match '^USB\\VID_([0-9a-f]{4})&PID_([0-9a-f]{4})') {
-     $id=$Matches[1]+':'+$Matches[2]
+     $id=($Matches[1]+':'+$Matches[2]).ToUpperInvariant()
+     $root='USB\VID_'+$Matches[1]+'&PID_'+$Matches[2]+'\*'
+     $count=@($all | Where-Object { $_.DeviceID -like $root }).Count
      $kind=if ($_.PNPClass -eq 'Bluetooth') {'bluetoothid'} else {'cameraid'}
-     [pscustomobject]@{id=$id;kind=$kind;label=$_.Name}
+     [pscustomobject]@{id=$id;kind=$kind;label=$_.Name;driver=$_.Service;physical=$count}
    }
  })
- ConvertTo-Json -InputObject $devices -Compress`
+ ConvertTo-Json -InputObject @{backend=$state;devices=$devices} -Compress`
 	cmd := exec.CommandContext(ctx, shell(), "-NoProfile", "-NonInteractive", "-Command", script)
 	hide(cmd)
 	return cmd.Output()

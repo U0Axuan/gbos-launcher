@@ -342,14 +342,32 @@ document.addEventListener('click',async e=>{
     const url=new URL(b.form.action);url.searchParams.set('ui','usb-inventory');
     const r=await fetch(url,{method:'POST'});
     if(!r.ok)throw Error();
-    const devices=await r.json();
+    const {devices,backend}=await r.json();
     box.textContent=devices.length?'选中后需保存并重启虚拟机。':'没有找到可识别的 USB 摄像头或蓝牙适配器';
+    const summary=document.createElement('p');
+    summary.textContent='UsbDk · '+({Missing:'未检测到',Running:'驱动正在运行',Stopped:'驱动未运行'}[backend]||'状态未知');
+    box.append(summary);
+    const visible=new Set();
     for(const item of devices){
       if(!['cameraid','bluetoothid'].includes(item.kind))continue;
+      const key=item.kind+item.id;
+      if(visible.has(key))continue;
+      visible.add(key);
+      const group=devices.filter(x=>x.id===item.id && x.kind===item.kind);
+      const label=group.map(x=>x.label).join(' / ');
+      const drivers=[...new Set(group.map(x=>x.driver).filter(Boolean))].join(', ');
       const button=document.createElement('button');button.type='button';
-      button.textContent=item.label+' · '+item.id;
-      if(devices.filter(x=>x.id===item.id).length>1){button.disabled=true;button.textContent+=' · 重复编号';}
-      button.onclick=()=>{b.form.elements[item.kind].value=item.id;button.textContent='已填入 '+item.label+' · '+item.id;};
+      button.textContent=label+' · '+item.id;
+      const note=document.createElement('small');note.style.display='block';
+      note.textContent='驱动 '+(drivers||'未知')+(group.length>1?' · 复合设备整机透传，包含全部接口':'');
+      if(item.physical!==1 || devices.some(x=>x.id===item.id && x.kind!==item.kind)){
+        button.disabled=true;note.textContent+=' · 无法唯一定位物理设备';
+      }
+      if(backend==='Missing' && /usbvideo|bthusb/i.test(drivers)){
+        note.textContent+=' · Windows 原生驱动，QEMU 可能无法接管。请勿直接替换系统驱动。';
+      }
+      box.append(note);
+      button.onclick=()=>{b.form.elements[item.kind].value=item.id;button.textContent='已填入 '+label+' · '+item.id;};
       box.append(button);
     }
   }catch{box.textContent='无法读取设备，请手动填写 VID:PID';}

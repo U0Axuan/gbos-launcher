@@ -214,6 +214,7 @@ class LiveADB:
         self.stop = stop
         self.task = task
         self.pid = pid
+        self.usb_note=''
         self.cpu_status=''
         self.sync_note=''
         self.direct = False
@@ -319,7 +320,48 @@ class LiveADB:
         return None
 
 
-def monitor(proc, control, serial, report, guest=None, sleep=None, live=None):
+class USBStatus:
+    """Use QEMU's own libusb view. Never claim, detach or reset a device to probe it."""
+    def __init__(self,config):
+        self.targets=[(key,label,config[key].lower()) for key,label in
+                      [('CameraID','摄像头'),('BluetoothID','蓝牙')] if config.get(key)]
+        self.data={}
+        self.next=0
+        self.seq=0
+
+    def poll(self,now,send):
+        if not self.targets or now<self.next:
+            return
+        self.next=now+20
+        self.seq+=1
+        for key,cmd in [('host','info usbhost'),('bus','info usb')]:
+            if not send('human-monitor-command',{'command-line':cmd},'usb-'+key+str(self.seq)):
+                break
+
+    def receive(self,msg,now):
+        for key in ('host','bus'):
+            if msg.get('id')=='usb-'+key+str(self.seq):
+                value=msg.get('return')
+                if not isinstance(value,str) or any(s in value.lower() for s in ('not available','unknown command','not supported','error:')):
+                    value=None
+                self.data[key]=(now,value)
+
+    def summary(self,now):
+        import re
+        def recent(key):
+            tick,data=self.data.get(key,(0,None))
+            return data if now-tick<30 else None
+        host,bus=recent('host'),recent('bus')
+        result=[]
+        for key,label,vid in self.targets:
+            seen='主机枚举未知' if host is None else ('主机可见' if 'usb device '+vid in host.lower() else '主机未列出')
+            attached=bus is not None and re.search(r'(?m)^\s*Device [^\n]*, ID: gb'+key+r'\s*$',bus)
+            state='挂接未知' if bus is None else ('已挂接客体 USB 总线' if attached else '未挂接')
+            result.append(label+' '+vid.upper()+' · '+seen+' · '+state)
+        return '\n'.join(result)
+
+
+def monitor(proc, control, serial, report, guest=None, sleep=None, live=None, usb=None):
     """QMP uses the child pipes only. No TCP listener and no forced shutdown."""
     meter = ProcessMeter()
     messages = queue.Queue()
@@ -386,6 +428,8 @@ def monitor(proc, control, serial, report, guest=None, sleep=None, live=None):
                 msg = messages.get(timeout=.25)
             except queue.Empty:
                 msg = {}
+            if usb:
+                usb.receive(msg,now)
             if live:
                 handled=live.poll(msg,send,ready)
                 if pending and await_check and not live.busy and handled is None:
@@ -476,6 +520,8 @@ def monitor(proc, control, serial, report, guest=None, sleep=None, live=None):
                         control.with_suffix('.png').unlink(missing_ok=True)
                         print('预览已自动停止，虚拟机继续运行')
                 if ready and not closing.is_set() and not pending and not (sleep and (sleep.saving or sleep.loading)):
+                    if usb and state=="running":
+                        usb.poll(now,send)
                     if preview and not capture and snap:
                         if send('screendump',{'filename':str(snap),'format':'png'}):
                             capture=now
@@ -524,7 +570,10 @@ def monitor(proc, control, serial, report, guest=None, sleep=None, live=None):
                     note=sleep.notice
                 available=not panic and not pending and state=='running' and not (sleep and (sleep.loading or sleep.saving))
                 adb_active=bool(live and live.busy in ('power','repair'))
-                report(label, PowerNote=(power_note+' · 剩余 '+str(max(0,90-int(now-requested)))+' 秒' if pending else power_note),
+                usb_note=usb.summary(now) if usb else ''
+                if live:
+                    live.usb_note=usb_note
+                report(label, USBStatus=usb_note, PowerNote=(power_note+' · 剩余 '+str(max(0,90-int(now-requested)))+' 秒' if pending else power_note),
                        ADBStatus=(live.note+(' · '+live.sync_note if live.sync_note else '')) if live else '', ADBAddress=live.endpoint[1] if live and live.endpoint else '',
                        ADBDirect=bool(live and live.direct), ADBBusy=adb_active,
                        CanRepair=bool(live and available and not live.busy and (ready or live.endpoint)),
@@ -611,7 +660,7 @@ def media_devices(cmd,cfg):
         opts=subprocess.run([cmd[0],'-device','usb-host,help'],capture_output=True,timeout=8)
         if opts.returncode or b'vendorid' not in opts.stdout+opts.stderr:
             raise ValueError('当前 QEMU 未提供 USB 透传，请清空 USB 设备编号后启动')
-        cmd.extend(['-device','usb-host,bus=xhci.0,vendorid=0x'+vid+',productid=0x'+pid])
+        cmd.extend(['-device','usb-host,bus=xhci.0,vendorid=0x'+vid+',productid=0x'+pid+',id=gb'+name])
         print('已请求 USB 设备透传，需确认客体实际识别',name,ident)
 
 
@@ -750,6 +799,9 @@ def android_report(adb,addr):
     rows.append('普通 VM 声明 · '+(read('getprop','ro.boot.hypervisor.vm.supported') or '未知'))
     if kvm=='不存在':
         rows.append('Linux 终端缺少 KVM 设备，可改用「Android 命令行」执行 Android 命令')
+    ids=read('for d in /sys/bus/usb/devices/*; do if [ -r "$d/idVendor" ] && [ -r "$d/idProduct" ]; then echo "$(cat "$d/idVendor"):$(cat "$d/idProduct")"; fi; done')
+    pairs=sorted({x.upper() for x in ids.splitlines() if re.fullmatch('[a-fA-F0-9]{4}:[a-fA-F0-9]{4}',x)})
+    rows.append('Android USB 编号 · '+('、'.join(pairs[:24]) or '未读到或无权限'))
     rows.append('视频节点 · '+check_node('ls','/dev/video*'))
     rc,pcm=run('shell','cat','/proc/asound/pcm')
     rows.append('录音 PCM · '+('权限不足' if rc and 'Permission denied' in pcm else '无法核实' if rc else '存在' if 'capture' in pcm else '未发现'))
@@ -972,7 +1024,7 @@ def direct_worker(adb,addr,stop,task,pid,live=None):
             try:
                 result=direct_file(adb,addr,inbox,pid)
                 if live and result.startswith('Android 诊断'):
-                    result+='\n'+live.cpu_status
+                    result+='\n'+live.cpu_status+'\n'+live.usb_note
                 if live and result.startswith('Guest Tools 已安装并打开'):
                     checked=True
                     live.sync_note='Tools 0.6 已安装'
@@ -1140,7 +1192,7 @@ def launch_vm(root, args, tool, task, report, standard_xsave=False, hardware=Non
                 if battery and (hardware.get('ProbeRenderer') or hardware.get('Battery')):
                     threading.Thread(target=battery_worker,args=(*battery,stop,guest,hardware.get("Battery",False),True,hardware.get("ProbeRenderer",False)),daemon=True).start()
                 try:
-                    restart = monitor(proc,control,serial,report,guest,sleep,live)
+                    restart = monitor(proc,control,serial,report,guest,sleep,live,USBStatus(hardware or {}))
                 finally:
                     stop.set()
                     if live and live.endpoint and not live.direct:

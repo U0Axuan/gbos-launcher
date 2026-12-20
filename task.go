@@ -10,22 +10,22 @@ import (
 )
 
 type transfer struct {
-	PowerNote, ADBStatus, ADBAddress           string
-	CanShutdown, CanRepair, ADBBusy, ADBDirect bool
-	CanSleep, Preview, Frozen, Desktop         bool
-	SleepProbe, Renderer, DataUsage            string
-	Phase, RouteNote, Failure                  string
-	Sampled                                    bool
-	CPUPercent, Reads, Writes                  float64
-	Resident                                   int64
-	History                                    []float64
-	VM, CanPower, Migration                    bool
-	PID, Elapsed                               int
-	Boot                                       string
-	Stage, Source                              string
-	Done, Total                                int64
-	Speed                                      float64
-	Active, Paused                             bool
+	PowerNote, ADBStatus, ADBAddress, USBStatus string
+	CanShutdown, CanRepair, ADBBusy, ADBDirect  bool
+	CanSleep, Preview, Frozen, Desktop          bool
+	SleepProbe, Renderer, DataUsage             string
+	Phase, RouteNote, Failure                   string
+	Sampled                                     bool
+	CPUPercent, Reads, Writes                   float64
+	Resident                                    int64
+	History                                     []float64
+	VM, CanPower, Migration                     bool
+	PID, Elapsed                                int
+	Boot                                        string
+	Stage, Source                               string
+	Done, Total                                 int64
+	Speed                                       float64
+	Active, Paused                              bool
 }
 
 func (t transfer) Uptime() string {

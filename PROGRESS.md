@@ -237,3 +237,4 @@ v0.26.1 发布作业 50572059843 成功。Latest 及 ZIP、EXE、APK、CMD 回�
 Tools 0.6 ACS 证书核对通过，验证 0.5 配对保留和前台麦克风测试。
 
 0.28.0：ACS 签名 50600364830，Android 50600474939 验证配对保留、录音测试 143616 个采样、直传及升级。本地 102 项 Python 测试、Go race/vet、四种界面尺寸和模拟 USB 选择通过。WHPX 上游配置关闭 VMX/SVM，未强制打开。未宣称修复应用崩溃。
+0.29.0：修复 RGB/IR 复合设备识别。按物理设备计数，新增 Windows 驱动和 UsbDk 状态、QEMU info usbhost/usb 分层监测及 Android USB 枚举。
