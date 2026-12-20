@@ -145,9 +145,9 @@ jobs:
           $p = Start-Process -FilePath ./GBOS-Launcher.exe -ArgumentList '--self-test' -Wait -PassThru
           if ($p.ExitCode -ne 0) { throw 'Signed self-test failed' }
 
-  publish-0311-preview:
+  publish-0312-preview:
     needs: [verify-preview, growth, routes]
-    if: github.event_name == 'push' && github.ref == 'refs/heads/main' && github.repository == 'U0Axuan/gbos-launcher' && github.event.before == 'dbf55967bb6bda33f9c69766bc3dbec3b923848d'
+    if: github.event_name == 'push' && github.ref == 'refs/heads/main' && github.repository == 'U0Axuan/gbos-launcher' && github.event.before == 'd3ac083588ae53c30acac34101f7650a7d8b1298'
     runs-on: ubuntu-latest
     permissions:
       actions: read
@@ -157,21 +157,21 @@ jobs:
       - uses: actions/checkout@11bd71901bbe5b1630ceea73d27597364c9af683
         with:
           persist-credentials: false
-      - name: Publish verified v0.31.1 compatibility preview
+      - name: Publish verified v0.31.2 compatibility preview
         env:
           GH_TOKEN: ${{ github.token }}
         run: |
           set -euo pipefail
-          grep -Fx 'const currentVersion = "v0.31.1"' update.go
+          grep -Fx 'const currentVersion = "v0.31.2"' update.go
           gh run download "$GITHUB_RUN_ID" -n GBOS-Launcher-signed-preview -D release
           (cd release && sha256sum --check --strict SHA256SUMS.txt && test -s SIGNATURE.txt)
           cmp assets/GBOS-Guest-Tools.apk release/GBOS-Guest-Tools.apk
           cp VIRGL_REPAIR.md release/
-          package=GBOS-Launcher-v0.31.1-windows-x64.zip
+          package=GBOS-Launcher-v0.31.2-windows-x64.zip
           (cd release && zip -q "../$package" *)
           cp release/GBOS-Guest-Tools.apk .
           sha256sum "$package" GBOS-Guest-Tools.apk > SHA256SUMS.txt
-          gh release create v0.31.1 "$package" SHA256SUMS.txt GBOS-Guest-Tools.apk --target "$GITHUB_SHA" --prerelease --latest=false --title "GBOS Launcher v0.31.1 兼容性测试版" --notes-file docs/v0.31.1.md
-          gh release download v0.31.1 -D verify
+          gh release create v0.31.2 "$package" SHA256SUMS.txt GBOS-Guest-Tools.apk --target "$GITHUB_SHA" --prerelease --latest=false --title "GBOS Launcher v0.31.2 兼容性测试版" --notes-file docs/v0.31.2.md
+          gh release download v0.31.2 -D verify
           cmp SHA256SUMS.txt verify/SHA256SUMS.txt
           (cd verify && sha256sum --check --strict SHA256SUMS.txt)
