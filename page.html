@@ -620,7 +620,7 @@ progress:indeterminate{background-image:linear-gradient(90deg,transparent,#598af
 <div id="progress">
 <section><div class="{{if and .Busy (not .Task.VM)}}taskHead{{else}}between{{end}}"><h2 title="{{.Status}}">{{if .Status}}{{.Status}}{{else}}{{.State}}{{end}}</h2>{{if or .Task.Active .Task.Migration}}<b class="big">{{if .Task.Total}}{{.Task.Percent}}%{{else}}—{{end}}</b>{{end}}</div>
 {{if .Task.VM}}<div class="spec"><div><small>QEMU 进程</small><b>{{.Task.PID}}</b></div><div><small>运行时长</small><b>{{.Task.Uptime}}</b></div><div><small>处理器</small><b>{{.Config.CPU}} 核</b></div><div><small>内存</small><b>{{.Config.RAM}} GB</b></div></div>
-{{if .Task.USBStatus}}<section><h3>USB 实时状态</h3><p style="white-space:pre-line;user-select:text">{{.Task.USBStatus}}</p><small>约 20 秒刷新。挂接后仍需 Android 驱动识别。主机可见但未挂接时，请检查 Windows 驱动和设备占用。</small></section>{{end}}
+{{if .Task.USBStatus}}<section><h3>USB 实时状态</h3><p style="white-space:pre-line;user-select:text">{{.Task.USBStatus}}</p><small>每 20 秒直接查询设备挂接状态。未挂接请检查 Windows 驱动和占用。已挂接请在临时互传查看 Android 诊断。</small></section>{{end}}
 {{if .Task.PowerNote}}<div class="note" role="status">{{.Task.PowerNote}}</div>{{end}}
 {{if and (not .Fyde) (not .Safe) (not .Config.Offline) .Task.ADBStatus}}
 <div class="line"><div class="between"><h3>Android 调试连接</h3><form method="post" action="{{.Path}}"><input type="hidden" name="pid" value="{{.Task.PID}}"><input type="hidden" name="power" value="yes"><button name="act" value="adb-repair" {{if not .Task.CanRepair}}disabled{{end}}>{{if .Task.ADBBusy}}处理中…{{else if .Task.ADBAddress}}修复 ADB{{else}}本次启用 ADB{{end}}</button></form></div>

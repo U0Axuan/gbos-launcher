@@ -18,7 +18,7 @@ with tempfile.TemporaryDirectory() as tmp:
         seen=[]
         def report(label,**t):
             print(label,t['ADBStatus'],t['PowerNote'])
-            if not seen and t['CanRepair'] and '已挂接客体' in t['USBStatus']:
+            if not seen and t['CanRepair'] and '已挂接客体' in t['USBStatus'] and '列表核实' not in t['USBStatus']:
                 ctl.write_text('adb-repair')
                 seen.append('repair')
             elif seen==['repair'] and t['ADBDirect']:

@@ -321,42 +321,80 @@ class LiveADB:
 
 
 class USBStatus:
-    """Use QEMU's own libusb view. Never claim, detach or reset a device to probe it."""
+    """Read the live USBDevice.attached property, not DeviceState.realized."""
     def __init__(self,config):
         self.targets=[(key,label,config[key].lower()) for key,label in
                       [('CameraID','摄像头'),('BluetoothID','蓝牙')] if config.get(key)]
         self.data={}
         self.next=0
         self.seq=0
+        self.waiting={}
 
     def poll(self,now,send):
         if not self.targets or now<self.next:
             return
         self.next=now+20
         self.seq+=1
-        for key,cmd in [('host','info usbhost'),('bus','info usb')]:
-            if not send('human-monitor-command',{'command-line':cmd},'usb-'+key+str(self.seq)):
-                break
+        self.waiting.clear()
+        self.sent=now
+        queries=[(key,'qom-get',{'path':'/machine/peripheral/gb'+key,'property':'attached'})
+                 for key,_,_ in self.targets]
+        queries.extend((key,'human-monitor-command',{'command-line':cmd})
+                       for key,cmd in [('host','info usbhost'),('bus','info usb')])
+        for key,command,args in queries:
+            token='usb-'+key+str(self.seq)
+            if send(command,args,token):
+                self.waiting[token]=key
+            else:
+                self.data[key]=(now,None,'控制通道断开')
 
     def receive(self,msg,now):
-        for key in ('host','bus'):
-            if msg.get('id')=='usb-'+key+str(self.seq):
-                value=msg.get('return')
-                if not isinstance(value,str) or any(s in value.lower() for s in ('not available','unknown command','not supported','error:')):
-                    value=None
-                self.data[key]=(now,value)
+        token=msg.get('id')
+        if not isinstance(token,str):
+            return
+        key=self.waiting.pop(token,None)
+        if not key:
+            return
+        value=msg.get('return')
+        hint=''
+        if 'error' in msg:
+            err=msg['error']
+            hint={'DeviceNotFound':'设备对象未找到','CommandNotFound':'查询不支持'}.get(
+                err.get('class') if isinstance(err,dict) else '', 'QEMU 拒绝查询')
+            value=None
+        elif key in ('host','bus'):
+            import re
+            if not isinstance(value,str) or re.match(r'(?i)^\s*(?:command .*not available|unknown command|error:|not supported)',value):
+                value=None
+                hint='列表不可用'
+        elif type(value) is not bool:
+            value=None
+            hint='状态格式异常'
+        self.data[key]=(now,value,hint)
 
     def summary(self,now):
         import re
         def recent(key):
-            tick,data=self.data.get(key,(0,None))
-            return data if now-tick<30 else None
-        host,bus=recent('host'),recent('bus')
+            tick,data,hint=self.data.get(key,(0,None,'等待查询'))
+            if key in self.waiting.values() and now-self.sent>=5:
+                return None,'查询超时'
+            if key in self.data and now-tick>=30:
+                return None,'状态已过期'
+            return data,hint
+        host,host_hint=recent('host')
+        bus,_=recent('bus')
         result=[]
         for key,label,vid in self.targets:
-            seen='主机枚举未知' if host is None else ('主机可见' if 'usb device '+vid in host.lower() else '主机未列出')
-            attached=bus is not None and re.search(r'(?m)^\s*Device [^\n]*, ID: gb'+key+r'\s*$',bus)
-            state='挂接未知' if bus is None else ('已挂接客体 USB 总线' if attached else '未挂接')
+            seen='主机'+host_hint if host is None else ('主机可见' if 'usb device '+vid in host.lower() else '主机未列出')
+            attached,hint=recent(key)
+            if attached is not None:
+                state='已挂接客体 USB 总线' if attached else '未挂接'
+            elif bus and re.search(r'(?m)^\s*Device [^\n]*, ID: gb'+key+r'\s*$',bus):
+                state='已挂接客体 USB 总线（列表核实）'
+            elif bus is not None and re.search(r'(?m)^\s*Device .*?, ID: ',bus):
+                state='总线列表未见设备 · '+hint
+            else:
+                state='挂接未知 · '+hint
             result.append(label+' '+vid.upper()+' · '+seen+' · '+state)
         return '\n'.join(result)
 
