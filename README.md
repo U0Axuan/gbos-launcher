@@ -1,4 +1,4 @@
-# GBOS Launcher 0.25.0 · Windows x64 共享体验版
+# GBOS Launcher 0.25.0 · Windows x64 正式版
 
 ## 第一次打开
 

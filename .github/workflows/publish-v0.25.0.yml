@@ -1,0 +1,66 @@
+name: Publish GBOS v0.25.0 stable
+on:
+  push:
+    branches: [main]
+    paths: [.github/workflows/publish-v0.25.0.yml]
+permissions:
+  actions: read
+  contents: write
+concurrency: gbos-publish-v0-25-0
+jobs:
+  publish:
+    if: github.repository == 'U0Axuan/gbos-launcher' && github.ref == 'refs/heads/main'
+    runs-on: ubuntu-latest
+    timeout-minutes: 8
+    env:
+      GH_TOKEN: ${{ github.token }}
+      GH_REPO: U0Axuan/gbos-launcher
+      SOURCE: 6042be39d8faa9ec39c5dc3f2aeb91a018f007a3
+      TAG: v0.25.0
+      PACKAGE_FILE: GBOS-Launcher-v0.25.0-windows-x64.zip
+    steps:
+      - uses: actions/checkout@11bd71901bbe5b1630ceea73d27597364c9af683
+        with:
+          fetch-depth: 6
+          persist-credentials: false
+      - name: Verify tested Windows build and publish stable release
+        shell: bash
+        run: |
+          set -euo pipefail
+          if gh release view "$TAG" >/dev/null 2>&1; then
+            echo 'Release exists, no changes made.'
+            exit 0
+          fi
+          git diff --exit-code "$SOURCE" HEAD -- . ':!*.md' ':!.github/workflows/files-smoke.yml' ':!.github/workflows/publish-v0.25.0.yml'
+          [[ "$(gh run view 50566510848 --json headSha,conclusion --jq '.headSha + ":" + .conclusion')" == "$SOURCE:success" ]]
+          [[ "$(gh api "repos/$GH_REPO/actions/artifacts/17341506936" --jq .digest)" == "sha256:677f9c8dac1e277335bac9378a06634fb3b1a72a2720fd70c01d37e87446bc19" ]]
+          [[ "$(gh api "repos/$GH_REPO/actions/artifacts/17341506936" --jq '.workflow_run.id')" == "50566510848" ]]
+          gh api "repos/$GH_REPO/actions/artifacts/17341506936/zip" > "$PACKAGE_FILE"
+          echo "677f9c8dac1e277335bac9378a06634fb3b1a72a2720fd70c01d37e87446bc19  $PACKAGE_FILE" > SHA256SUMS.txt
+          sha256sum -c SHA256SUMS.txt
+          unzip -q "$PACKAGE_FILE" -d dist
+          (cd dist && test -s SIGNATURE.txt && test -s README.md && sha256sum -c --strict SHA256SUMS.txt)
+          cat > notes.md <<'NOTES'
+          ## Windows x64 正式版 · 共享文件夹
+          正常关闭虚拟机和旧启动器，解压 GBOS-Launcher-v0.25.0-windows-x64.zip，打开 GBOS-Launcher.exe。请保留原虚拟机目录。休眠中的实例先用旧版恢复并正常关机。
+
+          1. 启动 Googlebook OS，在首页选择文件夹并只读共享，或在「连接」中共享 GBOS Shared。
+          2. 虚拟机内安装随包的 Guest Tools 0.4。旧版 0.3 测试签名不同，需先卸载，旧工具设置会清除。
+          3. 输入启动器显示的 8 位配对码，点「配对电脑 → 打开我的电脑」。需要开机自动连接时，在启动器点「收藏并开启自动共享」。
+
+          自动共享会只读开放本实例所有收藏目录。已配对设备可访问以后开启的共享，请只共享可信目录。手动写入会修改电脑原件。WebDAV 仍可使用。
+
+          Android 15 模拟器已验证配对、目录读取和重连。Windows Googlebook 实机写回仍待验证。FydeOS 仍为实验功能。
+
+          沿用已验证的 0.25.0 体验包，包内说明保留体验版字样。EXE 使用构建专用自签名证书，Windows 可能显示未知发布者。已安装该体验包的用户无需重复下载。
+          NOTES
+          gh release create "$TAG" "$PACKAGE_FILE" SHA256SUMS.txt --target "$GITHUB_SHA" --latest --title "GBOS Launcher v0.25.0 正式版" --notes-file notes.md
+          [[ "$(gh api "repos/$GH_REPO/git/ref/tags/$TAG" --jq .object.sha)" == "$GITHUB_SHA" ]]
+          [[ "$(gh api "repos/$GH_REPO/releases/latest" --jq 'select(.draft==false and .prerelease==false) | .tag_name')" == "$TAG" ]]
+          gh release download "$TAG" -D verify
+          cd verify
+          cmp ../SHA256SUMS.txt SHA256SUMS.txt
+          sha256sum --check --strict SHA256SUMS.txt
+          unzip -q "$PACKAGE_FILE" -d contents
+          (cd contents && sha256sum --check --strict SHA256SUMS.txt)
+          gh release view "$TAG" --json url,assets --jq '.url, (.assets[] | [.name,.size,.digest] | @tsv)'
