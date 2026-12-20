@@ -191,3 +191,5 @@ P0 待实机续跑 · Linux 终端验证 KVM 与 Wayland，皇室战争核对本
 - [ ] 用隔离的新安装目录验证 8087:0032 在 Windows、QEMU、Android 三层的状态及实际配对。旧盘不自动更换基础盘。终端复测检查 EGL、Vulkan HAL、ANGLE 属性和本次启动日志。
 - [x] 旧 VirGL 独立修复副本命令及真实 QCOW2 分区回归。
 - [ ] Windows 上使用完整 GBVENDOR 运行 repair_virgl.py，验收副本启动、应用数据、蓝牙配对和切回原目录。尚未集成启动器。
+- [x] 副本可选 --pastel，增加 Vulkan 设备枚举及缺少构建确认时的保护。
+- [ ] 按 VIRGL_REPAIR.md 对照验证真实镜像容量、SwiftShader 枚举、GLES、终端及游戏。硬件 Vulkan 与应用恢复未验证。

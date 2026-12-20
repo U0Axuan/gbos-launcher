@@ -86,8 +86,18 @@ sed -i -e 's/^ro\.hardware\.egl=.*/ro.hardware.egl=mesa/' \
        -e '/^ro\.surface_flinger\.has_wide_color_display=/s/=.*/=false/' \
        -e '/^ro\.surface_flinger\.has_HDR_display=/s/=.*/=false/' build.prop
 grep -qx 'ro.hardware.egl=mesa' build.prop
-rm -f lib64/hw/vulkan.pastel.so lib64/hw/vulkan.intel.so
-rm -f etc/permissions/android.hardware.vulkan.*.xml etc/permissions/android.software.vulkan.deqp.level.xml
+rm -f lib64/hw/vulkan.intel.so
+if [ -f /keep-pastel ]; then
+    if ! test -s lib64/hw/vulkan.pastel.so; then
+        echo GBOS_NO_PASTEL
+        exit 1
+    fi
+    printf '\nro.hardware.vulkan=pastel\n' >> build.prop
+    test "$(grep -c '^ro\.hardware\.vulkan=' build.prop)" = 1
+else
+    rm -f lib64/hw/vulkan.pastel.so
+    rm -f etc/permissions/android.hardware.vulkan.*.xml etc/permissions/android.software.vulkan.deqp.level.xml
+fi
 if [ -f /keep-bluetooth ]; then
     test -s etc/init/bluetooth-service-desktop.rc
     test -s etc/vintf/manifest/bluetooth-service-desktop.xml
@@ -106,6 +116,7 @@ dd if=gpu.erofs of=/dev/vda bs=1M
 sync
 fsck.erofs --extract /dev/vda
 if [ -f /keep-bluetooth ]; then echo GBOS_BT_VENDOR_PRESERVED; fi
+if [ -f /keep-pastel ]; then echo GBOS_PASTEL_OK; fi
 echo GBOS_VENDOR_OK
 trap - EXIT
 poweroff -f
@@ -198,7 +209,7 @@ def gpu_region(data):
     return ranges[0]
 
 
-def gpu_build(folder, tool, assets, packages, report, *, bluetooth=False):
+def gpu_build(folder, tool, assets, packages, report, *, bluetooth=False, pastel=False):
     exe=tool.with_name('qemu-system-x86_64.exe')
     dest=folder/'base-virgl.qcow2'
     with tempfile.TemporaryDirectory(dir=folder,prefix='.gpu-') as tmp:
@@ -211,6 +222,8 @@ def gpu_build(folder, tool, assets, packages, report, *, bluetooth=False):
             raise OSError(28,'图形镜像临时空间不足')
         report('正在组装临时图形构建工具')
         markers={'keep-bluetooth':b'1'} if bluetooth else {}
+        if pastel:
+            markers['keep-pastel']=b'1'
         gpu_ramdisk(stage, assets, packages, blobs=markers)
         img('create','-f','qcow2','-F','qcow2','-b','../base.qcow2','overlay')
         img('create','-f','qcow2','scratch','4G')
@@ -231,6 +244,9 @@ def gpu_build(folder, tool, assets, packages, report, *, bluetooth=False):
         finally:
             log=(stage/'console').read_bytes()[-4096:] if (stage/'console').exists() else b''
             print(log.decode('utf-8','replace'))
+        if pastel and b'GBOS_PASTEL_OK' not in log.splitlines():
+            raise RuntimeError('原厂镜像缺少 Pastel 驱动' if b'GBOS_NO_PASTEL' in log.splitlines()
+                               else '未确认 Pastel 驱动配置，临时镜像已弃用')
         if b'GBOS_VENDOR_OK' not in log.splitlines():
             raise RuntimeError('构建工具未确认图形镜像有效，临时磁盘已弃用')
         if bluetooth and b'GBOS_BT_VENDOR_PRESERVED' not in log.splitlines():

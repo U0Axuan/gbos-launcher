@@ -106,6 +106,7 @@ def main():
     parser.add_argument('source', type=Path)
     parser.add_argument('target', type=Path)
     parser.add_argument('--china',action='store_true')
+    parser.add_argument('--pastel',action='store_true',help='仅在副本保留原厂 SwiftShader 软件 Vulkan，继续使用 Mesa EGL')
     args = parser.parse_args()
     root = args.source.resolve(strict=True)
     runtime = manager.find_qemu(root)
@@ -113,7 +114,7 @@ def main():
         raise ValueError('未找到启动器管理的 QEMU')
     def build(clone,tool):
         print('正在获取构建工具并重建副本的 VirGL 基础盘',flush=True)
-        manager.prepare_gpu(clone,tool,dict(China=args.china,BluetoothID=True))
+        manager.prepare_gpu(clone,tool,dict(China=args.china,BluetoothID=True),pastel=args.pastel)
     with (root/'.busy').open('a+b') as lock:
         lock.seek(0)
         if os.name == 'nt':
@@ -123,6 +124,8 @@ def main():
             import fcntl
             fcntl.flock(lock,fcntl.LOCK_EX|fcntl.LOCK_NB)
         repair(root,args.target,runtime/'qemu-img.exe',build)
+    if args.pastel:
+        print('副本已配置软件 Vulkan。启动后请用 adb shell cmd gpu vkjson 验证设备枚举。')
     print('副本校验完成。旧 VirGL 快照保留在原目录。请在副本中选择蓝牙适配器并验证配对。')
 
 

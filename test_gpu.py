@@ -196,3 +196,68 @@ class BluetoothVendor(unittest.TestCase):
             build.assert_not_called()
             for disk in (root/'prepared').iterdir():
                 self.assertEqual(disk.read_bytes(),b'protected')
+
+@unittest.skipIf(os.name=='nt','POSIX shell fixture')
+class PastelVendor(unittest.TestCase):
+    def setUp(self):
+        import gpu_builder as gpu
+        tmp=tempfile.TemporaryDirectory()
+        self.addCleanup(tmp.cleanup)
+        self.root=Path(tmp.name)
+        self.props=self.root/'build.prop'
+        self.props.write_text('ro.hardware.egl=angle\nro.hardware.vulkan=intel\nro.hwui.use_vulkan=true\nro.gfx.angle.supported=true\n')
+        self.driver=self.root/'lib64/hw/vulkan.pastel.so'
+        self.driver.parent.mkdir(parents=True)
+        self.driver.write_bytes(b'fixture')
+        self.driver.with_name('vulkan.intel.so').touch()
+        self.xml=self.root/'etc/permissions/android.hardware.vulkan.level.xml'
+        self.xml.parent.mkdir(parents=True)
+        self.xml.write_text('original')
+        self.marker=self.root/'keep-pastel'
+        self.script=gpu.GPU_INIT.split(b'test -s lib64/libgallium_dri.so\n',1)[1].split(b'if [ -f /keep-bluetooth ]',1)[0].replace(b'/keep-pastel',b'keep-pastel')
+
+    def execute(self):
+        return subprocess.run(['sh','-eu'],input=self.script,cwd=self.root,capture_output=True)
+
+    def test_default(self):
+        self.assertEqual(self.execute().returncode,0)
+        self.assertFalse(self.driver.exists())
+        self.assertFalse(self.xml.exists())
+        self.assertNotIn('ro.hardware.vulkan=',self.props.read_text())
+
+    def test_pastel(self):
+        self.marker.touch()
+        for _ in range(2):
+            self.assertEqual(self.execute().returncode,0)
+        lines=self.props.read_text().splitlines()
+        self.assertEqual(lines.count('ro.hardware.vulkan=pastel'),1)
+        self.assertIn('ro.hardware.egl=mesa',lines)
+        self.assertIn('ro.hwui.use_vulkan=false',lines)
+        self.assertIn('ro.gfx.angle.supported=false',lines)
+        self.assertEqual(self.xml.read_text(),'original')
+        self.assertTrue(self.driver.exists())
+        self.assertFalse(self.driver.with_name('vulkan.intel.so').exists())
+
+    def test_missing(self):
+        self.marker.touch()
+        self.driver.write_bytes(b'')
+        result=self.execute()
+        self.assertNotEqual(result.returncode,0)
+        self.assertIn(b'GBOS_NO_PASTEL',result.stdout)
+
+class PastelBuild(unittest.TestCase):
+    def test_marker_required(self):
+        import gpu_builder as gpu
+        with tempfile.TemporaryDirectory() as tmp, patch.object(gpu,'gpu_ramdisk') as pack, \
+                patch.object(gpu,'gpu_region',return_value=(1048576,4096)), \
+                patch.object(gpu.subprocess,'run') as run:
+            root=Path(tmp)
+            def fake(cmd,**kw):
+                (kw['cwd']/'gpt').touch()
+                (kw['cwd']/'console').write_bytes(b'GBOS_BT_VENDOR_PRESERVED\nGBOS_VENDOR_OK\n')
+                return Mock(stdout=b'')
+            run.side_effect=fake
+            with self.assertRaisesRegex(RuntimeError,'Pastel'):
+                gpu.gpu_build(root,root/'qemu-img.exe',root,[],lambda *a: None,bluetooth=True,pastel=True)
+            self.assertEqual(pack.call_args.kwargs['blobs'],{'keep-bluetooth':b'1','keep-pastel':b'1'})
+            self.assertFalse(list(root.iterdir()))

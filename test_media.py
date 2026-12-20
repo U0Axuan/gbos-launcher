@@ -211,3 +211,19 @@ class TrialRegression(unittest.TestCase):
         self.assertNotIn('secret',rows)
         self.assertIn('EGL · mesa',rows)
         self.assertIn('Vulkan HAL · 未报告',rows)
+
+class VulkanProbe(unittest.TestCase):
+    def test_devices(self):
+        output='{"devices":[{"properties":{"deviceName":"SwiftShader Device (private)"}},{"properties":{"deviceName":"private","deviceType":4}}]}'
+        result=v.vulkan_status(0,output)
+        self.assertIn('SwiftShader',result)
+        self.assertIn('CPU',result)
+        self.assertNotIn('private',result)
+        self.assertIn('其他设备',v.vulkan_status(0,'[{"deviceName":"test"}]'))
+
+    def test_uncertain(self):
+        self.assertIn('未发现设备',v.vulkan_status(0,'{"devices":[]}'))
+        self.assertIn('命令失败',v.vulkan_status(-1,''))
+        self.assertIn('无法解析',v.vulkan_status(0,'permission denied'))
+        self.assertIn('格式未知',v.vulkan_status(0,'{}'))
+        self.assertIn('未识别',v.vulkan_status(0,'[{}]'))

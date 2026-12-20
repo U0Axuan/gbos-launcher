@@ -831,7 +831,7 @@ def debian_mirrors(path):
              ('阿里云','mirrors.aliyun.com'),('华为云','mirrors.huaweicloud.com')]]
 
 
-def prepare_gpu(root, tool, cfg):
+def prepare_gpu(root, tool, cfg, *, pastel=False):
     folder = root/'prepared'
     base = folder/'base.qcow2'
     dest = folder/'base-virgl.qcow2'
@@ -857,7 +857,7 @@ def prepare_gpu(root, tool, cfg):
         download(target, sources, checksum)
         packages.append(target)
     begin('gpu_build','正在读取已有基础盘的图形分区')
-    gpu_build(folder, tool, assets, packages, report, bluetooth=bool(cfg.get('BluetoothID')))
+    gpu_build(folder, tool, assets, packages, report, bluetooth=bool(cfg.get('BluetoothID')), pastel=pastel)
 
 
 DATA_PRESETS = (16, 32, 64, 128, 256)

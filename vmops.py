@@ -866,6 +866,35 @@ def app_startup(shell,pkg,user,stamp):
     return ['启动日志 · '+x for x in clues] or ['启动日志 · 未见已知图形或链接错误' if log else '启动日志 · 无可读记录']
 
 
+def vulkan_status(rc, output):
+    prefix='Vulkan 设备枚举 · '
+    if rc:
+        return prefix+'命令失败或不支持'
+    try:
+        data=json.loads(output)
+    except (ValueError,RecursionError):
+        return prefix+'无法解析'
+    devices=data.get('devices') if isinstance(data,dict) else data
+    if not isinstance(devices,list):
+        return prefix+'格式未知'
+    if not devices:
+        return prefix+'未发现设备'
+    kinds=[]
+    for dev in devices:
+        if not isinstance(dev,dict):
+            continue
+        props=dev.get('properties',dev)
+        if not isinstance(props,dict) or not isinstance(props.get('deviceName'),str) or not props['deviceName'].strip():
+            continue
+        if 'swiftshader' in props['deviceName'].lower():
+            kinds.append('SwiftShader（软件）')
+        elif props.get('deviceType') in (4,'VK_PHYSICAL_DEVICE_TYPE_CPU'):
+            kinds.append('CPU（软件）')
+        else:
+            kinds.append('其他设备')
+    return prefix+('、'.join(kinds[:4]) if kinds else '未识别设备信息')
+
+
 def graphics_props(props):
     import re
     values=dict(re.findall(r'^\[(ro\.hardware\.egl|ro\.hardware\.vulkan|ro\.gfx\.angle\.supported)\]: \[([\w.-]{1,48})\]\s*$',props,re.M))
@@ -912,6 +941,7 @@ def app_trial(mode,run):
         rc,props=shell('getprop')
         if not rc:
             rows.extend(graphics_props(props))
+        rows.append(vulkan_status(*shell('cmd','gpu','vkjson',timeout=5)))
     rc,clock=shell('date','+%s.%N_%Y-%m-%d_%H:%M:%S')
     stamp,_,wall=clock.partition('_')
     local=wall.replace('_',' ')+stamp[10:14] if re.fullmatch(r'\d{4}-\d\d-\d\d_\d\d:\d\d:\d\d',wall) else ''
