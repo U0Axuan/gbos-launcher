@@ -215,3 +215,6 @@ Guest Tools 0.4 构建 50565993678，已校验并嵌入。端口 17835 仅在共
 ## 0.25.0 体验包验收
 Windows 构建 50566510848 完成，已校验 EXE、APK 和 ZIP，程序图标、DPI、签名后自测通过。ZIP SHA256 为 677f9c8dac1e277335bac9378a06634fb3b1a72a2720fd70c01d37e87446bc19。本地 Go race、Windows vet、Python 92 项和动态布局测试通过。
 Android 15 API 35 测试 50566921425 成功。实际安装 0.4 APK，在应用输入配对码，使用 Android content 命令通过 DocumentsProvider 查询目录和读取文件，强制停止后重复查询通过。尚未在 Windows Googlebook 实机验证应用选择器、写回和重新开机。0.3 测试签名不同，需先卸载。未替换 GitHub Latest。
+
+## 0.25.0 正式发布
+发布作业 50568219905 通过。已设为 Latest，发布后重新下载 ZIP、EXE 与 APK 校验通过。沿用上述体验包，包内 README 保留原标识。Windows Googlebook 实机写回待验证。
