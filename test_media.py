@@ -148,3 +148,21 @@ class AppTrial(unittest.TestCase):
         cmd=['qemu','-accel','tcg','-cpu','max']
         v.request_nested(cmd,'GenuineIntel')
         self.assertEqual(cmd[-1],'max')
+
+    def test_brief_code(self):
+        for tag in ['E/AndroidRuntime( 8099):','E AndroidRuntime:','E AndroidRuntime  :']:
+            row=v.crash_groups('Process: com.supercell.clashroyale, PID: 8099\n'+tag+' gfsqezd.ay: 02')[0]
+            self.assertIn('代码 02',row)
+
+    def test_startup_filters(self):
+        pkg='com.supercell.clashroyale'
+        run=Mock(side_effect=[(0,'package:'+pkg+' uid:1010234'),(0,'private/path/libthing.so: dlopen failed: cannot locate symbol SECRET\nVK_ERROR_DEVICE_LOST other private string')])
+        report=str(v.app_startup(run,pkg,'10','1797555555.123'))
+        self.assertIn('--uid=1010234',run.call_args.args)
+        self.assertIn('libthing.so',report)
+        self.assertIn('VK_ERROR_DEVICE_LOST',report)
+        self.assertNotIn('private',report)
+        self.assertNotIn('SECRET',report)
+        run=Mock(return_value=(0,'package:'+pkg+' uid:10234'))
+        v.app_startup(run,pkg,'10','1797555555.123')
+        self.assertEqual(run.call_count,1)

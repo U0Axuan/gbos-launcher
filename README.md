@@ -1,4 +1,4 @@
-# GBOS Launcher 0.30.0 · Windows x64 兼容性测试版
+# GBOS Launcher 0.30.1 · Windows x64 兼容性测试版
 
 ## 外设和应用兼容性
 

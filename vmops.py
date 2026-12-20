@@ -817,7 +817,7 @@ def crash_groups(logs,limit=8):
         for marker in ('dlopen failed','cannot locate symbol','wrong ELF class','not accessible for the namespace','library not found','EGL_BAD_CONFIG','EGL_BAD_MATCH','VK_ERROR_INITIALIZATION_FAILED','VK_ERROR_INCOMPATIBLE_DRIVER'):
             if marker in line and marker not in clues:
                 clues.insert(0,marker)
-        code=re.search(r'AndroidRuntime:\s+([a-zA-Z][\w.]{2,60}): ([0-9]{1,4})\s*$',line)
+        code=re.search(r'AndroidRuntime\s*(?:\(\s*\d+\))?\s*:\s+([a-zA-Z][\w.]{2,60}): ([0-9]{1,4})\s*$',line)
         if code:
             clues.append(code[1]+' · 代码 '+code[2])
         for clue in re.findall(r'\b(?:SIG[A-Z]{3,10}|[\w.]+(?:Exception|Error)|lib[\w.+-]+\.so)\b',line):
@@ -832,6 +832,33 @@ def crash_groups(logs,limit=8):
                     clues.append(key)
     return [name+' · '+(' → '.join(clues[:12]) or '只有进程名，未捕获异常类型')
             for name,clues in reversed(list(groups.items())[-limit if limit else 0:])]
+
+
+def startup_clues(log):
+    """Only allowlisted driver/loader details, never full paths or message text."""
+    import re
+    keys=r'\b(?:EGL_[A-Z0-9_]+|VK_ERROR_[A-Z0-9_]+|GL_INVALID_[A-Z_]+|vkCreateInstance|vkCreateDevice|vkEnumeratePhysicalDevices|eglInitialize|eglChooseConfig|eglCreateContext|AHardwareBuffer_allocate|gbm_create_device|dlopen failed|cannot locate symbol|wrong ELF class|UnsatisfiedLinkError|not accessible for the namespace|no suitable device|permission denied|no compatible memory type|failed to create renderer|no physical devices|failed to initialize EGL|failed to load driver|failed to allocate|failed to import|unsupported format|DRM_FORMAT_[A-Z0-9_]+)\b'
+    clues=[]
+    for line in log.splitlines():
+        found=re.findall(keys,line,re.I)
+        libs=re.findall(r'\blib[\w.+-]{1,75}\.so\b',line)
+        if not found and not (libs and re.search(r'not found|failed|cannot|error',line,re.I)):continue
+        if 'not found' in line.lower():found.append('not found')
+        item=' · '.join(dict.fromkeys((found+libs)[:6]))
+        if item and item not in clues:clues.append(item)
+    return clues[-10:]
+
+
+def app_startup(shell,pkg,user,stamp):
+    import re
+    rc,listing=shell('cmd','package','list','packages','-U','--user',user,pkg)
+    matches=re.findall(r'^package:'+re.escape(pkg)+r'\s+uid:(\d+)\s*$',listing,re.M)
+    if rc or len(matches)!=1 or int(matches[0])//100000!=int(user):
+        return ['启动日志 · 无法核对当前用户的应用 UID']
+    rc,log=shell('logcat','-b','main','-b','system','-d','-T',stamp,'--uid='+matches[0],'-v','brief')
+    if rc:return ['启动日志 · 无权读取或不支持 UID 筛选']
+    clues=startup_clues(log)
+    return ['启动日志 · '+x for x in clues] or ['启动日志 · 未见已知图形或链接错误' if log else '启动日志 · 无可读记录']
 
 
 def app_trial(mode,run):
@@ -865,6 +892,7 @@ def app_trial(mode,run):
     rc,logs=shell('logcat','-b','crash','-d','-T',stamp,'-v','threadtime')
     targets=[x for x in crash_groups(logs,limit=None) if x.startswith((pkg+' · ',pkg+':'))] if not rc else []
     rows.extend(targets or ['本次未采集到目标崩溃栈' if not rc else '无法读取崩溃缓冲区'])
+    rows.extend(app_startup(shell,pkg,user,stamp))
     rc,history=shell('dumpsys','activity','exit-info',pkg)
     if not rc:
         for record in history.split('ApplicationExitInfo #')[1:]:
@@ -933,7 +961,7 @@ def android_report(adb,addr,mode="report"):
     policy=read('dumpsys','media.audio_policy')
     inputs=sorted(set(re.findall(r'\bAUDIO_DEVICE_IN_(?:BUILTIN_MIC|USB_DEVICE|USB_HEADSET|WIRED_HEADSET|BACK_MIC)\b',policy)))
     rows.append('音频策略输入 · '+('、'.join(inputs) or '未报告'))
-    logs=read('logcat','-b','crash','-d','-t','1200','-v','brief')
+    logs=read('logcat','-b','crash','-d','-t','1200','-v','threadtime')
     rows.append('按进程列出最近崩溃（含包名）')
     rows.extend(crash_groups(logs) or ['无可读记录。复现闪退后立即重试。'])
     return '\n'.join(rows)
