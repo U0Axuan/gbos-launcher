@@ -363,7 +363,6 @@ class USBStatus:
         key=self.waiting.pop(token,None)
         if not key:
             return
-        self.waiting={k:v for k,v in self.waiting.items() if v!=key}
         value=msg.get('return')
         hint=''
         if 'error' in msg:
@@ -379,6 +378,10 @@ class USBStatus:
         elif type(value) is not bool:
             value=None
             hint='状态格式异常'
+        # A delayed failure must not discard a live retry for this device.
+        if value is None and key in self.waiting.values():
+            return
+        self.waiting={k:v for k,v in self.waiting.items() if v!=key}
         self.data[key]=(now,value,hint)
 
     def summary(self,now):
@@ -386,6 +389,8 @@ class USBStatus:
         def recent(key):
             tick,data,hint=self.data.get(key,(0,None,'等待查询'))
             if key in self.waiting.values() and now-self.sent>=5:
+                if any(k.endswith('-retry') and v==key for k,v in self.waiting.items()) and now-self.sent<15:
+                    return None,'查询重试中'
                 return None,'查询超时'
             if key in self.data and now-tick>=30:
                 return None,'状态已过期'
@@ -861,6 +866,22 @@ def app_startup(shell,pkg,user,stamp):
     return ['启动日志 · '+x for x in clues] or ['启动日志 · 未见已知图形或链接错误' if log else '启动日志 · 无可读记录']
 
 
+def trial_exit(history,pkg,user,stamp,local):
+    import re
+    for record in re.split(r'ApplicationExitInfo\s+#?\d+:?',history)[1:]:
+        ts=re.search(r'\btimestamp=(\d{13}|\d{4}-\d\d-\d\d \d\d:\d\d:\d\d\.\d{3})\s',record)
+        reason=re.search(r'\breason=(\d+)\s*\(([A-Za-z_ ]{1,40})\)',record)
+        uid=re.search(r'\brealUid=(\d+)\b',record)
+        if not ts or not reason or reason[1]=='10' or not uid or int(uid[1])//100000!=int(user):
+            continue
+        if not re.search(r'\bprocess='+re.escape(pkg)+r'\s',record):
+            continue
+        cutoff=stamp.replace('.','') if ts[1].isdigit() else local
+        if cutoff and ts[1]>=cutoff:
+            return '退出原因 · '+reason[2]
+    return ''
+
+
 def app_trial(mode,run):
     import re
     pkg={'trialTerminal':'com.android.virtualization.terminal','trialRoyale':'com.supercell.clashroyale'}[mode]
@@ -879,7 +900,10 @@ def app_trial(mode,run):
         rc,kvm=shell('ls','/dev/kvm')
         rows.append('KVM · '+('缺少 /dev/kvm，Linux 虚拟机启动受阻' if rc and 'No such file' in kvm else
                              '节点存在，使用权限未验证' if not rc else '无法验证访问权限'))
-    rc,stamp=shell('date','+%s.%N')
+    # Use the guest's own wall clock for Android's local-time exit records.
+    rc,clock=shell('date','+%s.%N_%Y-%m-%d_%H:%M:%S')
+    stamp,_,wall=clock.partition('_')
+    local=wall.replace('_',' ')+stamp[10:14] if re.fullmatch(r'\d{4}-\d\d-\d\d_\d\d:\d\d:\d\d',wall) else ''
     stamp=stamp[:14] if re.fullmatch(r'\d{10}\.\d{3,9}',stamp) else ''
     if rc or not re.fullmatch(r'\d{10}\.\d{3}',stamp):
         return '无法读取客体时间，未重启应用'
@@ -888,20 +912,15 @@ def app_trial(mode,run):
     time.sleep(10)
     rc,pids=shell('pidof',pkg)
     rows.append('采样时主进程仍在，需确认界面可用' if not rc and pids else
-                '采样时未找到主进程' if rc==1 and not pids else '进程状态未知')
+                '采样时未找到主进程' if rc==1 and not pids else '进程状态未知 · ADB 超时或执行失败' if rc==-1 else '进程状态未知')
     rc,logs=shell('logcat','-b','crash','-d','-T',stamp,'-v','threadtime')
     targets=[x for x in crash_groups(logs,limit=None) if x.startswith((pkg+' · ',pkg+':'))] if not rc else []
     rows.extend(targets or ['本次未采集到目标崩溃栈' if not rc else '无法读取崩溃缓冲区'])
     rows.extend(app_startup(shell,pkg,user,stamp))
     rc,history=shell('dumpsys','activity','exit-info',pkg)
     if not rc:
-        for record in history.split('ApplicationExitInfo #')[1:]:
-            ts=re.search(r'\btimestamp=(\d{13})\b',record)
-            reason=re.search(r'\breason=(\d+)\s*\(([A-Za-z_ ]{1,40})\)',record)
-            uid=re.search(r'\brealUid=(\d+)\b',record)
-            if ts and int(ts[1])>=int(stamp.replace('.','')) and reason and reason[1]!='10' and re.search(r'\bprocess='+re.escape(pkg)+r'\s',record) and uid and int(uid[1])//100000==int(user):
-                rows.append('退出原因 · '+reason[2])
-                break
+        reason=trial_exit(history,pkg,user,stamp,local)
+        if reason:rows.append(reason)
     return '\n'.join(rows)
 
 
@@ -912,7 +931,7 @@ def android_report(adb,addr,mode="report"):
             p=subprocess.run([adb,'-s',addr,*args],capture_output=True,text=True,encoding='utf-8',errors='replace',timeout=timeout)
             return p.returncode,(p.stdout if not p.returncode else p.stderr).strip()
         except (OSError,subprocess.TimeoutExpired):
-            return 1,''
+            return -1,''
     if mode!="report":return app_trial(mode,run)
     def read(*args):
         rc,out=run('shell',*args)

@@ -243,3 +243,5 @@ Tools 0.6 ACS 证书核对通过，验证 0.5 配对保留和前台麦克风测�
 0.30.0 测试 · 已接入两款应用的单独冷启动复测、退出记录筛选和 USB 超时重试。107 项 Python、Go race、Windows vet、QEMU 控制通道冒烟通过。尚未验证 Android 真机。
 0.30.0 增补 · 可选 WHPX 嵌套虚拟化，按宿主厂商开启 VMX 或 SVM。108 项 Python、Go race 与 Windows vet 通过。未实测客体 KVM。
 0.30.1 用户实测 SVM 与 KVM 节点可见，终端仍在 Wayland 初始化退出，游戏原生加载报 02。修复 brief 解析，增加按用户 UID 过滤启动日志。110 项 Python 通过。
+
+2026-12-20 · 基于 caf9854，vmops.py 与 test_media.py 修复 ADB 超时误判、Android 本地时间退出记录漏报和 QMP 重试被迟到错误取消。python -m unittest test_media 17 项通过。未连接用户 Windows 主机或客体，未验证应用恢复与 USB 透传。下一步按 TASKS.md 的 P0 项实测，未发版。

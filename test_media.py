@@ -166,3 +166,40 @@ class AppTrial(unittest.TestCase):
         run=Mock(return_value=(0,'package:'+pkg+' uid:10234'))
         v.app_startup(run,pkg,'10','1797555555.123')
         self.assertEqual(run.call_count,1)
+
+class TrialRegression(unittest.TestCase):
+    def test_guest_clock(self):
+        pkg='com.android.virtualization.terminal'
+        now='2026-12-20 20:40:00.123'
+        row='ApplicationExitInfo #0:\n timestamp='+now+' pid=333 realUid=1010222 user=10\n process='+pkg+' reason=5 (CRASH NATIVE) status=6'
+        def check(data):
+            return v.trial_exit(data,pkg,'10','1797555555.123',now)
+        self.assertEqual(check(row),'退出原因 · CRASH NATIVE')
+        for bad in [row.replace('.123','.122'),row.replace('1010222','10222'),row.replace(pkg,pkg+':child'),row.replace('5 (','10 (')]:
+            self.assertFalse(check(bad))
+        self.assertEqual(check(row.replace('#0','0')),check(row))
+
+    @patch('vmops.time.sleep')
+    @patch('vmops.subprocess.run')
+    def test_timeout_not_exit(self,run,sleep):
+        pkg='com.supercell.clashroyale'
+        def adb(args,**kw):
+            cmd=args[4]
+            if cmd=='pidof':raise v.subprocess.TimeoutExpired(args,5)
+            out={'am':'10' if args[5]=='get-current-user' else 'Status: ok',
+                 'cmd':pkg+'/.Main','date':'1797555555.123456789_2026-12-20_20:40:00',
+                 'dumpsys':'ApplicationExitInfo #1: timestamp=2026-12-20 20:40:01.001 realUid=1010222 process='+pkg+' reason=4 (CRASH)'}.get(cmd,'')
+            return Mock(returncode=0,stdout=out)
+        run.side_effect=adb
+        report=v.android_report('adb','addr','trialRoyale')
+        self.assertIn('进程状态未知',report)
+        self.assertNotIn('未找到主进程',report)
+        self.assertIn('退出原因 · CRASH',report)
+
+    def test_late_error_does_not_cancel_retry(self):
+        u=v.USBStatus({'CameraID':'17EF:482F'})
+        for now in (0,6):u.poll(now,lambda *args:True)
+        u.receive({'id':'usb-CameraID1','error':{'class':'GenericError'}},7)
+        self.assertIn('重试中',u.summary(8))
+        u.receive({'id':'usb-CameraID1-retry','return':True},9)
+        self.assertIn('已挂接',u.summary(10))
