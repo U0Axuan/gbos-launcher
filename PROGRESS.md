@@ -205,3 +205,6 @@ FydeOS Windows TCG 作业 50208524924 验证 7314946560 字节 Intel 镜像及�
 
 ## 0.24.0 · 动态布局
 四种窗口宽度下逐帧检查活动入口、页脚、主进度条、抽屉进度条和控制按钮。用 GBOS_LAYOUT_DIR 指向临时目录，go test -count=1 -run TestLiveLayout 生成页面，python tests/live_layout.py 驱动 Chromium。复测通过。签名优先读取 Windows 仓库证书，若两项均未配置则标注本次构建专用证书。FydeOS 保留实验标识。
+
+## 0.24.0 发布验收
+构建 50563822637，发布 50564029441。正式版 Latest 及附件重新下载校验通过。构建专用自签名，未获得固定证书。SHA256 343963ac1edfc53da7fd2116a009bc62b15c203c3bec59f341c332913741a39f。Go race、Windows 自测、Python 92 项、QCOW2、休眠恢复与会话控制通过。FydeOS 桌面验收仍未通过。
