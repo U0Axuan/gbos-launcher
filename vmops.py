@@ -574,8 +574,29 @@ def xsave_cmdline(line):
     return line.rstrip() + ' noxsaves clearcpuid=321'
 
 
+def media_devices(cmd,cfg):
+    import re
+    if cfg.get('Microphone') and not cfg.get('NoAudio'):
+        if '-audiodev' not in cmd or cmd[cmd.index('-audiodev')+1]!='dsound,id=audio0' or 'usb-audio,audiodev=audio0,bus=xhci.0' not in cmd:
+            raise ValueError('上游声卡已变化，请关闭实验麦克风后重试')
+        i=cmd.index('usb-audio,audiodev=audio0,bus=xhci.0')
+        cmd[i:i+1]=['ich9-intel-hda,id=gbhda','-device','hda-duplex,bus=gbhda.0,audiodev=audio0']
+        print('已请求 HDA 双向音频，需 Windows 麦克风许可和 Android 声卡驱动')
+    if cfg.get('CameraID'):
+        ident=cfg['CameraID']
+        if not re.fullmatch('[0-9A-Fa-f]{4}:[0-9A-Fa-f]{4}',ident) or '0000' in ident.split(':'):
+            raise ValueError('请填写摄像头 VID:PID')
+        vid,pid=ident.split(':')
+        opts=subprocess.run([cmd[0],'-device','usb-host,help'],capture_output=True,timeout=8)
+        if opts.returncode or b'vendorid' not in opts.stdout+opts.stderr:
+            raise ValueError('当前 QEMU 未提供 USB 透传，请清空摄像头编号后启动')
+        cmd.extend(['-device','usb-host,bus=xhci.0,vendorid=0x'+vid+',productid=0x'+pid])
+        print('已请求 USB 摄像头透传，需确认客体实际识别')
+
+
 def configure_devices(cmd, cfg):
     import socket
+    media_devices(cmd,cfg)
     if cfg.get('Tablet'):
         i = cmd.index('usb-mouse,bus=xhci.0')
         cmd[i] = 'usb-tablet,bus=xhci.0'
@@ -614,6 +635,64 @@ def configure_devices(cmd, cfg):
         return adb, f'127.0.0.1:{port}'
 
 
+def tool_users(run):
+    import re
+    rc,out=run('shell','pm','list','users',timeout=3)
+    ids=re.findall(r'UserInfo\{(\d+):',out)
+    if rc or not ids:
+        return '用户列表不可读'
+    rows=[]
+    for uid in ids[:6]:
+        state='无记录'
+        for flags,label in [((), '已安装'),(('-u',),'保留记录')]:
+            rc,out=run('shell','pm','list','packages',*flags,'--user',uid,'io.gbos.tools',timeout=3)
+            if rc or 'Exception' in out:
+                state='无法查询'
+                break
+            if 'package:io.gbos.tools' in out.splitlines():
+                state=label
+                break
+        rows.append(uid+' '+state)
+    return '、'.join(rows)+('（仅列前 6 位）' if len(ids)>6 else '')
+
+
+def android_report(adb,addr):
+    import re
+    def run(*args,timeout=4):
+        try:
+            p=subprocess.run([adb,'-s',addr,*args],capture_output=True,text=True,encoding='utf-8',errors='replace',timeout=timeout)
+            return p.returncode,p.stdout.strip()
+        except (OSError,subprocess.TimeoutExpired):
+            return 1,''
+    def read(*args):
+        rc,out=run('shell',*args)
+        return '' if rc or 'SecurityException' in out else out
+    user=read('am','get-current-user')
+    if not user.isdigit():
+        return '无法读取 Android 用户，请在活动中检查 ADB 授权'
+    rows=['Android 诊断 · 用户 '+user,'Tools · '+tool_users(run)]
+    for key,title in [('ro.product.cpu.abilist','ABI'),('ro.dalvik.vm.native.bridge','转译库')]:
+        rows.append(title+' · '+(read('getprop',key)[:110] or '未报告'))
+    caps=read('pm','list','features')
+    for name in ('microphone','camera.any','virtualization_framework','bluetooth_le'):
+        rows.append(name+' · '+('已声明' if 'feature:android.hardware.'+name in caps.splitlines() else '未报告'))
+    pcm=read('cat','/proc/asound/pcm')
+    rows.append('录音 PCM · '+('存在' if 'capture' in pcm else '未发现' if pcm else '无法读取'))
+    cam=re.search(r'Number of camera devices:\s*(\d+)',read('dumpsys','media.camera'))
+    rows.append('摄像头数量 · '+(cam[1] if cam else '未知'))
+    rows.append(next((x.strip()[:180] for x in read('dumpsys','SurfaceFlinger').splitlines() if 'GLES:' in x),'GLES · 未报告'))
+    logs=read('logcat','-b','crash','-d','-t','240','-v','brief')
+    # Never export raw logcat text, filesystem paths or exception messages.
+    hits=[]
+    for line in logs.splitlines():
+        m=re.search(r'(?:Process: |Cmdline: |>>> )([a-zA-Z0-9._:]+)|\b(SIG[A-Z]{3,10}|[\w.]+(?:Exception|Error)|lib[\w.+-]+\.so)\b',line)
+        if m and m[0] not in hits[-1:]:
+            hits.append(m[0][:100])
+    rows.append('最近崩溃摘要（可能含其他应用包名）')
+    rows.extend(hits[-28:] or ['无可读记录。复现闪退后立即重试。'])
+    return '\n'.join(rows)
+
+
 def guest_tools(adb, addr, payload):
     import re
     if hashlib.sha256(payload.read_bytes()).hexdigest()!='fc4d93d9c43545a634dd3146bb71554743cf7cb06cfd7f9759c11ec790646e52':
@@ -628,8 +707,8 @@ def guest_tools(adb, addr, payload):
             return 'ADB 已离线，请在活动中修复 ADB'
         match=re.search(r'INSTALL_[A-Z_]+',out)
         code=match.group() if match else ''
-        if 'signatures do not match' in out or code=='INSTALL_FAILED_UPDATE_INCOMPATIBLE':
-            return '签名冲突。请在虚拟机的设置 → 应用中确认旧版 GBOS Guest Tools，卸载旧版会清除设置和配对，确认后再卸载重试。'+code
+        if 'signatures do not match' in out or 'signatures that do not match' in out or code=='INSTALL_FAILED_UPDATE_INCOMPATIBLE':
+            return '安装不兼容，可能为签名冲突。'+code+'。当前用户 '+user+'，Tools 状态：'+users+'。已卸载时无需反复操作，请保留配对数据并反馈此信息。'
         if code=='INSTALL_FAILED_VERSION_DOWNGRADE':
             return '已有较新版本，请直接打开虚拟机内的 Guest Tools。'+code
         if code=='INSTALL_FAILED_INSUFFICIENT_STORAGE':
@@ -643,6 +722,7 @@ def guest_tools(adb, addr, payload):
         rc,user=run('shell','am','get-current-user')
         if rc or not re.fullmatch('[0-9]{1,6}',user):
             return stage+'失败。'+explain(user)
+        users=tool_users(run)
         try:
             stage='传送安装包'
             rc,out=run('push',str(payload),tmp,timeout=15)
@@ -659,6 +739,9 @@ def guest_tools(adb, addr, payload):
         rc,path=run('shell','pm','path','--user',user,'io.gbos.tools')
         if rc or not path.startswith('package:') or run('shell','am','get-current-user')!=(0,user):
             return '安装命令已完成，未确认当前用户可用。请检查 Android 当前用户及应用列表'
+        base=next((x[8:] for x in path.splitlines() if re.fullmatch(r'package:/[a-zA-Z0-9_=+./~-]+/base\.apk',x)),None)
+        if not base or run('shell','sha256sum',base)[1].split()[:1]!=[hashlib.sha256(payload.read_bytes()).hexdigest()]:
+            return 'Android 报告已安装，但无法核实安装包内容。请在设置中检查 Guest Tools，未自动打开'
         stage='打开 Guest Tools'
         rc,out=run('shell','am','start','-W','--user',user,'-n','io.gbos.tools/.Tools',timeout=10)
         if rc or 'Status: ok' not in out or 'Error:' in out:
@@ -673,10 +756,12 @@ def guest_tools(adb, addr, payload):
 def direct_file(adb, addr, inbox, pid):
     import re
     owner,mode,name=(inbox/'request').read_text(encoding='utf-8').splitlines()
-    if owner!=str(pid) or not re.fullmatch(r'[\w][\w. -]{0,119}',name) or mode not in ('push','install','tools'):
+    if owner!=str(pid) or not re.fullmatch(r'[\w][\w. -]{0,119}',name) or mode not in ('push','install','tools','report'):
         raise ValueError('无效会话')
     def call(*args,timeout=8):
         return subprocess.run([adb,*args],capture_output=True,text=True,errors='replace',check=True,timeout=timeout).stdout.strip()
+    if mode=='report':
+        return android_report(adb,addr)
     if mode=='tools':
         return guest_tools(adb,addr,inbox/'payload')
     call('connect',addr)
@@ -688,7 +773,11 @@ def direct_file(adb, addr, inbox, pid):
             raise ValueError('安装文件类型错误')
         apk=inbox/'package.apk'
         payload.replace(apk)
-        result=call('-s',addr,'install',str(apk),timeout=65)
+        try:
+            result=call('-s',addr,'install','-r',str(apk),timeout=65)
+        except subprocess.CalledProcessError as exc:
+            code=re.search(r'INSTALL_[A-Z_]+',(exc.stdout or '')+' '+(exc.stderr or ''))
+            return 'Android 未安装 APK · '+(code[0] if code else '检查安装权限和应用兼容性')+'。安装 Guest Tools 请点专用按钮。'
         if 'Success' not in result.splitlines():
             raise ValueError('安装失败')
         return 'APK 已安装'

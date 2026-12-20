@@ -296,22 +296,32 @@ document.addEventListener('change',e=>{
     document.getElementById('installAPK').disabled=!/\.apk$/i.test(e.target.files[0]?.name || '');
   }
 });
+document.addEventListener('click',e=>{
+  if(e.target.id!=='smoothPointer')return;
+  const form=e.target.form;
+  form.elements.screen.value='1280x720';
+  form.elements.tablet.checked=true;
+  form.elements.full.checked=false;
+  form.elements.screen.dispatchEvent(new Event('change',{bubbles:true}));
+  e.target.textContent='已选择 720p 和绝对指针，请保存配置';
+});
 document.addEventListener('submit',async e=>{
   const form=e.target;
   if(form.id!=='direct')return;
   e.preventDefault();
   if(form.dataset.sending)return;
   const f=form.querySelector('input')?.files[0], status=form.querySelector('p');
+  const report=e.submitter?.id==='androidReport';
   const tools=e.submitter?.id==='installTools';
   if(tools&&!confirm('为当前 Android 用户安装并打开 Guest Tools 0.4？不会自动卸载旧版。'))return;
-  if(!tools&&(!f || f.size>32*1024*1024 || !f.size)){status.textContent='请选择非空且不超过 32 MiB 的文件';return;}
+  if(!tools&&!report&&(!f || f.size>32*1024*1024 || !f.size)){status.textContent='请选择非空且不超过 32 MiB 的文件';return;}
   const install=e.submitter?.id==='installAPK';
   if(install&&!confirm('确定安装 '+f.name+' 到当前虚拟机？请仅安装可信来源应用。'))return;
-  const data=tools?null:new FormData(form);
+  const data=tools||report?null:new FormData(form);
   form.dataset.sending='yes';
-  status.textContent=tools?'正在为当前用户安装并打开 Guest Tools，请查看虚拟机内的提示…':install?'正在安装…':'正在传输并校验 Android 文件…';
+  status.textContent=report?'正在读取设备和最近崩溃摘要…':tools?'正在为当前用户安装并打开 Guest Tools，请查看虚拟机内的提示…':install?'正在安装…':'正在传输并校验 Android 文件…';
   try{
-    const r=await fetch(form.action+'&mode='+(tools?'tools':install?'install':'push'),{method:'POST',body:data});
+    const r=await fetch(form.action+'&mode='+(report?'report':tools?'tools':install?'install':'push'),{method:'POST',body:data});
     status.textContent=(r.ok||tools?'':'未确认成功 · ')+await r.text();status.style.whiteSpace="pre-wrap";status.style.overflowWrap="anywhere";status.style.userSelect="text";
   }catch{status.textContent='连接中断，请检查客体后再重试';}
   finally{delete form.dataset.sending;}

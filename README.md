@@ -1,4 +1,4 @@
-# GBOS Launcher 0.26.1 · Windows x64 正式版
+# GBOS Launcher 0.26.2 · Windows x64 兼容性测试版
 
 ## 直传后去哪找
 

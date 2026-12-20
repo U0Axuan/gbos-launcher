@@ -1,6 +1,7 @@
 package main
 
 import (
+	"bytes"
 	"fmt"
 	"net/http"
 	"os"
@@ -30,7 +31,9 @@ func (s *server) directTransfer(w http.ResponseWriter, r *http.Request) {
 	var p parcel
 	var err error
 	mode := r.URL.Query().Get("mode")
-	if mode == "tools" {
+	if mode == "report" {
+		p = parcel{Name: "report", data: []byte("report")}
+	} else if mode == "tools" {
 		if !verifiedTools() {
 			http.Error(w, "工具包校验失败", 500)
 			return
@@ -39,12 +42,15 @@ func (s *server) directTransfer(w http.ResponseWriter, r *http.Request) {
 	} else {
 		p, err = receive(w, r)
 	}
+	if mode == "install" && verifiedTools() && bytes.Equal(p.data, guestAPK) {
+		mode = "tools"
+	}
 	if err != nil || len(p.data) == 0 || !directName.MatchString(p.Name) || strings.HasSuffix(p.Name, ".") || strings.HasSuffix(p.Name, " ") {
 		http.Error(w, "请选择 32 MiB 以内的文件，文件名仅支持文字、数字、空格、点和横线、下划线", 400)
 		return
 	}
 
-	if mode != "tools" && mode != "push" && !(mode == "install" && strings.EqualFold(filepath.Ext(p.Name), ".apk")) {
+	if mode != "report" && mode != "tools" && mode != "push" && !(mode == "install" && strings.EqualFold(filepath.Ext(p.Name), ".apk")) {
 		http.Error(w, "操作无效", 400)
 		return
 	}
@@ -71,7 +77,7 @@ func (s *server) directTransfer(w http.ResponseWriter, r *http.Request) {
 	for i := 0; i < 400; i++ {
 		if res, e := os.ReadFile(filepath.Join(base, "result")); e == nil && len(res) > 0 {
 			w.Header().Set("Content-Type", "text/plain; charset=utf-8")
-			if !(mode == "tools" && strings.HasPrefix(string(res), "Guest Tools 已安装并打开") || mode == "push" && strings.HasPrefix(string(res), "已校验 · ") || mode == "install" && string(res) == "APK 已安装") {
+			if !(mode == "report" && strings.HasPrefix(string(res), "Android 诊断") || mode == "tools" && strings.HasPrefix(string(res), "Guest Tools 已安装并打开") || mode == "push" && strings.HasPrefix(string(res), "已校验 · ") || mode == "install" && string(res) == "APK 已安装") {
 				w.WriteHeader(http.StatusBadGateway)
 			}
 			w.Write(res)

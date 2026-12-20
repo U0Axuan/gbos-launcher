@@ -32,6 +32,8 @@ func workerScript() string {
 
 type devices struct {
 	DataGiB                                                        int
+	Microphone                                                     bool
+	CameraID                                                       string
 	DirectFiles, ProbeRenderer, AutoShare                          bool
 	SoftwareGPU, Offline, Tablet, RNG, LocalTime, Battery, Discard bool
 	Backend, NIC, MAC, ExtraISO                                    string
@@ -81,7 +83,11 @@ func (s *server) manage(r *http.Request) {
 				}
 				capacity = n
 			}
-			c.devices = devices{DataGiB: capacity, DirectFiles: f("directfiles") == "on", ProbeRenderer: f("renderer") == "on", AutoShare: f("autoshare") == "on", SoftwareGPU: f("softwaregpu") == "on", Offline: f("offline") == "on", Tablet: f("tablet") == "on", RNG: f("rng") == "on", LocalTime: f("localtime") == "on", Battery: f("battery") == "on", Discard: f("discard") == "on", Backend: f("backend"), NIC: f("nic"), MAC: strings.TrimSpace(f("mac")), ExtraISO: strings.Trim(strings.TrimSpace(f("iso")), "\"")}
+			c.devices = devices{Microphone: f("microphone") == "on", CameraID: strings.TrimSpace(f("cameraid")), DataGiB: capacity, DirectFiles: f("directfiles") == "on", ProbeRenderer: f("renderer") == "on", AutoShare: f("autoshare") == "on", SoftwareGPU: f("softwaregpu") == "on", Offline: f("offline") == "on", Tablet: f("tablet") == "on", RNG: f("rng") == "on", LocalTime: f("localtime") == "on", Battery: f("battery") == "on", Discard: f("discard") == "on", Backend: f("backend"), NIC: f("nic"), MAC: strings.TrimSpace(f("mac")), ExtraISO: strings.Trim(strings.TrimSpace(f("iso")), "\"")}
+			if c.Microphone && c.NoAudio || c.CameraID != "" && !regexp.MustCompile("^[a-fA-F0-9]{4}:[a-fA-F0-9]{4}$").MatchString(c.CameraID) {
+				s.status = "请开启声卡后再选择麦克风，摄像头编号需为 VID:PID 或留空"
+				return
+			}
 			if c.Offline && (c.DirectFiles || c.Battery || c.ProbeRenderer) {
 				s.status = "离线模式不能使用 ADB 直传、渲染器检测或电量模拟。"
 				return

@@ -381,7 +381,7 @@ progress:indeterminate{background-image:linear-gradient(90deg,transparent,#598af
 {{if .Paired}}<h2>电脑已配对</h2><p>在虚拟机打开 Guest Tools → 打开我的电脑。也可在支持系统文件选择器的应用中选择「我的电脑」。</p>
 {{else}}<h2>首次连接</h2>
 {{if (or .Task.ADBDirect (and .Config.DirectFiles (not .Task.ADBStatus)))}}<form id="direct" action="{{.Path}}?ui=direct&amp;pid={{.Task.PID}}" method="post"><button type="submit" id="installTools">安装 Guest Tools 0.4</button><p role="status"></p></form>{{end}}
-<p>1　{{if (or .Task.ADBDirect (and .Config.DirectFiles (not .Task.ADBStatus)))}}也可{{end}}用虚拟机浏览器打开 <b style="user-select:all">http://10.0.2.2:17835/</b> 安装 Guest Tools 0.4。旧版 0.3 需先卸载。</p>
+<p>1　{{if (or .Task.ADBDirect (and .Config.DirectFiles (not .Task.ADBStatus)))}}也可{{end}}用虚拟机浏览器打开 <b style="user-select:all">http://10.0.2.2:17835/</b> 安装 Guest Tools 0.4。若提示不兼容，请先查看各用户的安装状态。</p>
 <p>2　打开 Guest Tools，输入配对码，点「配对电脑」，然后点「打开我的电脑」。</p>{{end}}
 {{if .PairCode}}<div class="line between"><b class="big" style="letter-spacing:3px;user-select:all">{{.PairCode}}</b><small>3 分钟内一次有效，请勿转发</small></div>{{end}}
 <form method="post" class="row" action="{{.Path}}"><button name="act" value="folder-pair">{{if .PairCode}}刷新配对码{{else if .Paired}}重新配对{{else}}生成配对码{{end}}</button>
@@ -433,7 +433,7 @@ progress:indeterminate{background-image:linear-gradient(90deg,transparent,#598af
 {{else if eq .Tab "share"}}
 {{if and .Task.VM (or .Task.ADBDirect (and .Config.DirectFiles (not .Task.ADBStatus))) (not .Fyde) (not .Safe)}}
 <section><h2>直传到 Android</h2><p>拖放到下方区域，或选择单个文件（最大 32 MiB）。打开「文件 → 内部存储 → Download → GBOS」查看。旧版文件在 Download 根目录，名称带数字前缀。</p>
-<form id="direct" action="{{.Path}}?ui=direct&amp;pid={{.Task.PID}}" method="post" enctype="multipart/form-data"><label style="padding:16px;border:1px dashed var(--edge);display:block">选择文件<input type="file" required name="file"></label><div class="row"><button class="primary">发送并校验</button><button type="submit" id="installAPK" disabled>安装 APK…</button><button type="submit" id="installTools" formnovalidate>安装 Guest Tools 0.4…</button></div><p role="status"></p></form></section>
+<form id="direct" action="{{.Path}}?ui=direct&amp;pid={{.Task.PID}}" method="post" enctype="multipart/form-data"><label style="padding:16px;border:1px dashed var(--edge);display:block">选择文件<input type="file" required name="file"></label><div class="row"><button class="primary">发送并校验</button><button type="submit" id="installAPK" disabled>安装 APK…</button><button type="submit" id="installTools" formnovalidate>安装 Guest Tools 0.4…</button><button type="submit" id="androidReport" formnovalidate>应用与外设诊断</button></div><p role="status"></p></form></section>
 {{else if and (not .Machine.Image) (not (or .Task.ADBDirect (and .Config.DirectFiles (not .Task.ADBStatus))))}}<small>{{if .Task.VM}}打开「活动」点「本次启用 ADB」或「修复 ADB」，授权后可直接传文件。{{else}}在「虚拟机配置 → Android 增强与磁盘」可开启 ADB 文件直传。{{end}}</small>{{end}}
 {{if not .Machine.Image}}<details><summary>安装 Android 增强工具</summary><p>开启临时互传后，在客体浏览器打开下方地址，选择下载 Guest Tools。安装后输入同一地址。可手动双向传递文字，也可在 Android 输入法设置中启用「GBOS 电脑输入」插入电脑发送的中文。连接限时 10 分钟。</p></details>
 {{end}}{{if .Exchange.Endpoint}}<section class="shelf"><div class="between"><h2>在客体浏览器或 Guest Tools 打开</h2><span class="pill ok">{{.Exchange.Until}} 到期</span></div>
@@ -581,6 +581,7 @@ progress:indeterminate{background-image:linear-gradient(90deg,transparent,#598af
 {{else}}
 <label><input type="checkbox" name="standardxsave" {{if .Config.StandardXSAVE}}checked{{end}}> WHPX 标准 XSAVE（实验）</label><small>默认关闭。仅在默认模式报告 XSAVE 大小不一致时尝试，保存后重测。</small>
 <label>屏幕分辨率<select name="screen"><option {{if eq .Config.Screen "1024x576"}}selected{{end}}>1024x576</option><option {{if eq .Config.Screen "1440x810"}}selected{{end}}>1440x810</option><option {{if eq .Config.Screen "2560x1440"}}selected{{end}}>2560x1440</option><option {{if eq .Config.Screen "3840x2160"}}selected{{end}}>3840x2160</option><option value="auto" {{if eq .Config.Screen "auto"}}selected{{end}}>自动适配主屏</option><option {{if eq .Config.Screen "960x540"}}selected{{end}}>960x540（低负载）</option><option {{if eq .Config.Screen "1280x720"}}selected{{end}}>1280x720</option><option {{if eq .Config.Screen "1280x800"}}selected{{end}}>1280x800</option><option {{if eq .Config.Screen "1600x900"}}selected{{end}}>1600x900</option><option {{if eq .Config.Screen "1920x1080"}}selected{{end}}>1920x1080</option></select></label>
+<button type="button" id="smoothPointer">应用流畅预设 · 720p + 绝对指针</button><small>放大窗口时卡顿可尝试。保存并重新启动后生效。</small>
 <label><input type="checkbox" name="noaudio" {{if .Config.NoAudio}}checked{{end}}> 关闭虚拟声卡</label><small>标准镜像由 CPU 渲染。TCG 下可尝试 960×540 并关闭声卡，虚拟机将没有声音。</small>
 <label><input type="checkbox" name="full" {{if .Config.Full}}checked{{end}}>启动时进入全屏</label><small id="resolution" data-window="{{.WindowResolution}}" data-full="{{.FullResolution}}">下次启动预计使用 {{.Display}}</small></section>
 <details><summary>网络与外设</summary>
@@ -588,6 +589,10 @@ progress:indeterminate{background-image:linear-gradient(90deg,transparent,#598af
 <label><input type="checkbox" name="offline" {{if .Config.Offline}}checked{{end}}> 离线运行（断开虚拟网卡）</label>
 <label>网卡型号<select name="nic"><option value="">VirtIO（推荐）</option><option value="e1000e" {{if eq .Config.NIC "e1000e"}}selected{{end}}>Intel E1000e</option><option value="rtl8139" {{if eq .Config.NIC "rtl8139"}}selected{{end}}>Realtek RTL8139</option></select></label>
 <label>本地 MAC 地址<input name="mac" placeholder="自动分配，如 02:00:00:00:00:01" value="{{.Config.MAC}}"></label><small>替换网卡需要客体驱动，断网时请恢复 VirtIO。</small>
+<label><input type="checkbox" name="microphone" {{if .Config.Microphone}}checked{{end}}> 双向 HDA 声卡（实验）</label>
+<small>允许虚拟机使用默认麦克风。需 Windows 允许桌面应用录音，客体缺少驱动时可能无声，取消勾选可恢复。</small>
+<label>USB 摄像头透传（实验）<input name="cameraid" maxlength="9" value="{{.Config.CameraID}}" placeholder="VID:PID，留空关闭"></label>
+<small>在设备管理器 → 摄像头 → 属性 → 详细信息 → 硬件 ID 中查看。如 VID_1234 和 PID_5678 填 1234:5678。仅填写唯一的外接摄像头，会将整个匹配设备交给虚拟机。需要 USB 后端和客体驱动，内置摄像头未必可用。</small>
 <label><input type="checkbox" name="tablet" {{if .Config.Tablet}}checked{{end}}> USB 绝对坐标指针</label>
 <label><input type="checkbox" name="rng" {{if .Config.RNG}}checked{{end}}> VirtIO 随机数设备</label>
 <label><input type="checkbox" name="localtime" {{if .Config.LocalTime}}checked{{end}}> 硬件时钟使用本地时间（默认 UTC）</label>

@@ -55,6 +55,10 @@ with tempfile.TemporaryDirectory() as d:
         result=vmops.direct_file('adb',serial,inbox,11)
         print(result)
         assert result.startswith('Guest Tools 已安装并打开'),result
+    (inbox/'request').write_text('11\nreport\nreport')
+    report=vmops.direct_file('adb',serial,inbox,11)
+    assert 'Android 诊断' in report and '0 已安装' in report and 'x86_64' in report,report
+    print('Android diagnostics verified')
     (inbox/'request').write_text('11\npush\n中文 测试.txt')
     for data in (b'GBOS one',b'GBOS two'):
         (inbox/'payload').write_bytes(data)
