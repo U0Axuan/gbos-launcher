@@ -1,0 +1,63 @@
+name: Publish GBOS v0.26.1 stable
+on:
+  push:
+    branches: [main]
+    paths: [.github/workflows/publish-v0.26.1.yml]
+permissions:
+  actions: read
+  contents: write
+concurrency: gbos-publish-v0-26-1
+jobs:
+  publish:
+    if: github.repository == 'U0Axuan/gbos-launcher' && github.ref == 'refs/heads/main'
+    runs-on: ubuntu-latest
+    timeout-minutes: 8
+    env:
+      GH_TOKEN: ${{ github.token }}
+      GH_REPO: U0Axuan/gbos-launcher
+      SOURCE: faff10a202e53ba3582b10d2a843c2d99331d984
+      TAG: v0.26.1
+      PACKAGE_FILE: GBOS-Launcher-v0.26.1-windows-x64.zip
+    steps:
+      - uses: actions/checkout@11bd71901bbe5b1630ceea73d27597364c9af683
+        with:
+          fetch-depth: 6
+          persist-credentials: false
+      - name: Verify tested Windows build and publish stable release
+        shell: bash
+        run: |
+          set -euo pipefail
+          if gh release view "$TAG" >/dev/null 2>&1; then
+            echo 'Release exists, no changes made.'
+            exit 0
+          fi
+          git diff --exit-code "$SOURCE" HEAD -- . ':!*.md' ':!.github/workflows/files-smoke.yml' ':!.github/workflows/publish-v0.26.1.yml'
+          [[ "$(gh run view 50571692796 --json headSha,conclusion --jq '.headSha + ":" + .conclusion')" == "$SOURCE:success" ]]
+          [[ "$(gh api "repos/$GH_REPO/actions/artifacts/17343073729" --jq .digest)" == "sha256:1f840b00ee6d425f0c6a70c9de69eb386e801a6dd1d42865a651a87a2f7562fd" ]]
+          [[ "$(gh api "repos/$GH_REPO/actions/artifacts/17343073729" --jq '.workflow_run.id')" == "50571692796" ]]
+          gh api "repos/$GH_REPO/actions/artifacts/17343073729/zip" > "$PACKAGE_FILE"
+          echo "1f840b00ee6d425f0c6a70c9de69eb386e801a6dd1d42865a651a87a2f7562fd  $PACKAGE_FILE" > SHA256SUMS.txt
+          sha256sum -c SHA256SUMS.txt
+          unzip -q "$PACKAGE_FILE" -d dist
+          (cd dist && test -s SIGNATURE.txt && test -s README.md && sha256sum -c --strict SHA256SUMS.txt)
+          cat > notes.md <<'NOTES'
+          ## Windows x64 正式版 · Guest Tools 安装修复
+          正常关闭虚拟机和旧启动器，解压完整 ZIP，打开 GBOS-Launcher.exe。保留原虚拟机目录。休眠中的实例先用旧版恢复并正常关机。
+
+          1. 启动 Googlebook OS，在「活动」启用或修复 ADB，在虚拟机内允许调试。
+          2. 点击「安装 Guest Tools」。新版为当前 Android 用户安装，核实后自动打开应用。
+          3. 在 Guest Tools 输入共享页的配对码。若出现签名冲突，请先确认旧版，卸载会清除配对和设置。启动器不会自动卸载。
+
+          修复共享页刷新时安装进度和错误提示消失的问题。Android 15 模拟器已验证非 root 首装、覆盖安装及自动打开。Windows Googlebook 实机仍待验证。
+          沿用已验证的 v0.26.1 体验包，包内说明保留体验版字样。已下载的用户无需重复更新。EXE 使用构建专用自签名证书，Windows 可能显示未知发布者。
+          NOTES
+          gh release create "$TAG" "$PACKAGE_FILE" SHA256SUMS.txt --target "$GITHUB_SHA" --latest --title "GBOS Launcher v0.26.1 正式版" --notes-file notes.md
+          [[ "$(gh api "repos/$GH_REPO/git/ref/tags/$TAG" --jq .object.sha)" == "$GITHUB_SHA" ]]
+          [[ "$(gh api "repos/$GH_REPO/releases/latest" --jq 'select(.draft==false and .prerelease==false) | .tag_name')" == "$TAG" ]]
+          gh release download "$TAG" -D verify
+          cd verify
+          cmp ../SHA256SUMS.txt SHA256SUMS.txt
+          sha256sum --check --strict SHA256SUMS.txt
+          unzip -q "$PACKAGE_FILE" -d contents
+          (cd contents && sha256sum --check --strict SHA256SUMS.txt)
+          gh release view "$TAG" --json url,assets --jq '.url, (.assets[] | [.name,.size,.digest] | @tsv)'
