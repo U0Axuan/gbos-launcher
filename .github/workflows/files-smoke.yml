@@ -38,7 +38,10 @@ jobs:
             sleep 3
           done
           adb shell getprop sys.boot_completed | grep -q 1
-          adb root
+          for attempt in 1 2 3 4 5; do
+            if adb root; then break; fi
+            sleep 3
+          done
           adb wait-for-device
           adb shell input keyevent 82
           adb install assets/GBOS-Guest-Tools.apk

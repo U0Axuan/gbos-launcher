@@ -105,3 +105,31 @@ func TestDirectTransfer(t *testing.T) {
 		t.Fatal("staging leak")
 	}
 }
+
+func TestInstallEmbeddedToolsAfterRepair(t *testing.T) {
+	s := &server{host: "127.0.0.1:15000", token: "test", busy: true, logfile: t.TempDir() + "/log"}
+	os.WriteFile(s.logfile+".json", []byte(`{"VM":true,"PID":42,"ADBDirect":true,"ADBStatus":"已连接"}`), 0600)
+	dir := s.logfile + ".inbox/"
+	go func() {
+		for i := 0; i < 100; i++ {
+			if req, e := os.ReadFile(dir + "request"); e == nil {
+				data, _ := os.ReadFile(dir + "payload")
+				result := "wrong payload"
+				if string(req) == "42\ntools\nGBOS-Guest-Tools.apk" && bytes.Equal(data, guestAPK) {
+					result = "Guest Tools 已安装并打开"
+				}
+				os.WriteFile(dir+"result", []byte(result), 0600)
+				return
+			}
+			time.Sleep(20 * time.Millisecond)
+		}
+		os.RemoveAll(dir)
+	}()
+	req := httptest.NewRequest("POST", "http://"+s.host+"/test?ui=direct&pid=42&mode=tools", nil)
+	req.Header.Set("Origin", "http://"+s.host)
+	rec := httptest.NewRecorder()
+	s.serve(rec, req)
+	if rec.Code != 200 {
+		t.Fatal(rec.Code, rec.Body.String())
+	}
+}

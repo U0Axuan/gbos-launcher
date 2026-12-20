@@ -53,3 +53,18 @@ class LiveTests(unittest.TestCase):
                     note=vm.direct_file('adb',self.addr,inbox,321)
                     self.assertIn('/storage/emulated/10/Download/GBOS/abc.txt',note)
                     self.assertNotIn('已校验',note)
+
+    def test_tools_restrictions_and_signature(self):
+        for error,reason in [('INSTALL_FAILED_UPDATE_INCOMPATIBLE','签名冲突'),('INSTALL_FAILED_USER_RESTRICTED','限制安装'),('INSTALL_FAILED_INSUFFICIENT_STORAGE','清理')]:
+            def call(cmd,**kwargs):
+                if 'get-current-user' in cmd:return Mock(returncode=0,stdout='10',stderr='')
+                if 'install' in cmd:
+                    self.assertIn('10',cmd)
+                    return Mock(returncode=1,stdout='',stderr='Failure ['+error+']')
+                return Mock(returncode=0,stdout='',stderr='')
+            with patch('subprocess.run',side_effect=call) as proc:
+                note=vm.guest_tools('adb',self.addr,Path('assets/GBOS-Guest-Tools.apk'))
+                self.assertIn(reason,note)
+                self.assertIn(error,note)
+                self.assertIn('rm',proc.call_args.args[0])
+                self.assertFalse(any('uninstall' in c.args[0] for c in proc.call_args_list))

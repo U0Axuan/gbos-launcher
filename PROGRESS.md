@@ -224,3 +224,4 @@ vmops.py、direct.go、workbench.js 和 rescue.ps1。95 项 Python 测试、Go r
 发布检查点：使用 50570178235 的签名包，Android 50570178194 回读通过。
 正式版 v0.26.0 发布任务 50570810838 成功，Latest 和下载回验均通过，ZIP SHA256 4c690c2969e8c26689e37bdf92f50be9f0b10f4ecd59bc53e4ef78395e38f064。
 0.26.1：共享页轮询会替换安装表单，已保留同会话状态。新增非 root Android 首装和覆盖安装回归，待 CI 验证。
+Windows 50571489734 及签名校验通过。Go race、vet、Python 96 项通过，Chromium 旧版刷新丢失状态，新版保留。Android 50571489716 初始化 adb root 连接关闭，增加有限重试。

@@ -45,6 +45,9 @@ func TestHostFilesLifecycle(t *testing.T) {
 	}
 	if out := os.Getenv("GBOS_LAYOUT_DIR"); out != "" {
 		os.WriteFile(filepath.Join(out, "folders.html"), []byte(page), 0600)
+		s.cfg.DirectFiles = true
+		os.WriteFile(filepath.Join(out, "tools.html"), send(s, "GET", s.host, "/test?tab=folders", "", nil).Body.Bytes(), 0600)
+		s.cfg.DirectFiles = false
 	}
 	var token, pin string
 	check := func(method, op, id string, want int) string {
