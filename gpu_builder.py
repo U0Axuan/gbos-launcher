@@ -88,11 +88,16 @@ sed -i -e 's/^ro\.hardware\.egl=.*/ro.hardware.egl=mesa/' \
 grep -qx 'ro.hardware.egl=mesa' build.prop
 rm -f lib64/hw/vulkan.pastel.so lib64/hw/vulkan.intel.so
 rm -f etc/permissions/android.hardware.vulkan.*.xml etc/permissions/android.software.vulkan.deqp.level.xml
-: > etc/init/bluetooth-service-desktop.rc
-echo '<manifest version="9.0" type="device"/>' > etc/vintf/manifest/bluetooth-service-desktop.xml
-for name in bluetooth bluetooth_le; do
-    echo '<permissions><unavailable-feature name="android.hardware.bluetooth"/><unavailable-feature name="android.hardware.bluetooth_le"/></permissions>' > "etc/permissions/android.hardware.$name.xml"
-done
+if [ -f /keep-bluetooth ]; then
+    test -s etc/init/bluetooth-service-desktop.rc
+    test -s etc/vintf/manifest/bluetooth-service-desktop.xml
+else
+    : > etc/init/bluetooth-service-desktop.rc
+    echo '<manifest version="9.0" type="device"/>' > etc/vintf/manifest/bluetooth-service-desktop.xml
+    for name in bluetooth bluetooth_le; do
+        echo '<permissions><unavailable-feature name="android.hardware.bluetooth"/><unavailable-feature name="android.hardware.bluetooth_le"/></permissions>' > "etc/permissions/android.hardware.$name.xml"
+    done
+fi
 cd /work
 echo GBOS_STAGE_PACK
 mkfs.erofs -zlz4hc,12 -C65536 -T1230768000 --mount-point=/vendor --file-contexts=contexts gpu.erofs vendor
@@ -100,6 +105,7 @@ test "$(stat -c %s gpu.erofs)" -le "$(blockdev --getsize64 /dev/vda)"
 dd if=gpu.erofs of=/dev/vda bs=1M
 sync
 fsck.erofs --extract /dev/vda
+if [ -f /keep-bluetooth ]; then echo GBOS_BT_VENDOR_PRESERVED; fi
 echo GBOS_VENDOR_OK
 trap - EXIT
 poweroff -f
@@ -192,7 +198,7 @@ def gpu_region(data):
     return ranges[0]
 
 
-def gpu_build(folder, tool, assets, packages, report):
+def gpu_build(folder, tool, assets, packages, report, *, bluetooth=False):
     exe=tool.with_name('qemu-system-x86_64.exe')
     dest=folder/'base-virgl.qcow2'
     with tempfile.TemporaryDirectory(dir=folder,prefix='.gpu-') as tmp:
@@ -204,7 +210,8 @@ def gpu_build(folder, tool, assets, packages, report):
         if shutil.disk_usage(folder).free < 2*size+1024**3:
             raise OSError(28,'图形镜像临时空间不足')
         report('正在组装临时图形构建工具')
-        gpu_ramdisk(stage, assets, packages)
+        markers={'keep-bluetooth':b'1'} if bluetooth else {}
+        gpu_ramdisk(stage, assets, packages, blobs=markers)
         img('create','-f','qcow2','-F','qcow2','-b','../base.qcow2','overlay')
         img('create','-f','qcow2','scratch','4G')
         cmd=[exe]
@@ -226,6 +233,8 @@ def gpu_build(folder, tool, assets, packages, report):
             print(log.decode('utf-8','replace'))
         if b'GBOS_VENDOR_OK' not in log.splitlines():
             raise RuntimeError('构建工具未确认图形镜像有效，临时磁盘已弃用')
+        if bluetooth and b'GBOS_BT_VENDOR_PRESERVED' not in log.splitlines():
+            raise RuntimeError('未确认蓝牙服务配置保留，未发布镜像')
         report('正在校验 VirGL 差分盘')
         img('check','-f','qcow2','overlay')
         # The overlay will live beside its immutable backing disk.

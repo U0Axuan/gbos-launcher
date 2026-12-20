@@ -97,6 +97,9 @@ class PortableBuildTests(unittest.TestCase):
                 self.assertEqual(target.stem,checksum)
                 self.assertEqual(len(checksum),64)
             build.assert_called_once()
+            self.assertFalse(build.call_args.kwargs['bluetooth'])
+            m.prepare_gpu(root,None,{'BluetoothID':'8087:0032'})
+            self.assertTrue(build.call_args.kwargs['bluetooth'])
 
     def test_no_publish_on_guest_failure(self):
         import gpu_builder as gpu
@@ -154,3 +157,42 @@ class TestQemuUpgrade(unittest.TestCase):
             self.assertTrue(m.matches_download(path, expected))
             path.write_bytes(b'corrupt')
             self.assertFalse(m.matches_download(path, expected))
+
+class BluetoothVendor(unittest.TestCase):
+    @unittest.skipIf(os.name=='nt','POSIX shell fixture')
+    def test_vendor_policy(self):
+        import gpu_builder as gpu
+        block=gpu.GPU_INIT.split(b'if [ -f /keep-bluetooth ]; then',1)[1].split(b'\nfi\n',1)[0]
+        script=b'if [ -f keep-bluetooth ]; then'+block+b'\nfi\n'
+        with tempfile.TemporaryDirectory() as tmp:
+            root=Path(tmp)
+            for folder in ('etc/init','etc/vintf/manifest','etc/permissions'):
+                (root/folder).mkdir(parents=True)
+            rc=root/'etc/init/bluetooth-service-desktop.rc'
+            xml=root/'etc/vintf/manifest/bluetooth-service-desktop.xml'
+            marker=root/'keep-bluetooth'
+            marker.touch()
+            def execute():
+                return subprocess.run(['sh','-eu'],input=script,cwd=root,capture_output=True)
+            self.assertNotEqual(execute().returncode,0)
+            rc.write_text('service bluetooth')
+            xml.write_text('<manifest/>')
+            self.assertEqual(execute().returncode,0)
+            self.assertEqual(rc.read_text(),'service bluetooth')
+            self.assertEqual(xml.read_text(),'<manifest/>')
+            self.assertFalse(list((root/'etc/permissions').iterdir()))
+            marker.unlink()
+            self.assertEqual(execute().returncode,0)
+            self.assertFalse(rc.read_bytes())
+            self.assertIn('unavailable-feature',(root/'etc/permissions/android.hardware.bluetooth_le.xml').read_text())
+
+    def test_existing_disks_untouched(self):
+        with tempfile.TemporaryDirectory() as tmp, patch.object(m,'gpu_build') as build:
+            root=Path(tmp)
+            (root/'prepared').mkdir()
+            for prefix in ('base','userdata'):
+                (root/'prepared'/(prefix+'-virgl.qcow2')).write_bytes(b'protected')
+            m.prepare_gpu(root,None,{'BluetoothID':'8087:0032'})
+            build.assert_not_called()
+            for disk in (root/'prepared').iterdir():
+                self.assertEqual(disk.read_bytes(),b'protected')

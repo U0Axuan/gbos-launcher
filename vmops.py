@@ -866,6 +866,13 @@ def app_startup(shell,pkg,user,stamp):
     return ['启动日志 · '+x for x in clues] or ['启动日志 · 未见已知图形或链接错误' if log else '启动日志 · 无可读记录']
 
 
+def graphics_props(props):
+    import re
+    values=dict(re.findall(r'^\[(ro\.hardware\.egl|ro\.hardware\.vulkan|ro\.gfx\.angle\.supported)\]: \[([\w.-]{1,48})\]\s*$',props,re.M))
+    return ['图形配置 · '+label+' · '+values.get(key,'未报告') for key,label in (
+        ('ro.hardware.egl','EGL'),('ro.hardware.vulkan','Vulkan HAL'),('ro.gfx.angle.supported','ANGLE 支持声明'))]
+
+
 def trial_exit(history,pkg,user,stamp,local):
     import re
     for record in re.split(r'ApplicationExitInfo\s+#?\d+:?',history)[1:]:
@@ -901,6 +908,10 @@ def app_trial(mode,run):
         rows.append('KVM · '+('缺少 /dev/kvm，Linux 虚拟机启动受阻' if rc and 'No such file' in kvm else
                              '节点存在，使用权限未验证' if not rc else '无法验证访问权限'))
     # Use the guest's own wall clock for Android's local-time exit records.
+    if mode=='trialTerminal':
+        rc,props=shell('getprop')
+        if not rc:
+            rows.extend(graphics_props(props))
     rc,clock=shell('date','+%s.%N_%Y-%m-%d_%H:%M:%S')
     stamp,_,wall=clock.partition('_')
     local=wall.replace('_',' ')+stamp[10:14] if re.fullmatch(r'\d{4}-\d\d-\d\d_\d\d:\d\d:\d\d',wall) else ''
@@ -946,6 +957,8 @@ def android_report(adb,addr,mode="report"):
     features={x.split('=',1)[0] for x in caps.splitlines()}
     for feature in ('hardware.microphone','hardware.camera.any','software.virtualization_framework','hardware.bluetooth_le'):
         rows.append(feature+' · '+('已声明' if 'feature:android.'+feature in features else '未报告'))
+    if 'feature:android.hardware.bluetooth_le' not in features and 'feature:android.hardware.bluetooth' not in features and any(f.startswith('feature:') for f in features):
+        rows.append('蓝牙 · 系统未声明蓝牙与 BLE，旧版 VirGL 镜像可能已禁用蓝牙服务，单独挂接 USB 无法恢复服务')
     def check_node(*args):
         rc,out=run('shell',*args)
         if rc==0 and out:return '可见'

@@ -857,7 +857,7 @@ def prepare_gpu(root, tool, cfg):
         download(target, sources, checksum)
         packages.append(target)
     begin('gpu_build','正在读取已有基础盘的图形分区')
-    gpu_build(folder, tool, assets, packages, report)
+    gpu_build(folder, tool, assets, packages, report, bluetooth=bool(cfg.get('BluetoothID')))
 
 
 DATA_PRESETS = (16, 32, 64, 128, 256)

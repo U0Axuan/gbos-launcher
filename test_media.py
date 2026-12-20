@@ -113,7 +113,7 @@ class AppTrial(unittest.TestCase):
                 if cmd=='logcat':
                     self.assertIn('1797555555.123',a)
                     return 0,'Process: other.app\nSIGSEGV\nFATAL EXCEPTION: main\nProcess: '+pkg+'\ndlopen failed: cannot locate symbol private-text'
-                return {'am':(0,'10'),'cmd':(0,pkg+'/.Main'),'ls':(1,'No such file'),
+                return {'getprop':(0,'[ro.gfx.angle.supported]: [false]'),'am':(0,'10'),'cmd':(0,pkg+'/.Main'),'ls':(1,'No such file'),
                         'date':(0,'1797555555.123456789'),'pidof':(1,''),
                         'dumpsys':(0,'ApplicationExitInfo #0 timestamp=1797555555999 process='+pkg+' realUid=1010001 reason=4 (CRASH)')}[cmd]
             r=v.app_trial(mode,run)
@@ -121,6 +121,7 @@ class AppTrial(unittest.TestCase):
             self.assertIn('退出原因 · CRASH',r)
             self.assertNotIn('other.app',r)
             self.assertNotIn('private-text',r)
+            self.assertEqual('ANGLE 支持声明 · false' in r,mode=='trialTerminal')
             self.assertEqual('缺少 /dev/kvm' in r,mode=='trialTerminal')
 
     def test_wrong_component(self):
@@ -203,3 +204,10 @@ class TrialRegression(unittest.TestCase):
         self.assertIn('重试中',u.summary(8))
         u.receive({'id':'usb-CameraID1-retry','return':True},9)
         self.assertIn('已挂接',u.summary(10))
+
+    def test_graphics_props_minimal(self):
+        data='[ro.hardware.egl]: [mesa]\n[ro.serialno]: [secret]\n[ro.gfx.angle.supported]: [false]'
+        rows=' '.join(v.graphics_props(data))
+        self.assertNotIn('secret',rows)
+        self.assertIn('EGL · mesa',rows)
+        self.assertIn('Vulkan HAL · 未报告',rows)
