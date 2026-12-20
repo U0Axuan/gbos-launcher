@@ -226,3 +226,4 @@ vmops.py、direct.go、workbench.js 和 rescue.ps1。95 项 Python 测试、Go r
 0.26.1：共享页轮询会替换安装表单，已保留同会话状态。新增非 root Android 首装和覆盖安装回归，待 CI 验证。
 Windows 50571489734 及签名校验通过。Go race、vet、Python 96 项通过，Chromium 旧版刷新丢失状态，新版保留。Android 50571489716 初始化 adb root 连接关闭，增加有限重试。
 0.26.1 最终构建 50571692796 签名通过。Android 15 50571692771 非 root 首装、覆盖安装、两次打开、重名文件回读通过。ZIP SHA256 1f840b00ee6d425f0c6a70c9de69eb386e801a6dd1d42865a651a87a2f7562fd
+v0.26.1 发布作业 50572059843 成功。Latest 及 ZIP、EXE、APK、CMD 回下载校验通过。
