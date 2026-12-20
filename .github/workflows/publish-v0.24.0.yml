@@ -1,0 +1,61 @@
+name: Publish GBOS v0.24.0 stable
+on:
+  push:
+    branches: [main]
+    paths: [.github/workflows/publish-v0.24.0.yml]
+permissions:
+  actions: read
+  contents: write
+concurrency: gbos-publish-v0-24-0
+jobs:
+  publish:
+    if: github.repository == 'U0Axuan/gbos-launcher' && github.ref == 'refs/heads/main'
+    runs-on: ubuntu-latest
+    timeout-minutes: 8
+    env:
+      GH_TOKEN: ${{ github.token }}
+      GH_REPO: U0Axuan/gbos-launcher
+      SOURCE: 999fb444c98be9f26c6a25566f44f79c61816599
+      TAG: v0.24.0
+      PACKAGE_FILE: GBOS-Launcher-v0.24.0-windows-x64.zip
+    steps:
+      - uses: actions/checkout@11bd71901bbe5b1630ceea73d27597364c9af683
+        with:
+          fetch-depth: 3
+          persist-credentials: false
+      - name: Verify tested Windows build and publish stable release
+        shell: bash
+        run: |
+          set -euo pipefail
+          if gh release view "$TAG" >/dev/null 2>&1; then
+            echo 'Release exists, no changes made.'
+            exit 0
+          fi
+          git diff --exit-code "$SOURCE" HEAD -- . ':!*.md' ':!.github/workflows/publish-v0.24.0.yml'
+          [[ "$(gh run view 50563822637 --json headSha,conclusion --jq '.headSha + ":" + .conclusion')" == "$SOURCE:success" ]]
+          [[ "$(gh api "repos/$GH_REPO/actions/artifacts/17340133126" --jq .digest)" == "sha256:343963ac1edfc53da7fd2116a009bc62b15c203c3bec59f341c332913741a39f" ]]
+          [[ "$(gh api "repos/$GH_REPO/actions/artifacts/17340133126" --jq '.workflow_run.id')" == "50563822637" ]]
+          gh api "repos/$GH_REPO/actions/artifacts/17340133126/zip" > "$PACKAGE_FILE"
+          echo "343963ac1edfc53da7fd2116a009bc62b15c203c3bec59f341c332913741a39f  $PACKAGE_FILE" > SHA256SUMS.txt
+          sha256sum -c SHA256SUMS.txt
+          unzip -q "$PACKAGE_FILE" -d dist
+          (cd dist && test -s SIGNATURE.txt && test -s README.md && sha256sum -c --strict SHA256SUMS.txt)
+          cat > notes.md <<'NOTES'
+          ## Windows x64 正式版
+          下载 GBOS-Launcher-v0.24.0-windows-x64.zip，正常关闭虚拟机和旧启动器后解压，双击 GBOS-Launcher.exe。请保留原来的 VM 目录。休眠中的实例先用旧版恢复并正常关机。
+          - 活动入口改用固定位置的状态点。任务开始和结束时，侧栏、底部状态和退出按钮保持对齐。
+          - 下载、暂停、迁移和校验原位刷新。长线路名称、剩余时间和速度变化不再挤动进度条和控制按钮。
+          - 增加中国区组件镜像和恢复包自动选线。下载慢可在设置 → 下载与加速中保存中国区加速设置，再点击开始测速。
+          - 改进新建虚拟机表单及操作说明。FydeOS 独立盘安装仍为实验功能，PC 镜像在部分配置下可能停留在 UEFI 或重启，尚未通过桌面验收。
+          - 本次 EXE 使用构建专用自签名证书，Windows 可能显示未知发布者。请勿安装根证书。SHA256SUMS.txt 用于校验下载的 ZIP。
+          NOTES
+          gh release create "$TAG" "$PACKAGE_FILE" SHA256SUMS.txt --target "$GITHUB_SHA" --latest --title "GBOS Launcher v0.24.0 正式版" --notes-file notes.md
+          [[ "$(gh api "repos/$GH_REPO/git/ref/tags/$TAG" --jq .object.sha)" == "$GITHUB_SHA" ]]
+          [[ "$(gh api "repos/$GH_REPO/releases/latest" --jq 'select(.draft==false and .prerelease==false) | .tag_name')" == "$TAG" ]]
+          gh release download "$TAG" -D verify
+          cd verify
+          cmp ../SHA256SUMS.txt SHA256SUMS.txt
+          sha256sum --check --strict SHA256SUMS.txt
+          unzip -q "$PACKAGE_FILE" -d contents
+          (cd contents && sha256sum --check --strict SHA256SUMS.txt)
+          gh release view "$TAG" --json url,assets --jq '.url, (.assets[] | [.name,.size,.digest] | @tsv)'
