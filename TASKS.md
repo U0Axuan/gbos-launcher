@@ -159,3 +159,4 @@
 ## 0.26.1
 - [x] 独立 Guest Tools 安装、覆盖更新、核实前台用户与 Activity、保留安装反馈
 - [ ] Googlebook 实机验证签名冲突提示和安装后打开
+- [x] Android 15 非 root 首装、覆盖安装并打开，Windows 修复包校验
