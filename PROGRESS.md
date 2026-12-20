@@ -218,3 +218,6 @@ Android 15 API 35 测试 50566921425 成功。实际安装 0.4 APK，在应用�
 
 ## 0.25.0 正式发布
 发布作业 50568219905 通过。已设为 Latest，发布后重新下载 ZIP、EXE 与 APK 校验通过。沿用上述体验包，包内 README 保留原标识。Windows Googlebook 实机写回待验证。
+
+## 0.26.0 修复体验版
+vmops.py、direct.go、workbench.js 和 rescue.ps1。95 项 Python 测试、Go race/vet、4 种 Chromium 尺寸、Linux QEMU 运行中增加转发及电源回退通过。Android 模拟器以非 root 连传两份同名中文文件，内容和索引均通过。Windows 实机会话仍待验证。上游跟踪提示新构建，暂保留已验证的 20261213。操作见 README.md。

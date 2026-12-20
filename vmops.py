@@ -363,6 +363,7 @@ def monitor(proc, control, serial, report, guest=None, sleep=None, live=None):
         snap = control.with_suffix('.frame')
     stage_rank = 0
     power_note = ""
+    await_check = False
     def send(name, arguments=None, ident=None):
         nonlocal ready, disconnected, pending
         if disconnected or closing.is_set():
@@ -385,7 +386,8 @@ def monitor(proc, control, serial, report, guest=None, sleep=None, live=None):
                 msg = {}
             if live:
                 handled=live.poll(msg,send,ready)
-                if pending and power_note=='正在请求 Android 正常关机' and not live.busy and handled is None:
+                if pending and await_check and not live.busy and handled is None:
+                    await_check=False
                     live.start('power')
                 if handled is not None and pending:
                     if handled:
@@ -446,6 +448,7 @@ def monitor(proc, control, serial, report, guest=None, sleep=None, live=None):
                         control.with_suffix('.png').unlink(missing_ok=True)
                 elif action in ('shutdown','restart') and not pending:
                     acknowledged.clear()
+                    await_check=bool(live and live.endpoint and live.busy=='check')
                     use_adb=live and live.endpoint and (live.busy=='check' or live.start('power'))
                     if use_adb or send('system_powerdown'):
                         pending, requested, timed_out = action, now, False

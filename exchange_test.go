@@ -91,7 +91,7 @@ func TestDirectTransfer(t *testing.T) {
 		for i := 0; i < 100; i++ {
 			dir := s.logfile + ".inbox/"
 			if b, e := os.ReadFile(dir + "request"); e == nil && string(b) == "42\npush\ntest.txt" {
-				os.WriteFile(dir+"result", []byte("ok"), 0600)
+				os.WriteFile(dir+"result", []byte("已校验 · test.txt"), 0600)
 				return
 			}
 			time.Sleep(20 * time.Millisecond)

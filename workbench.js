@@ -93,7 +93,7 @@
   // Keep the actual submit target between pointerdown and click, even if a poll finishes.
   let pressing=null;
   document.addEventListener('pointerdown',e=>{pressing=e.target.closest('form button');},true);
-  for(const event of ['pointerup','pointercancel','blur']) window.addEventListener(event,()=>{pressing=null;},true);
+  for(const event of ['pointerup','pointercancel','blur']) window.addEventListener(event,()=>{pressing=null;},event!=='blur');
   function patch(doc,id) {
     const old = byId(id), next = doc.getElementById(id);
     if (!old || !next || (pressing && old.contains(pressing) && body.dataset.vm===doc.body.dataset.vm && ['progress','summary'].includes(id)) || old.innerHTML === next.innerHTML) return;
@@ -305,7 +305,7 @@ document.addEventListener('submit',async e=>{
   status.textContent=install||tools?'正在安装…':'正在传输并校验 Android 文件…';
   try{
     const r=await fetch(form.action+'&mode='+(tools?'tools':install?'install':'push'),{method:'POST',body:data});
-    status.textContent=await r.text();status.style.whiteSpace="pre-wrap";status.style.overflowWrap="anywhere";status.style.userSelect="text";
+    status.textContent=(r.ok?'':'未确认成功 · ')+await r.text();status.style.whiteSpace="pre-wrap";status.style.overflowWrap="anywhere";status.style.userSelect="text";
   }catch{status.textContent='连接中断，请检查客体后再重试';}
   finally{delete form.dataset.sending;}
 });

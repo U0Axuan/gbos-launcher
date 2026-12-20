@@ -54,5 +54,6 @@ with tempfile.TemporaryDirectory() as d:
         result=vmops.direct_file('adb',serial,inbox,11)
         print(result)
         assert result.startswith('已校验'),result
+        assert adb('cat', "'"+result.splitlines()[-1]+"'").encode()==data
     assert adb('cat', "'/storage/emulated/0/Download/GBOS/中文 测试.txt'")=='GBOS one'
 print('Two Android downloads verified')

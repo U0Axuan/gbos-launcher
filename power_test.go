@@ -1,6 +1,7 @@
 package main
 
 import (
+	"net/url"
 	"os"
 	"os/exec"
 	"path/filepath"
@@ -94,5 +95,37 @@ func TestSleepControls(t *testing.T) {
 	}
 	if !strings.Contains(render(""), "恢复休眠会话") {
 		t.Fatal("resume not visible")
+	}
+}
+
+func TestLivePowerRouting(t *testing.T) {
+	s := &server{host: "localhost", token: "test", busy: true, home: t.TempDir(), logfile: filepath.Join(t.TempDir(), "log")}
+	s.loadConfig()
+	report := func(text string) {
+		if err := os.WriteFile(s.logfile+".json", []byte(text), 0600); err != nil {
+			t.Fatal(err)
+		}
+	}
+	report(`{"VM":true,"CanShutdown":true,"CanRepair":true,"PID":403,"ADBStatus":"未连接"}`)
+	action := func(act string) {
+		send(s, "POST", s.host, "/test", "http://localhost", url.Values{"act": {act}, "pid": {"403"}, "power": {"yes"}})
+	}
+	action("adb-repair")
+	result, _ := os.ReadFile(s.logfile + ".power")
+	if string(result) != "adb-repair" {
+		t.Fatal("repair not queued")
+	}
+	os.Remove(s.logfile + ".power")
+	s.cfg.Offline = true
+	action("adb-repair")
+	if _, e := os.Stat(s.logfile + ".power"); !os.IsNotExist(e) {
+		t.Fatal("offline")
+	}
+	s.cfg.Offline = false
+	action("shutdown")
+	result, _ = os.ReadFile(s.logfile + ".power")
+	page := send(s, "GET", s.host, "/test?tab=tasks", "", nil)
+	if string(result) != "shutdown" || !strings.Contains(page.Body.String(), "指令已提交") {
+		t.Fatal("missing feedback")
 	}
 }
