@@ -53,6 +53,29 @@ public class Tools extends Activity {
         ScrollView scroll=new ScrollView(this); panel=new LinearLayout(this);
         panel.setOrientation(LinearLayout.VERTICAL);panel.setPadding(40,44,40,40);
         scroll.addView(panel);setContentView(scroll);
+        TextView state=new TextView(this);
+        state.setTextSize(19);
+        Runnable update=()->state.setText(HostFiles.prefs(this).contains("key")?"已配对 · 在系统文件选择器中打开「我的电脑」":"电脑文件夹 · 输入启动器显示的 8 位配对码");
+        update.run();panel.addView(state);
+        EditText code=new EditText(this);code.setSingleLine();code.setHint("仅首次配对时填写");
+        code.setInputType(android.text.InputType.TYPE_CLASS_NUMBER);code.setSaveEnabled(false);panel.addView(code);
+        button("配对电脑",()->{
+            String pin=code.getText().toString().trim();
+            if(!pin.matches("[0-9]{8}")){code.setError("请输入 8 位数字");return;}
+            code.setEnabled(false);
+            HostFiles.pool.execute(()->{
+                try{HostFiles.pair(this,pin);runOnUiThread(()->{code.setText("");update.run();});}
+                catch(Exception e){runOnUiThread(()->code.setError("请检查电脑共享是否开启，或重新生成配对码"));}
+                finally{runOnUiThread(()->code.setEnabled(true));}
+            });
+        });
+        button("打开我的电脑",()->{
+            if(!HostFiles.prefs(this).contains("key")){code.setError("请先配对");return;}
+            try{startActivityForResult(new Intent(Intent.ACTION_OPEN_DOCUMENT).setType("*/*")
+                .putExtra(android.provider.DocumentsContract.EXTRA_INITIAL_URI,android.provider.DocumentsContract.buildDocumentUri(HostFiles.AUTH,"pc")),71);}
+            catch(ActivityNotFoundException e){Toast.makeText(this,"请从文件管理器中访问我的电脑",0).show();}
+        });
+        button("忘记电脑",()->{HostFiles.prefs(this).edit().clear().apply();HostFiles.changed(this);update.run();});
         TextView title=new TextView(this);title.setTextSize(21);title.setText("GBOS Guest Tools · 临时互传");panel.addView(title);
         address=new EditText(this);address.setHint("输入电脑「连接 → 临时互传」的地址");
         address.setText(endpoint);address.setSingleLine();address.setSaveEnabled(false);panel.addView(address);
@@ -93,6 +116,13 @@ public class Tools extends Activity {
             }
         });
         button("断开连接",()->{ClipSync.stop();endpoint="";address.setText("");text.setText("");});
+    }
+    protected void onActivityResult(int code,int result,Intent data){
+        super.onActivityResult(code,result,data);
+        if(code==71&&result==RESULT_OK&&data!=null&&data.getData()!=null){
+            try{startActivity(new Intent(Intent.ACTION_VIEW,data.getData()).addFlags(Intent.FLAG_GRANT_READ_URI_PERMISSION));}
+            catch(ActivityNotFoundException e){Toast.makeText(this,"未找到可打开此文件的应用",0).show();}
+        }
     }
     public void onWindowFocusChanged(boolean focus){
         super.onWindowFocusChanged(focus);
