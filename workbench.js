@@ -313,7 +313,7 @@ document.addEventListener('submit',async e=>{
   const f=form.querySelector('input')?.files[0], status=form.querySelector('p');
   const report=e.submitter?.id==='androidReport';
   const tools=e.submitter?.id==='installTools';
-  if(tools&&!confirm('为当前 Android 用户安装并打开 Guest Tools 0.5？不会自动卸载旧版。'))return;
+  if(tools&&!confirm('为当前 Android 用户安装并打开 Guest Tools 0.6？不会自动卸载旧版。'))return;
   if(!tools&&!report&&(!f || f.size>32*1024*1024 || !f.size)){status.textContent='请选择非空且不超过 32 MiB 的文件';return;}
   const install=e.submitter?.id==='installAPK';
   if(install&&!confirm('确定安装 '+f.name+' 到当前虚拟机？请仅安装可信来源应用。'))return;

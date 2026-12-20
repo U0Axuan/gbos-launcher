@@ -724,7 +724,7 @@ def android_report(adb,addr):
     return '\n'.join(rows)
 
 
-TOOLS_SHA='451d6eb859dbbd13cebdf1e1b87bbfecc974a45072d404cc5b013242b1ba9905'
+TOOLS_SHA='35f52879fcccb13460d0ac09207c43b68e4d08de050e64e073c851ac26d158b1'
 
 
 def sync_guest(adb,addr,stop):
@@ -748,9 +748,9 @@ def sync_guest(adb,addr,stop):
     if not digest:
         return '无法核对 Tools，请手动安装'
     if current and digest==[TOOLS_SHA]:
-        return 'Tools 0.5 已是最新'
+        return 'Tools 0.6 已是最新'
     if old and digest!=['fc4d93d9c43545a634dd3146bb71554743cf7cb06cfd7f9759c11ec790646e52']:
-        return '旧包未识别，请手动安装 Tools 0.5'
+        return '旧包未识别，请手动安装 Tools 0.6'
     if stop.is_set():
         return ''
     with tempfile.TemporaryDirectory() as directory:
@@ -813,7 +813,7 @@ def guest_tools(adb, addr, payload, automatic_user=None, stop=None):
         if not base or run('shell','sha256sum',base)[1].split()[:1]!=[hashlib.sha256(payload.read_bytes()).hexdigest()]:
             return 'Android 报告已安装，但无法核实安装包内容。请在设置中检查 Guest Tools，未自动打开'
         if automatic_user is not None:
-            return 'Tools 0.5 已同步，首次使用请重新配对'
+            return 'Tools 0.6 已同步，从 0.4 切换请重新配对'
         stage='打开 Guest Tools'
         rc,out=run('shell','am','start','-W','--user',user,'-n','io.gbos.companion/.Tools',timeout=10)
         if rc or 'Status: ok' not in out or 'Error:' in out:
@@ -918,7 +918,7 @@ def direct_worker(adb,addr,stop,task,pid,live=None):
                 result=direct_file(adb,addr,inbox,pid)
                 if live and result.startswith('Guest Tools 已安装并打开'):
                     checked=True
-                    live.sync_note='Tools 0.5 已安装'
+                    live.sync_note='Tools 0.6 已安装'
             except (ValueError,OSError,subprocess.SubprocessError) as exc:
                 print('ADB 直传失败',type(exc).__name__)
                 result='传输或安装失败，请在活动中修复 ADB，检查调试授权、剩余空间和安装包兼容性'

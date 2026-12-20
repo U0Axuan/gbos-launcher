@@ -17,6 +17,12 @@ jobs:
           path: legacy
           sparse-checkout: assets
           persist-credentials: false
+      - uses: actions/checkout@11bd71901bbe5b1630ceea73d27597364c9af683
+        with:
+          ref: 6e014b1f82f674d8cad4d1c769232e17d8c9f990
+          path: previous
+          sparse-checkout: assets
+          persist-credentials: false
       - uses: actions/setup-go@v5
         with:
           go-version: stable
@@ -53,7 +59,7 @@ jobs:
           adb install legacy/assets/GBOS-Guest-Tools.apk
           signer=$(find "$ANDROID_HOME/build-tools" -name apksigner | sort -V | tail -1)
           "$signer" verify --print-certs assets/GBOS-Guest-Tools.apk | grep -F 'certificate SHA-256 digest: aea1a8e0a9ea81585425e17cbc5c433a2eb334206e4f9a8cbdeefbd74d0e3c57'
-          adb install assets/GBOS-Guest-Tools.apk
+          adb install previous/assets/GBOS-Guest-Tools.apk
           export GBOS_EMULATOR_TEST="$RUNNER_TEMP/pin"
           "$RUNNER_TEMP/host.test" -test.run '^TestAndroidBridgeFixture$' &
           python tests/android_files.py

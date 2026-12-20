@@ -378,11 +378,11 @@ progress:indeterminate{background-image:linear-gradient(90deg,transparent,#598af
 {{if or .Config.AutoShare (and .Favorites (or .Saved (not .Mount)))}}<form class="between line" method="post" action="{{.Path}}"><small>下次启动时只读共享全部收藏目录</small><input type="hidden" name="enabled" value="{{if .Config.AutoShare}}no{{else}}yes{{end}}"><button name="act" value="folder-auto">{{if .Config.AutoShare}}关闭自动共享{{else}}开启自动共享{{end}}</button></form>{{end}}{{end}}</section>
 {{if and .Paired (not .Bridge)}}<form method="post" class="between line" action="{{.Path}}"><small>已保存 Guest Tools 配对。开启共享后可访问。</small><button name="act" value="folder-unpair">撤销配对</button></form>{{end}}
 {{if .Bridge}}<section><div id="pairState" aria-live="polite">
-{{if (or .Task.ADBDirect (and .Config.DirectFiles (not .Task.ADBStatus)))}}<form id="direct" action="{{.Path}}?ui=direct&amp;pid={{.Task.PID}}" method="post"><button type="submit" id="installTools">安装 Guest Tools 0.5</button><p role="status"></p></form>{{end}}
-<small>0.5 可与旧版共存。首次切换请点「重新配对」，在 0.5 中输入新码。</small>
+{{if (or .Task.ADBDirect (and .Config.DirectFiles (not .Task.ADBStatus)))}}<form id="direct" action="{{.Path}}?ui=direct&amp;pid={{.Task.PID}}" method="post"><button type="submit" id="installTools">安装 Guest Tools 0.6</button><p role="status"></p></form>{{end}}
+<small>0.5 可直接升级到 0.6，旧版 0.4 用户请重新配对。</small>
 {{if .Paired}}<h2>电脑已配对</h2><p>在虚拟机打开 Guest Tools → 打开我的电脑。也可在支持系统文件选择器的应用中选择「我的电脑」。</p>
 {{else}}<h2>首次连接</h2>
-<p>1　{{if (or .Task.ADBDirect (and .Config.DirectFiles (not .Task.ADBStatus)))}}也可{{end}}用虚拟机浏览器打开 <b style="user-select:all">http://10.0.2.2:17835/</b> 安装 Guest Tools 0.5。若提示不兼容，请先查看各用户的安装状态。</p>
+<p>1　{{if (or .Task.ADBDirect (and .Config.DirectFiles (not .Task.ADBStatus)))}}也可{{end}}用虚拟机浏览器打开 <b style="user-select:all">http://10.0.2.2:17835/</b> 安装 Guest Tools 0.6。若提示不兼容，请先查看各用户的安装状态。</p>
 <p>2　打开 Guest Tools，输入配对码，点「配对电脑」，然后点「打开我的电脑」。</p>{{end}}
 {{if .PairCode}}<div class="line between"><b class="big" style="letter-spacing:3px;user-select:all">{{.PairCode}}</b><small>3 分钟内一次有效，请勿转发</small></div>{{end}}
 <form method="post" class="row" action="{{.Path}}"><button name="act" value="folder-pair">{{if .PairCode}}刷新配对码{{else if .Paired}}重新配对{{else}}生成配对码{{end}}</button>
@@ -434,13 +434,13 @@ progress:indeterminate{background-image:linear-gradient(90deg,transparent,#598af
 {{else if eq .Tab "share"}}
 {{if and .Task.VM (or .Task.ADBDirect (and .Config.DirectFiles (not .Task.ADBStatus))) (not .Fyde) (not .Safe)}}
 <section><h2>直传到 Android</h2><p>拖放到下方区域，或选择单个文件（最大 32 MiB）。打开「文件 → 内部存储 → Download → GBOS」查看。旧版文件在 Download 根目录，名称带数字前缀。</p>
-<form id="direct" action="{{.Path}}?ui=direct&amp;pid={{.Task.PID}}" method="post" enctype="multipart/form-data"><label style="padding:16px;border:1px dashed var(--edge);display:block">选择文件<input type="file" required name="file"></label><div class="row"><button class="primary">发送并校验</button><button type="submit" id="installAPK" disabled>安装 APK…</button><button type="submit" id="installTools" formnovalidate>安装 Guest Tools 0.5…</button><button type="submit" id="androidReport" formnovalidate>应用与外设诊断</button></div><p role="status"></p></form></section>
+<form id="direct" action="{{.Path}}?ui=direct&amp;pid={{.Task.PID}}" method="post" enctype="multipart/form-data"><label style="padding:16px;border:1px dashed var(--edge);display:block">选择文件<input type="file" required name="file"></label><div class="row"><button class="primary">发送并校验</button><button type="submit" id="installAPK" disabled>安装 APK…</button><button type="submit" id="installTools" formnovalidate>安装 Guest Tools 0.6…</button><button type="submit" id="androidReport" formnovalidate>应用与外设诊断</button></div><p role="status"></p></form></section>
 {{else if and (not .Machine.Image) (not (or .Task.ADBDirect (and .Config.DirectFiles (not .Task.ADBStatus))))}}<small>{{if .Task.VM}}打开「活动」点「本次启用 ADB」或「修复 ADB」，授权后可直接传文件。{{else}}在「虚拟机配置 → Android 增强与磁盘」可开启 ADB 文件直传。{{end}}</small>{{end}}
 {{if not .Machine.Image}}<details><summary>安装 Android 增强工具</summary><p>开启临时互传后，在客体浏览器打开下方地址，选择下载 Guest Tools。安装后输入同一地址。可手动双向传递文字，也可在 Android 输入法设置中启用「GBOS 电脑输入」插入电脑发送的中文。连接限时 10 分钟。</p></details>
 {{end}}{{if .Exchange.Endpoint}}<section class="shelf"><div class="between"><h2>在客体浏览器或 Guest Tools 打开</h2><span class="pill ok">{{.Exchange.Until}} 到期</span></div>
 <p class="linktext">{{.Exchange.URL}}</p><div class="between"><small>地址仅供本次使用，请勿转发。关闭会清空双向暂存。</small><form method="post" action="{{.Path}}?exchange=close"><button class="danger">结束互传</button></form></div></section>
 {{if not .Machine.Image}}<section><div class="between"><h2>双向剪贴板</h2>{{if .Exchange.Sync}}<form method="post" action="{{.Path}}?exchange=clip-off"><button class="danger">停止同步</button></form>{{else}}<form method="post" action="{{.Path}}?exchange=clip-on&amp;key={{.Exchange.SyncKey}}"><button>仅同步文字</button> <button formaction="{{.Path}}?exchange=clip-images&amp;key={{.Exchange.SyncKey}}">文字和图片</button></form>{{end}}</div>
-{{if .Exchange.Sync}}<p id="syncStatus" role="status">{{.Exchange.SyncStatus}}</p><p>电脑已允许{{if .Exchange.Images}}文字和图片。请在 Guest Tools 0.5 勾选图片，再开启同步。{{else}}文字。请在 Guest Tools 连接后开启同步。{{end}}工具窗口聚焦或 GBOS 键盘显示时生效。</p>{{end}}
+{{if .Exchange.Sync}}<p id="syncStatus" role="status">{{.Exchange.SyncStatus}}</p><p>电脑已允许{{if .Exchange.Images}}文字和图片。请在 Guest Tools 0.6 勾选图片，再开启同步。{{else}}文字。请在 Guest Tools 连接后开启同步。{{end}}工具窗口聚焦或 GBOS 键盘显示时生效。</p>{{end}}
 <small>默认关闭。持有临时地址的客体可读写已授权的新内容。文字上限 64 KiB，PNG 上限 4 MiB、419 万像素。请勿复制密码或敏感信息。结束互传即撤销权限。</small></section>{{end}}
 {{template "exchange" .Exchange}}
 {{else}}<section class="shelf"><h2>在电脑与虚拟机之间传递文件和文字</h2><p>开启后，在虚拟机浏览器输入临时地址即可互传。无需登录，不会自动读取剪贴板。仅支持默认 QEMU 用户网络。</p>

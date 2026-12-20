@@ -234,3 +234,4 @@ v0.26.1 发布作业 50572059843 成功。Latest 及 ZIP、EXE、APK、CMD 回�
 0.27.0 已发布。Windows 50595935287，Android 50595935235，正式发布 50596238474 通过。99 项 Python、Go race/vet、Chromium UI、Android 非 root 共存升级、ZIP 及独立 APK 校验通过。Windows Googlebook 实机待测。
 0.27.1 诊断测试版：用户 10 的 RX 9060 XT 已有 VirGL 输出，摄像头 0。终端 SIGABRT 和皇室战争需分别排查，原 AVF 检测无效。
 0.28.0 第一阶段：Tools 0.6 新增前台限时音量测试、摄像头枚举和手动相机入口，保留 0.5 包名。
+Tools 0.6 ACS 证书核对通过，验证 0.5 配对保留和前台麦克风测试。

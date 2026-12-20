@@ -26,6 +26,20 @@ adb('input','keyevent','111')
 adb('input','tap',*find('配对电脑'))
 find('已配对')
 print('paired')
+subprocess.run(['adb','install','-r','assets/GBOS-Guest-Tools.apk'],check=True)
+adb('am','start','-W','-n','io.gbos.companion/.Tools')
+find('已配对')
+find('Android 可见摄像头')
+print('0.5 to 0.6 pairing retained')
+adb('pm','grant','io.gbos.companion','android.permission.RECORD_AUDIO')
+adb('input','tap',*find('测试麦克风'))
+time.sleep(4)
+adb('uiautomator','dump','/sdcard/screen.xml')
+labels=[n.attrib['text'] for n in ET.fromstring(adb('cat','/sdcard/screen.xml')).iter('node')]
+result=next((x for x in labels if x.startswith(('收到 ','设备已打开','无法打开录音','未找到可用的 48','读取录音失败','录音设备未就绪'))),None)
+assert result,labels
+print('Microphone UI completed',result)
+
 base='content://io.gbos.companion.host/document/'
 def listing(doc):
     return adb('content','query','--uri',base+quote(doc,safe='')+'/children')
