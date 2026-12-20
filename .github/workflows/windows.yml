@@ -75,7 +75,7 @@ jobs:
     timeout-minutes: 6
     steps:
       - uses: actions/checkout@11bd71901bbe5b1630ceea73d27597364c9af683
-      - name: Sign the tested Windows executable and verify it offline
+      - name: Prepare the tested Windows executable
         env:
           GH_TOKEN: ${{ github.token }}
         run: |
@@ -86,13 +86,32 @@ jobs:
           cp assets/GBOS-Guest-Tools.apk signed/
           cd signed
           sha256sum -c SHA256SUMS.txt
+      - name: Sign with the repository certificate when configured
+        env:
+          PFX_DATA: ${{ secrets.WINDOWS_CERTIFICATE_BASE64 }}
+          PFX_PASSWORD: ${{ secrets.WINDOWS_CERTIFICATE_PASSWORD }}
+        run: |
+          set -euo pipefail
+          cd signed
+          umask 077
           work=$(mktemp -d)
           trap 'rm -rf "$work"' EXIT
-          openssl req -newkey rsa:3072 -nodes -x509 -sha256 -days 180 -keyout "$work/key" -out "$work/cert" -subj "/CN=GBOS Launcher Preview (Self-Signed)" -addext basicConstraints=critical,CA:FALSE -addext keyUsage=critical,digitalSignature -addext extendedKeyUsage=codeSigning 2>/dev/null
-          osslsigncode sign -certs "$work/cert" -key "$work/key" -h sha256 -n "GBOS Launcher Preview" -in GBOS-Launcher.exe -out "$work/signed.exe"
+          if [[ -n "$PFX_DATA" || -n "$PFX_PASSWORD" ]]; then
+            [[ -n "$PFX_DATA" && -n "$PFX_PASSWORD" ]] || exit 1
+            printf '%s' "$PFX_DATA" | base64 --decode > "$work/bundle.pfx"
+            unset PFX_DATA
+            openssl pkcs12 -legacy -in "$work/bundle.pfx" -passin env:PFX_PASSWORD -clcerts -nokeys -out "$work/cert"
+            openssl pkcs12 -legacy -in "$work/bundle.pfx" -passin env:PFX_PASSWORD -nocerts -noenc -out "$work/key"
+            unset PFX_PASSWORD
+            echo 'Repository certificate' > SIGNATURE.txt
+          else
+            openssl req -newkey rsa:3072 -nodes -x509 -sha256 -days 180 -keyout "$work/key" -out "$work/cert" -subj "/CN=GBOS Launcher (Self-Signed)" -addext basicConstraints=critical,CA:FALSE -addext keyUsage=critical,digitalSignature -addext extendedKeyUsage=codeSigning 2>/dev/null
+            echo 'Build-specific certificate' > SIGNATURE.txt
+          fi
+          osslsigncode sign -certs "$work/cert" -key "$work/key" -h sha256 -n "GBOS Launcher" -in GBOS-Launcher.exe -out "$work/signed.exe"
           osslsigncode verify -CAfile "$work/cert" -in "$work/signed.exe"
           mv "$work/signed.exe" GBOS-Launcher.exe
-          echo 'Self-signed preview. Not publicly trusted. Do not install the certificate as a trusted root.' > SIGNATURE.txt
+          echo 'Self-signed. Do not install as a trusted root.' >> SIGNATURE.txt
           openssl x509 -in "$work/cert" -noout -fingerprint -sha256 >> SIGNATURE.txt
           sha256sum GBOS-Launcher.exe GBOS-Guest-Tools.apk > SHA256SUMS.txt
           sha256sum -c SHA256SUMS.txt

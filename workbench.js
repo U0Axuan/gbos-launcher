@@ -68,10 +68,37 @@
   });
 
   // Replace only live regions. Keep editable fields and the user's reading position.
+  // Keep native progress animations and pressed buttons alive across polls.
+  // Restrict this to read-only transfer regions, never user-edited forms.
+  function refreshTransfer(old,next) {
+    if (old.isEqualNode(next)) return;
+    if (old.nodeType === Node.TEXT_NODE) {
+      old.data = next.data;
+      return;
+    }
+    if (old.nodeType !== Node.ELEMENT_NODE) return;
+    for (const key of old.getAttributeNames())
+      if (!next.hasAttribute(key)) old.removeAttribute(key);
+    for (const attr of next.attributes)
+      if (old.getAttribute(attr.name) !== attr.value) old.setAttribute(attr.name,attr.value);
+    const children = [...next.childNodes];
+    children.forEach((child,i) => {
+      const current = old.childNodes[i];
+      if (!current) old.append(child);
+      else if (current.nodeName !== child.nodeName) current.replaceWith(child);
+      else refreshTransfer(current,child);
+    });
+    while (old.childNodes.length > children.length) old.lastChild.remove();
+  }
   function patch(doc,id) {
     const old = byId(id), next = doc.getElementById(id);
     if (!old || !next || old.innerHTML === next.innerHTML) return;
     if (old.contains(document.activeElement) && document.activeElement.matches('input,textarea,select')) return;
+    if (['summary','progress','liveState'].includes(id) && body.dataset.vm === '0' &&
+        doc.body.dataset.vm === '0' && body.dataset.busy === 'true' && doc.body.dataset.busy === 'true') {
+      refreshTransfer(old,next);
+      return;
+    }
     const opened = [...old.querySelectorAll('details')].map(el => el.open);
     const top = old.querySelector('pre')?.scrollTop;
     const active = old.contains(document.activeElement) ? document.activeElement : null;

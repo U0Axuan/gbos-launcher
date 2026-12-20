@@ -198,3 +198,10 @@ Android 工具 0.3 经工作流 49530540599 构建和签名检查，已嵌入 Wi
 
 ## 0.23 · 自动选线与 Windows 首次启动
 14 个公开下载地址读取文件头成功。自动选线只访问固定 Google 地址，保留指定来源和缓存优先权。92 项 Python 测试及 Go 测试通过。Windows 实际 PC 镜像首次测试到达 UEFI USB，之后控制管道断开。允许客体自行重启并复测，保留截图及 QMP 事件。自签名仅适用于预览，不改变主机证书信任设置。
+
+## 0.23.0 · 2026-12-18 验收断点
+构建 50208752450 全部通过，签名指纹及自测通过，Windows 信任状态 UnknownError。预览 ZIP SHA256 95dc5ade5ada07209b91c5ac883cac2d588f55d3b7b05d494bb8364370780d78。
+FydeOS Windows TCG 作业 50208524924 验证 7314946560 字节 Intel 镜像及盘挂载隔离。第 15/60/120/200 秒均为 UEFI 画面，约第 194 秒 guest-reset。未通过桌面验收，保持实验状态。下一步定位 EFI 到内核的交接，比较 SATA 与 USB 引导，并在 WHPX 下复核。
+
+## 0.24.0 · 动态布局
+四种窗口宽度下逐帧检查活动入口、页脚、主进度条、抽屉进度条和控制按钮。用 GBOS_LAYOUT_DIR 指向临时目录，go test -count=1 -run TestLiveLayout 生成页面，python tests/live_layout.py 驱动 Chromium。复测通过。签名优先读取 Windows 仓库证书，若两项均未配置则标注本次构建专用证书。FydeOS 保留实验标识。

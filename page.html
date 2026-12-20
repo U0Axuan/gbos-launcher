@@ -199,6 +199,43 @@ body main,body footer{grid-column:2;min-width:0}
 .fyde-guide ol{margin:8px 0 0;padding-left:22px}.fyde-guide li{padding:4px 0}.fyde-guide li::marker{font-weight:700;color:#5889de}
 .machine select[name=fydeSize]{color:#142b53;background:#fff;padding:6px 10px;width:auto;max-width:100%;min-height:36px}
 @media(max-width:480px){#config .grid{grid-template-columns:1fr;gap:0}}
+/* Live controls keep the same footprint as their text changes. */
+.bar>.btn[data-panel=activity]{position:relative;flex:none;white-space:nowrap;height:36px;justify-content:flex-start}
+#signal{position:absolute;right:3px;top:3px;width:8px;height:8px;border-radius:50%;background:#3182ef}
+#signal span{position:absolute;width:1px;height:1px;overflow:hidden;clip-path:inset(50%);white-space:nowrap}
+@media(min-width:900px){
+ body .bar>.btn[data-panel=activity]{padding:0 14px;gap:11px}
+ #signal{top:50%;right:14px;transform:translateY(-50%)}
+}
+footer.foot{flex-wrap:nowrap;min-height:32px;line-height:20px;font-variant-numeric:tabular-nums}
+#liveState{flex:1;white-space:nowrap;overflow:hidden}
+#liveState a,#liveState span{overflow:hidden;text-overflow:ellipsis;white-space:nowrap}
+footer.foot form{white-space:nowrap}
+@media(max-width:520px){footer.foot form{gap:2px}footer.foot button{padding-inline:4px}}
+main,.panel{scrollbar-gutter:stable}
+.machine .identity .taskStage{height:22px;line-height:22px;white-space:nowrap;overflow:hidden;text-overflow:ellipsis}
+.machine .operations.transfer{width:360px;min-width:0;font-variant-numeric:tabular-nums}
+.machine .operations.transfer a{display:inline-flex;min-width:128px;justify-content:center}
+@media(max-width:700px){.machine .operations.transfer{width:100%}}
+.transfer .metrics,#progress .metrics,#progress .taskHead{display:grid;grid-template-columns:minmax(0,1fr) auto;align-items:center;gap:8px;line-height:22px}
+.metrics>*,.taskHead h2,.transfer .source{white-space:nowrap;text-overflow:ellipsis;overflow:hidden;min-width:0;margin:0}
+.transfer .source{line-height:21px}
+#progress{font-variant-numeric:tabular-nums}
+#progress .taskHead{height:36px}
+#progress .taskHead .big{line-height:34px;font-size:24px}
+#summary button:is([value=pause],[value=resume]),#progress button:is([value=pause],[value=resume]){width:96px;height:40px;padding:0 8px}
+#progress .eta{display:block;min-height:23px;line-height:23px}
+#progress .metrics{font-size:13px}
+#progress .metrics b{min-width:82px;text-align:right}
+#progress .source{display:block;line-height:22px;white-space:nowrap;text-overflow:ellipsis;overflow:hidden}
+progress{display:block;box-sizing:border-box;appearance:none;border:0;border-radius:6px;overflow:hidden;background:#dce4f3;height:9px;flex:none}
+progress::-webkit-progress-bar{background:transparent}
+progress::-webkit-progress-value{background:#396ff0;border-radius:6px}
+.machine progress{background:#ffffff38}
+.machine progress::-webkit-progress-value{background:#80e3cf}
+progress:indeterminate{background-image:linear-gradient(90deg,transparent,#598aff,transparent);background-repeat:no-repeat;background-size:45% 100%;animation:scan 1.8s ease-in-out infinite alternate}
+@keyframes scan{from{background-position:0 0}to{background-position:100% 0}}
+@media(prefers-reduced-motion:reduce){progress:indeterminate{animation:none;background-position:center}}
 </style></head><body data-probing="{{.Probing}}" data-poll="{{if or .Probing .Busy .Checking .Testing}}yes{{end}}" data-busy="{{.Busy}}" data-vm="{{.Task.PID}}" data-tab="{{.Tab}}">
 
 <div class="bar"><div class="logo"><svg viewBox="0 0 36 36"><rect width="36" height="36" rx="11" fill="#305ee5"/><path d="M7 13 18 7l11 6-11 6z" fill="white"/><path d="m7 18 11 6 11-6M7 23l11 6 11-6" fill="none" stroke="#b4ddff" stroke-width="2.3"/></svg>GBOS Launcher</div>
@@ -211,7 +248,7 @@ body main,body footer{grid-column:2;min-width:0}
 <a class="storageNav {{if $storage}}on{{end}}" href="{{.Path}}?tab=storage"><svg aria-hidden="true" viewBox="0 0 24 24"><path d="M3 13l3-9h12l3 9v6H3zM3 13h18M7 16h2"/></svg>存储与恢复</a><a class="{{if $prefs}}on{{end}}" href="{{.Path}}?tab=downloads"><svg aria-hidden="true" viewBox="0 0 24 24"><path d="M3 7h4m4 0h10M3 17h10m4 0h4M7 5h4v4H7zM13 15h4v4h-4z"/></svg>设置</a>
 
 </nav>
-<a class="btn" data-panel="activity" href="{{.Path}}?tab=tasks"><svg aria-hidden="true" viewBox="0 0 24 24"><path d="M2 12h5l3-9 4 18 3-9h5"/></svg>活动<span id="signal">{{if .Busy}}<span class="pill wait">进行中</span>{{end}}</span></a></div>
+<a class="btn" data-panel="activity" href="{{.Path}}?tab=tasks"><svg aria-hidden="true" viewBox="0 0 24 24"><path d="M2 12h5l3-9 4 18 3-9h5"/></svg>活动<span id="signal">{{if .Busy}}<span>进行中</span>{{end}}</span></a></div>
 <main><div class="wrap"><div id="offline" class="note" hidden role="alert">暂时无法获取最新状态，正在重试。</div>
 <header><h1>{{if $connect}}连接{{else if $prefs}}设置{{else if or (eq .Tab "storage") (eq .Tab "vault")}}存储与恢复{{else}}我的虚拟机{{end}}</h1>
 {{if or (eq .Tab "storage") (eq .Tab "vault")}}<a href="{{.Path}}">返回总览</a>{{else if not (or $prefs $connect)}}<a data-panel="hardware" href="{{.Path}}?tab=settings">虚拟机配置</a>{{end}}</header>
@@ -247,10 +284,12 @@ body main,body footer{grid-column:2;min-width:0}
 <p>{{.Config.CPU}} 核　·　{{.Config.RAM}} GB　·　{{.Display}}　·　{{.Task.Uptime}}</p>
 </div><div class="operations"><div class="row"><a class="btn" href="{{.Path}}?tab=folders">打开连接</a><a data-panel="activity" href="{{.Path}}?tab=tasks">运行详情与电源 →</a></div>
 <details><summary>电源操作</summary>{{template "power" .}}</details>
-{{else if .Busy}}<p>{{.Status}}</p>
-{{if .Task.RouteNote}}<small class="hint">{{.Task.RouteNote}}</small>{{end}}
-</div><div class="operations">{{if .Task.Active}}<small>{{if .Task.Total}}{{.Task.Percent}}%　·　{{end}}{{.Task.Source}}　·　{{.Task.Volume}}　·　{{.Task.Rate}}</small>
-<progress {{if .Task.Total}}max="100" value="{{.Task.Percent}}"{{end}}></progress>{{end}}
+{{else if .Busy}}<p class="taskStage" title="{{.Status}}">{{or .Status .State}}</p>
+
+</div><div class="operations transfer">
+<small class="source" title="{{.Task.Source}}">{{if or .Task.Active .Task.Migration}}{{.Task.Source}}{{else}}正在处理{{end}}</small>
+<progress aria-label="当前任务进度" max="100" {{if and (or .Task.Active .Task.Migration) .Task.Total}}value="{{.Task.Percent}}"{{end}}></progress>
+<small class="metrics"><span title="{{.Task.Volume}}">{{if or .Task.Active .Task.Migration}}{{if .Task.Total}}{{.Task.Percent}}% · {{end}}{{.Task.Volume}}{{else}}请稍候{{end}}</span><b>{{if .Task.Paused}}已暂停{{else if .Task.Active}}{{.Task.Rate}}{{end}}</b></small>
 <a data-panel="activity" class="btn" href="{{.Path}}?tab=tasks">{{if .Task.Active}}管理下载{{else}}查看当前活动{{end}}</a>
 {{else if .Probing}}<p>正在检查虚拟化和运行环境…</p></div><div class="operations"><progress aria-label="正在检查本机环境"></progress>
 {{else if .Blocked}}<p>{{if eq .Hypervisor "Windows 监控程序未运行"}}Windows 监控程序未运行。请先重启电脑，再检查 BIOS 虚拟化和 Windows 启动项。磁盘已保留。{{else}}需要启用 Windows 虚拟机监控程序平台（WHPX）。启用后请按系统提示重启电脑。{{end}}</p>
@@ -279,6 +318,7 @@ body main,body footer{grid-column:2;min-width:0}
 {{if not .Installed}}<button name="act" value="install">仅安装</button>{{if and .Plan (not .Version) (not .Archived) (not .Cache) (not .Help.Title)}}<a href="{{.Path}}">上一步</a>{{end}}{{end}}
 
 </div></form>{{end}}</div></section>
+{{if and .Busy (not .Task.VM) .Task.RouteNote}}<div class="note">{{.Task.RouteNote}}</div>{{end}}
 {{if and (not .Fyde) .Busy (not .Task.VM) .Task.Phase}}
 
 <section><div class="between"><h2>安装进度</h2><small>当前阶段 {{.InstallStep}} / 5</small></div>
@@ -416,7 +456,7 @@ body main,body footer{grid-column:2;min-width:0}
 <section><div class="between"><h2>下载线路测速</h2>
 <form method="post" action="{{.Path}}"><button class="primary" name="act" value="speed" {{if .Busy}}disabled{{end}}>{{if .Testing}}测速中…{{else if .Samples}}重新测速{{else}}开始测速{{end}}</button></form></div>
 <p>并行读取各线路的前 512 KiB，耗时包含连接时间。QEMU 测速显示官方单路速度。{{if .Config.China}}本次运行优先使用同类中更快的线路。{{else}}中国区加速已关闭，测速不会改变官方直连设置。{{end}}</p>
-{{if .Testing}}<progress></progress>{{end}}
+{{if .Testing}}<progress aria-label="正在测速"></progress>{{end}}
 {{range .Samples}}<div class="between line"><b>{{.Label}}</b><span class="pill {{if .Rate}}ok{{else}}wait{{end}}">{{.Result}}</span></div>{{end}}
 {{if and .Samples .Config.China}}<div class="note">优先线路　{{or .Routes.GitRoute "GitHub 自动回退"}} · {{or .Routes.RecoveryRoute "恢复包自动回退"}} · QEMU 官方四路</div>{{end}}
 </section></div>
@@ -481,7 +521,7 @@ body main,body footer{grid-column:2;min-width:0}
 </div></main>
 <footer class="foot between">
 <div id="syncState" {{if not .Exchange.Sync}}style="display:contents"{{end}}>{{if .Exchange.Sync}}<form method="post" action="{{.Path}}?exchange=clip-off"><button class="danger">停止剪贴板同步</button></form>{{end}}</div>
- <small id="liveState">{{if .Busy}}<a data-panel="activity" href="{{.Path}}?tab=tasks">{{if .Task.VM}}虚拟机运行中　{{.Task.Uptime}}{{else}}{{.State}}{{if and .Task.Active .Task.Total}}　{{.Task.Percent}}%{{end}}{{end}}</a>{{else}}{{.State}}{{end}}</small>
+ <small id="liveState">{{if .Busy}}<a data-panel="activity" href="{{.Path}}?tab=tasks">{{if .Task.VM}}虚拟机运行中　{{.Task.Uptime}}{{else}}{{.State}}{{if and .Task.Active .Task.Total}}　{{.Task.Percent}}%{{end}}{{end}}</a>{{else}}<span>{{.State}}</span>{{end}}</small>
  <form method="post" action="{{.Path}}"><small class="version">GBOS Launcher　{{.AppVersion}}</small><button id="exit" name="act" value="exit" {{if .Busy}}disabled{{end}}>退出启动器</button></form>
 </footer>
 <dialog id="createVM" aria-labelledby="createTitle"><form action="{{.Path}}" method="post">
@@ -544,8 +584,8 @@ body main,body footer{grid-column:2;min-width:0}
 
 </div></div>
 <div class="panel" id="activity" role="dialog" aria-modal="true" aria-label="活动" {{if ne .Tab "tasks"}}hidden{{end}}><div class="between"><h2>活动</h2><a class="btn" data-close href="{{.Path}}">关闭</a></div>
-<div id="progress">{{if .Task.RouteNote}}<div class="note">{{.Task.RouteNote}}</div>{{end}}
-<section><div class="between"><h2>{{if .Status}}{{.Status}}{{else}}{{.State}}{{end}}</h2>{{if .Task.Active}}<b class="big">{{if .Task.Total}}{{.Task.Percent}}%{{else}}连接中{{end}}</b>{{end}}</div>
+<div id="progress">
+<section><div class="{{if and .Busy (not .Task.VM)}}taskHead{{else}}between{{end}}"><h2 title="{{.Status}}">{{if .Status}}{{.Status}}{{else}}{{.State}}{{end}}</h2>{{if or .Task.Active .Task.Migration}}<b class="big">{{if .Task.Total}}{{.Task.Percent}}%{{else}}—{{end}}</b>{{end}}</div>
 {{if .Task.VM}}<div class="spec"><div><small>QEMU 进程</small><b>{{.Task.PID}}</b></div><div><small>运行时长</small><b>{{.Task.Uptime}}</b></div><div><small>处理器</small><b>{{.Config.CPU}} 核</b></div><div><small>内存</small><b>{{.Config.RAM}} GB</b></div></div>
 {{if .Task.Sampled}}<div class="line between"><h3>QEMU 进程资源</h3><small>最近 {{len .Task.History}} 次 CPU 采样</small></div>
 <div class="spark">{{range .Task.History}}<i style="height:{{.}}%" title="{{.}}%"></i>{{end}}</div>
@@ -554,14 +594,15 @@ body main,body footer{grid-column:2;min-width:0}
 <div class="note">{{.Task.Boot}}</div>{{if .Task.DataUsage}}<p>Android /data · 开机时{{.Task.DataUsage}}</p>{{end}}{{if .Task.Renderer}}<p>{{.Task.Renderer}}</p>{{end}}
 {{if .Task.Preview}}<img data-frame="{{.Task.PID}}" style="max-width:100%;max-height:38vh" alt="等待虚拟机画面" data-src="{{.Path}}?ui=frame&amp;pid={{.Task.PID}}&amp;t={{.Task.Elapsed}}">{{end}}{{template "power" .}}
 <p class="line">请先保存工作。若系统显示电源菜单，请在虚拟机中确认关机。等待 90 秒后仍未退出将取消重启，不会强制断电。</p>
-{{else if .Task.Migration}}<progress max="100" value="{{.Task.Percent}}"></progress><div class="between"><b>{{.Task.Percent}}%　{{.Task.Source}}</b><small>复制和校验合计 {{.Task.Volume}}</small></div>
-{{else if .Task.Active}}<progress max="100" {{if .Task.Total}}value="{{.Task.Percent}}"{{end}}></progress>
-<div class="between"><p>{{.Task.Source}}　·　{{.Task.Volume}}</p><b>{{.Task.Rate}}</b></div>
-{{if .Task.ETA}}<small>{{.Task.ETA}}</small>{{end}}
-{{if and (not .Fyde) (eq .Task.Phase "qemu")}}<div class="note">正在准备运行环境（第 2 / 5 步）。百分比仅代表当前文件，下一步将检查系统镜像。</div>{{end}}
+{{else if or .Task.Migration .Task.Active}}<progress aria-label="当前文件进度" max="100" {{if .Task.Total}}value="{{.Task.Percent}}"{{end}}></progress>
+<small class="source" title="{{.Task.Source}}">{{.Task.Source}}</small>
+<div class="metrics"><span title="{{.Task.Volume}}">{{.Task.Volume}}</span><b>{{if .Task.Paused}}已暂停{{else if .Task.Active}}{{.Task.Rate}}{{end}}</b></div>
+<small class="eta">{{if .Task.Migration}}复制和校验合计{{else if .Task.Paused}}继续下载后重新估算时间{{else if .Task.ETA}}{{.Task.ETA}}{{else if not .Task.Total}}当前文件大小未知{{else}}正在估算剩余时间{{end}}</small>
+{{if not .Task.Migration}}
 <form class="row line" method="post" action="{{.Path}}">{{if .Task.Paused}}<button class="primary" name="act" value="resume">继续下载</button>{{else}}<button name="act" value="pause">暂停下载</button>{{end}}<button class="danger" name="act" value="cancel">取消下载</button><small>{{if .Task.QEMUDownload}}取消后保留连续分片，重试时从已写入的位置继续。{{else if eq .Task.Phase "image"}}保留恢复镜像缓存，重试可续传。{{else}}临时组件中断后可能需要重新下载。{{end}}</small></form>
-{{else if .Busy}}<progress></progress>{{else if .Blocked}}<p>{{.Hypervisor}}。请检查 Windows 功能并重启电脑。</p>{{else if .Help.Title}}<p>{{.Help.Detail}}</p>{{else}}<p>{{if .Cache}}恢复镜像分片已保留 {{.Cache}}，再次安装会尝试续传。{{else}}当前没有正在执行的任务。{{end}}</p><a class="btn" href="{{.Path}}">返回虚拟机</a>{{end}}</section>
-</div>
+{{if and (not .Fyde) (eq .Task.Phase "qemu")}}<div class="note">正在准备运行环境（第 2 / 5 步）。百分比仅代表当前文件，下一步将检查系统镜像。</div>{{end}}
+{{end}}{{else if .Busy}}<progress aria-label="任务进行中"></progress>{{else if .Blocked}}<p>{{.Hypervisor}}。请检查 Windows 功能并重启电脑。</p>{{else if .Help.Title}}<p>{{.Help.Detail}}</p>{{else}}<p>{{if .Cache}}恢复镜像分片已保留 {{.Cache}}，再次安装会尝试续传。{{else}}当前没有正在执行的任务。{{end}}</p><a class="btn" href="{{.Path}}">返回虚拟机</a>{{end}}</section>
+<div>{{if .Task.RouteNote}}<div class="note">{{.Task.RouteNote}}</div>{{end}}</div></div>
 <div id="history">{{if .Events}}<section><h3>本次会话</h3>{{range .Events}}<div class="line"><small>{{.Time}}</small>　{{.Text}}</div>{{end}}</section>{{end}}</div><details id="journal"><summary>任务日志</summary><div id="logs"><section><h2>任务日志</h2><p class="path">{{.LogDir}}</p>{{if .Log}}<pre>{{.Log}}</pre>{{else}}<p>安装、更新或启动后，此处将显示执行记录。</p>{{end}}</section>
 </div></details></div>
 <script src="{{.Path}}?ui=workbench" defer></script>
