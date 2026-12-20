@@ -26,7 +26,7 @@ class Media(unittest.TestCase):
             out=''
             if 'get-current-user' in cmd:out='10'
             if 'users' in cmd:out='UserInfo{0:a:0} UserInfo{10:b:0}'
-            if 'packages' in cmd and '-u' in cmd:out='package:io.gbos.tools'
+            if 'packages' in cmd and '-u' in cmd:out='package:io.gbos.companion'
             if 'logcat' in cmd:out='Process: com.example, PID: 12\njava.lang.UnsatisfiedLinkError: secret'
             return Mock(returncode=0,stdout=out)
         with patch('subprocess.run',side_effect=command):

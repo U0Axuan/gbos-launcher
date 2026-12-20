@@ -116,3 +116,28 @@ func TestRouteSample(t *testing.T) {
 		t.Fatal(r)
 	}
 }
+
+func TestCompanionUpgrade(t *testing.T) {
+	dir := t.TempDir()
+	path := filepath.Join(dir, "GBOS-Guest-Tools.apk")
+	old := []byte("old companion")
+	if err := os.WriteFile(path, old, 0600); err != nil {
+		t.Fatal(err)
+	}
+	for i := 0; i < 2; i++ {
+		if err := syncCompanion(dir); err != nil {
+			t.Fatal(err)
+		}
+		b, err := os.ReadFile(path)
+		if err != nil || !bytes.Equal(b, guestAPK) {
+			t.Fatal("APK mismatch")
+		}
+	}
+	files, _ := filepath.Glob(path + ".*.bak")
+	if len(files) != 1 {
+		t.Fatal(files)
+	}
+	if b, _ := os.ReadFile(files[0]); !bytes.Equal(b, old) {
+		t.Fatal("backup")
+	}
+}

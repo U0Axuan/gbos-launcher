@@ -18,7 +18,7 @@ import (
 	"time"
 )
 
-const currentVersion = "v0.26.2"
+const currentVersion = "v0.27.0"
 const project = "U0Axuan/gbos-launcher"
 
 type asset struct {
@@ -241,7 +241,39 @@ func (s *server) applyRelease(tag string) {
 		}
 		s.updated = true
 		s.next = candidate{}
-		s.updateNote = tag + " 已安装。请退出并重新打开启动器，原程序已备份。"
+		s.updateNote = tag + " 已安装。重新打开启动器后同步 Guest Tools，原程序已备份。"
 	}()
 }
 func (view) AppVersion() string { return currentVersion }
+
+// The preceding launcher only replaces the EXE. Refresh its companion on the
+// first normal run, never during a staged self-test or rollback.
+func syncCompanion(dir string) error {
+	if !verifiedTools() {
+		return fmt.Errorf("内置 Guest Tools 校验失败")
+	}
+	target := filepath.Join(dir, "GBOS-Guest-Tools.apk")
+	if info, err := os.Lstat(target); err == nil {
+		if !info.Mode().IsRegular() || info.Size() > 32<<20 {
+			return fmt.Errorf("工具包路径异常，已保留原文件")
+		}
+		old, err := os.ReadFile(target)
+		if err != nil {
+			return err
+		}
+		if bytes.Equal(old, guestAPK) {
+			return nil
+		}
+		backup := fmt.Sprintf("%s.%x.bak", target, sha256.Sum256(old))
+		if b, e := os.ReadFile(backup); os.IsNotExist(e) {
+			if e = writeSettings(backup, old); e != nil {
+				return e
+			}
+		} else if e != nil || !bytes.Equal(b, old) {
+			return fmt.Errorf("无法核对旧工具包备份")
+		}
+	} else if !os.IsNotExist(err) {
+		return err
+	}
+	return writeSettings(target, guestAPK)
+}

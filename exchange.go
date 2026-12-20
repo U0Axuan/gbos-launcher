@@ -20,7 +20,7 @@ import (
 var guestAPK []byte
 
 func verifiedTools() bool {
-	return fmt.Sprintf("%x", sha256.Sum256(guestAPK)) == "fc4d93d9c43545a634dd3146bb71554743cf7cb06cfd7f9759c11ec790646e52"
+	return fmt.Sprintf("%x", sha256.Sum256(guestAPK)) == "451d6eb859dbbd13cebdf1e1b87bbfecc974a45072d404cc5b013242b1ba9905"
 }
 
 const maxPackage = 32 << 20

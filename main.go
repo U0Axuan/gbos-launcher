@@ -28,7 +28,7 @@ var workbench []byte
 var assets embed.FS
 var page = template.Must(template.ParseFS(assets, "page.html"))
 
-const title = "GBOS Launcher 0.26.2"
+const title = "GBOS Launcher 0.27.0"
 
 var upstreamFiles = []string{"install.ps1", "Start-Googlebook.bat", "launcher/launch_googlebook.py"}
 
@@ -655,6 +655,9 @@ func runMain() error {
 	sv.loadMachines()
 	sv.reconnect()
 	if path, err := os.Executable(); err == nil {
+		if err := syncCompanion(filepath.Dir(path)); err != nil {
+			sv.record("同目录工具包同步失败，内置安装仍可用 · " + err.Error())
+		}
 		p := filepath.Join(filepath.Dir(path), "gbos-win-whpx")
 		if filesExist(p, upstreamFiles...) {
 			sv.dir = p

@@ -3,6 +3,7 @@ package main
 import (
 	"crypto/sha256"
 	_ "embed"
+	"encoding/base64"
 	"encoding/json"
 	"fmt"
 	"net/http"
@@ -25,9 +26,10 @@ var vmops string
 var gpuBuilder string
 
 func workerScript() string {
+	embedded := "GBOS_TOOLS_B64 = \"" + base64.StdEncoding.EncodeToString(guestAPK) + "\"\n"
 	src := strings.Replace(manager, "from vmops import monitor, xsave_cmdline, disk_op, launch_vm, migration, UnconfirmedShutdown, AcceleratorError, check_accelerator_error", vmops, 1)
 	src = strings.Replace(src, "from gpu_builder import GPU_PACKAGES, gpu_build, GROW_PACKAGES, gpu_ramdisk", gpuBuilder, 1)
-	return strings.Replace(src, "from vault import vault_action", strings.Replace(vaultSource, "from vmops import check_disks, disk_op", "", 1), 1)
+	return embedded + strings.Replace(src, "from vault import vault_action", strings.Replace(vaultSource, "from vmops import check_disks, disk_op", "", 1), 1)
 }
 
 type devices struct {

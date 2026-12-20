@@ -19,14 +19,14 @@ def find(label):
     print(adb('logcat','-d','-t','80','AndroidRuntime:E','*:S')[-1000:])
     raise AssertionError(label)
 
-adb('am','start','-W','-n','io.gbos.tools/.Tools')
+adb('am','start','-W','-n','io.gbos.companion/.Tools')
 adb('input','tap',*find('android.widget.EditText'))
 adb('input','text',Path(os.environ['GBOS_EMULATOR_TEST']).read_text())
 adb('input','keyevent','111')
 adb('input','tap',*find('配对电脑'))
 find('已配对')
 print('paired')
-base='content://io.gbos.tools.host/document/'
+base='content://io.gbos.companion.host/document/'
 def listing(doc):
     return adb('content','query','--uri',base+quote(doc,safe='')+'/children')
 root=listing('pc')
@@ -34,7 +34,7 @@ print(root)
 doc=re.search(r'pc/[0-9a-f]{64}',root).group()
 assert 'guest.txt' in listing(doc)
 assert adb('content','read','--uri',base+quote(doc+'/guest.txt',safe=''))=='hello-guest'
-adb('am','force-stop','io.gbos.tools')
+adb('am','force-stop','io.gbos.companion')
 assert 'guest.txt' in listing(doc)
 print('provider enumerated, read, and reconnected')
 
@@ -48,9 +48,17 @@ serial=subprocess.check_output(['adb','get-serialno'],text=True).strip()
 assert serial.startswith('emulator-')
 with tempfile.TemporaryDirectory() as d:
     inbox=Path(d)
-    subprocess.run(['adb','-s',serial,'uninstall','io.gbos.tools'],check=True)
+    subprocess.run(['adb','-s',serial,'uninstall','io.gbos.companion'],check=True)
     (inbox/'request').write_text('11\ntools\nGBOS-Guest-Tools.apk')
     (inbox/'payload').write_bytes(Path('assets/GBOS-Guest-Tools.apk').read_bytes())
+    import base64,threading
+    vmops.GBOS_TOOLS_B64=base64.b64encode((inbox/'payload').read_bytes()).decode()
+    note=vmops.sync_guest('adb',serial,threading.Event())
+    print(note)
+    assert '已同步' in note,note
+    assert '已是最新' in vmops.sync_guest('adb',serial,threading.Event())
+    assert 'package:' in adb('pm','path','io.gbos.tools')
+    print('Legacy coexistence and idempotent update verified')
     for i in range(2):
         result=vmops.direct_file('adb',serial,inbox,11)
         print(result)

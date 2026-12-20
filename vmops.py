@@ -214,6 +214,7 @@ class LiveADB:
         self.stop = stop
         self.task = task
         self.pid = pid
+        self.sync_note=''
         self.direct = False
         self.events = queue.Queue()
         self.busy = ''
@@ -226,7 +227,7 @@ class LiveADB:
     def enable_direct(self):
         if not self.direct and not self.stop.is_set():
             self.direct=True
-            threading.Thread(target=direct_worker,args=(*self.endpoint,self.stop,self.task,self.pid),daemon=True).start()
+            threading.Thread(target=direct_worker,args=(*self.endpoint,self.stop,self.task,self.pid,self),daemon=True).start()
 
     def start(self, action):
         if self.busy or self.stop.is_set():
@@ -523,7 +524,7 @@ def monitor(proc, control, serial, report, guest=None, sleep=None, live=None):
                 available=not panic and not pending and state=='running' and not (sleep and (sleep.loading or sleep.saving))
                 adb_active=bool(live and live.busy in ('power','repair'))
                 report(label, PowerNote=(power_note+' · 剩余 '+str(max(0,90-int(now-requested)))+' 秒' if pending else power_note),
-                       ADBStatus=live.note if live else '', ADBAddress=live.endpoint[1] if live and live.endpoint else '',
+                       ADBStatus=(live.note+(' · '+live.sync_note if live.sync_note else '')) if live else '', ADBAddress=live.endpoint[1] if live and live.endpoint else '',
                        ADBDirect=bool(live and live.direct), ADBBusy=adb_active,
                        CanRepair=bool(live and available and not live.busy and (ready or live.endpoint)),
                        CanShutdown=bool(available and not adb_active and (ready or (live and live.endpoint))),
@@ -645,11 +646,11 @@ def tool_users(run):
     for uid in ids[:6]:
         state='无记录'
         for flags,label in [((), '已安装'),(('-u',),'保留记录')]:
-            rc,out=run('shell','pm','list','packages',*flags,'--user',uid,'io.gbos.tools',timeout=3)
+            rc,out=run('shell','pm','list','packages',*flags,'--user',uid,'io.gbos.companion',timeout=3)
             if rc or 'Exception' in out:
                 state='无法查询'
                 break
-            if 'package:io.gbos.tools' in out.splitlines():
+            if 'package:io.gbos.companion' in out.splitlines():
                 state=label
                 break
         rows.append(uid+' '+state)
@@ -693,9 +694,44 @@ def android_report(adb,addr):
     return '\n'.join(rows)
 
 
-def guest_tools(adb, addr, payload):
+TOOLS_SHA='451d6eb859dbbd13cebdf1e1b87bbfecc974a45072d404cc5b013242b1ba9905'
+
+
+def sync_guest(adb,addr,stop):
+    import re,base64
+    def shell(*args):
+        if stop.is_set():
+            raise InterruptedError()
+        p=subprocess.run([adb,'-s',addr,'shell',*args],capture_output=True,text=True,errors='replace',timeout=6)
+        return p.stdout.strip() if not p.returncode else ''
+    user=shell('am','get-current-user')
+    if not re.fullmatch('[0-9]{1,6}',user):
+        return '无法识别当前 Android 用户'
+    def path(package):
+        raw=shell('pm','path','--user',user,package)
+        return next((x[8:] for x in raw.splitlines() if re.fullmatch(r'package:/[a-zA-Z0-9_=+./~-]+/base\.apk',x)),None)
+    current=path('io.gbos.companion')
+    old=None if current else path('io.gbos.tools')
+    if not current and not old:
+        return '未安装 Tools，可在临时互传中安装'
+    digest=shell('sha256sum',current or old).split()[:1]
+    if not digest:
+        return '无法核对 Tools，请手动安装'
+    if current and digest==[TOOLS_SHA]:
+        return 'Tools 0.5 已是最新'
+    if old and digest!=['fc4d93d9c43545a634dd3146bb71554743cf7cb06cfd7f9759c11ec790646e52']:
+        return '旧包未识别，请手动安装 Tools 0.5'
+    if stop.is_set():
+        return ''
+    with tempfile.TemporaryDirectory() as directory:
+        apk=Path(directory)/'companion.apk'
+        apk.write_bytes(base64.b64decode(GBOS_TOOLS_B64,validate=True))
+        return guest_tools(adb,addr,apk,automatic_user=user,stop=stop)
+
+
+def guest_tools(adb, addr, payload, automatic_user=None, stop=None):
     import re
-    if hashlib.sha256(payload.read_bytes()).hexdigest()!='fc4d93d9c43545a634dd3146bb71554743cf7cb06cfd7f9759c11ec790646e52':
+    if hashlib.sha256(payload.read_bytes()).hexdigest()!=TOOLS_SHA:
         return '内置 Guest Tools 校验失败，请重新解压完整安装包'
     def run(*args,timeout=6):
         p=subprocess.run([adb,'-s',addr,*args],capture_output=True,text=True,errors='replace',timeout=timeout)
@@ -722,12 +758,16 @@ def guest_tools(adb, addr, payload):
         rc,user=run('shell','am','get-current-user')
         if rc or not re.fullmatch('[0-9]{1,6}',user):
             return stage+'失败。'+explain(user)
-        users=tool_users(run)
+        if automatic_user is not None and user!=automatic_user:
+            return '已切换用户，跳过 Tools 同步'
+        users=tool_users(run) if automatic_user is None else user
         try:
             stage='传送安装包'
             rc,out=run('push',str(payload),tmp,timeout=15)
             if rc:
                 return stage+'失败。'+explain(out)
+            if automatic_user is not None and (stop.is_set() or run('shell','am','get-current-user')!=(0,user)):
+                return '会话已变化，取消 Tools 同步'
             stage='安装 Guest Tools'
             rc,out=run('shell','pm','install','-r','--user',user,tmp,timeout=40)
             if rc or 'Success' not in out.splitlines():
@@ -736,14 +776,16 @@ def guest_tools(adb, addr, payload):
             try: run('shell','rm','-f',tmp,timeout=3)
             except (OSError,subprocess.SubprocessError): pass
         stage='核对安装结果'
-        rc,path=run('shell','pm','path','--user',user,'io.gbos.tools')
+        rc,path=run('shell','pm','path','--user',user,'io.gbos.companion')
         if rc or not path.startswith('package:') or run('shell','am','get-current-user')!=(0,user):
             return '安装命令已完成，未确认当前用户可用。请检查 Android 当前用户及应用列表'
         base=next((x[8:] for x in path.splitlines() if re.fullmatch(r'package:/[a-zA-Z0-9_=+./~-]+/base\.apk',x)),None)
         if not base or run('shell','sha256sum',base)[1].split()[:1]!=[hashlib.sha256(payload.read_bytes()).hexdigest()]:
             return 'Android 报告已安装，但无法核实安装包内容。请在设置中检查 Guest Tools，未自动打开'
+        if automatic_user is not None:
+            return 'Tools 0.5 已同步，首次使用请重新配对'
         stage='打开 Guest Tools'
-        rc,out=run('shell','am','start','-W','--user',user,'-n','io.gbos.tools/.Tools',timeout=10)
+        rc,out=run('shell','am','start','-W','--user',user,'-n','io.gbos.companion/.Tools',timeout=10)
         if rc or 'Status: ok' not in out or 'Error:' in out:
             return '已安装，未确认打开。请在虚拟机应用列表手动打开 GBOS Guest Tools'
         return 'Guest Tools 已安装并打开，请在虚拟机内完成配对'
@@ -827,14 +869,26 @@ def direct_file(adb, addr, inbox, pid):
     return '文件已写入，未确认内容或系统索引。请在文件管理器按完整路径检查：'+dest
 
 
-def direct_worker(adb,addr,stop,task,pid):
+def direct_worker(adb,addr,stop,task,pid,live=None):
+    checked=False
     inbox=Path(str(task)+'.inbox')
     try:
         while not stop.wait(.25):
+            if live and not checked and not live.busy and live.note=='已连接 · Android 已就绪' and not inbox.exists() and globals().get('GBOS_TOOLS_B64'):
+                checked=True
+                live.sync_note='正在同步 Guest Tools'
+                try:
+                    live.sync_note=sync_guest(adb,addr,stop)
+                except (OSError,ValueError,subprocess.SubprocessError):
+                    live.sync_note='Tools 同步失败，请点安装重试'
+                print(live.sync_note)
             if not (inbox/'request').exists() or (inbox/'result').exists():
                 continue
             try:
                 result=direct_file(adb,addr,inbox,pid)
+                if live and result.startswith('Guest Tools 已安装并打开'):
+                    checked=True
+                    live.sync_note='Tools 0.5 已安装'
             except (ValueError,OSError,subprocess.SubprocessError) as exc:
                 print('ADB 直传失败',type(exc).__name__)
                 result='传输或安装失败，请在活动中修复 ADB，检查调试授权、剩余空间和安装包兼容性'
