@@ -231,3 +231,4 @@ v0.26.1 发布作业 50572059843 成功。Latest 及 ZIP、EXE、APK、CMD 回�
 0.26.2：Windows 50594919198 构建、自签名、下载哈希通过。Android 15 50594919175 首装、覆盖、校验打开、诊断和直传回读通过。99 项 Python 测试、Go race/vet、Chromium 预设和布局通过。未在 Windows 实测设备。
 0.27.0：Guest Tools 0.5 使用独立包名和 provider，移除临时随机签名，构建与签名分离。
 0.27.0：ACS 签名作业 50595752357，已验证正式证书指纹 aea1a8e0a9ea81585425e17cbc5c433a2eb334206e4f9a8cbdeefbd74d0e3c57。
+0.27.0 已发布。Windows 50595935287，Android 50595935235，正式发布 50596238474 通过。99 项 Python、Go race/vet、Chromium UI、Android 非 root 共存升级、ZIP 及独立 APK 校验通过。Windows Googlebook 实机待测。
