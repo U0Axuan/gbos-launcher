@@ -23,10 +23,21 @@ jobs:
           sudo chmod 666 /dev/kvm
           image='system-images;android-35;google_apis;x86_64'
           sdkmanager "$image" >/dev/null
-          echo no | avdmanager create avd -n test -k "$image" --force
+          export ANDROID_AVD_HOME="$RUNNER_TEMP/avd"
+          mkdir -p "$ANDROID_AVD_HOME"
+          echo no | avdmanager create avd -n test -p "$ANDROID_AVD_HOME/test.avd" -k "$image" --force
+          test -s "$ANDROID_AVD_HOME/test.avd/config.ini"
+          printf 'avd.ini.encoding=UTF-8\npath=%s/test.avd\ntarget=android-35\n' "$ANDROID_AVD_HOME" > "$ANDROID_AVD_HOME/test.ini"
+          emulator -list-avds | grep -x test
           emulator -avd test -no-window -no-audio -no-boot-anim -no-snapshot -gpu swiftshader_indirect > "$RUNNER_TEMP/emu.log" 2>&1 &
           trap 'adb emu kill || true; tail -12 "$RUNNER_TEMP/emu.log"' EXIT
-          timeout 280 bash -c 'until adb shell getprop sys.boot_completed 2>/dev/null | grep -q 1; do sleep 3; done'
+          pid=$!
+          for i in {1..90}; do
+            kill -0 "$pid"
+            if adb shell getprop sys.boot_completed 2>/dev/null | grep -q 1; then break; fi
+            sleep 3
+          done
+          adb shell getprop sys.boot_completed | grep -q 1
           adb root
           adb wait-for-device
           adb shell input keyevent 82
