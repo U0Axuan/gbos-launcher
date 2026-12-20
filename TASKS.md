@@ -155,3 +155,7 @@
 - [ ] Windows 实机验证旧版会话重连与 Googlebook 电源响应
 - [ ] 单独核验上游 20261218 QEMU 与 WHPX、VirGL
 - [x] v0.26.0 正式发布并验证 GitHub Latest 及 ZIP、EXE、APK、CMD
+
+## 0.26.1
+- [x] 独立 Guest Tools 安装、覆盖更新、核实前台用户与 Activity、保留安装反馈
+- [ ] Googlebook 实机验证签名冲突提示和安装后打开

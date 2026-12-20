@@ -614,13 +614,71 @@ def configure_devices(cmd, cfg):
         return adb, f'127.0.0.1:{port}'
 
 
+def guest_tools(adb, addr, payload):
+    import re
+    if hashlib.sha256(payload.read_bytes()).hexdigest()!='fc4d93d9c43545a634dd3146bb71554743cf7cb06cfd7f9759c11ec790646e52':
+        return '内置 Guest Tools 校验失败，请重新解压完整安装包'
+    def run(*args,timeout=6):
+        p=subprocess.run([adb,'-s',addr,*args],capture_output=True,text=True,errors='replace',timeout=timeout)
+        return p.returncode,(p.stdout+'\n'+p.stderr).strip()
+    def explain(out):
+        if 'unauthorized' in out.lower():
+            return '请解锁虚拟机，在 Android 中允许调试，再点「修复 ADB」'
+        if 'offline' in out.lower() or 'not found' in out.lower():
+            return 'ADB 已离线，请在活动中修复 ADB'
+        match=re.search(r'INSTALL_[A-Z_]+',out)
+        code=match.group() if match else ''
+        if 'signatures do not match' in out or code=='INSTALL_FAILED_UPDATE_INCOMPATIBLE':
+            return '签名冲突。请在虚拟机的设置 → 应用中确认旧版 GBOS Guest Tools，卸载旧版会清除设置和配对，确认后再卸载重试。'+code
+        if code=='INSTALL_FAILED_VERSION_DOWNGRADE':
+            return '已有较新版本，请直接打开虚拟机内的 Guest Tools。'+code
+        if code=='INSTALL_FAILED_INSUFFICIENT_STORAGE':
+            return '请清理虚拟机内部存储后重试。'+code
+        if code=='INSTALL_FAILED_USER_RESTRICTED' or 'SecurityException' in out:
+            return 'Android 限制安装，请检查当前用户权限及虚拟机内的安装确认提示。'+code
+        return code or '请确认 Android 已启动且允许调试，或通过共享页的浏览器地址手动安装'
+    stage='检查当前用户'
+    tmp='/data/local/tmp/gbos-'+os.urandom(10).hex()+'.apk'
+    try:
+        rc,user=run('shell','am','get-current-user')
+        if rc or not re.fullmatch('[0-9]{1,6}',user):
+            return stage+'失败。'+explain(user)
+        try:
+            stage='传送安装包'
+            rc,out=run('push',str(payload),tmp,timeout=15)
+            if rc:
+                return stage+'失败。'+explain(out)
+            stage='安装 Guest Tools'
+            rc,out=run('shell','pm','install','-r','--user',user,tmp,timeout=40)
+            if rc or 'Success' not in out.splitlines():
+                return stage+'失败。'+explain(out)
+        finally:
+            try: run('shell','rm','-f',tmp,timeout=3)
+            except (OSError,subprocess.SubprocessError): pass
+        stage='核对安装结果'
+        rc,path=run('shell','pm','path','--user',user,'io.gbos.tools')
+        if rc or not path.startswith('package:') or run('shell','am','get-current-user')!=(0,user):
+            return '安装命令已完成，未确认当前用户可用。请检查 Android 当前用户及应用列表'
+        stage='打开 Guest Tools'
+        rc,out=run('shell','am','start','-W','--user',user,'-n','io.gbos.tools/.Tools',timeout=10)
+        if rc or 'Status: ok' not in out or 'Error:' in out:
+            return '已安装，未确认打开。请在虚拟机应用列表手动打开 GBOS Guest Tools'
+        return 'Guest Tools 已安装并打开，请在虚拟机内完成配对'
+    except subprocess.TimeoutExpired:
+        return stage+'超时，请先检查虚拟机内的提示和应用列表'
+    except OSError:
+        return stage+'失败，请检查 ADB 工具及临时目录'
+
+
 def direct_file(adb, addr, inbox, pid):
     import re
     owner,mode,name=(inbox/'request').read_text(encoding='utf-8').splitlines()
-    if owner!=str(pid) or not re.fullmatch(r'[\w][\w. -]{0,119}',name) or mode not in ('push','install'):
+    if owner!=str(pid) or not re.fullmatch(r'[\w][\w. -]{0,119}',name) or mode not in ('push','install','tools'):
         raise ValueError('无效会话')
     def call(*args,timeout=8):
         return subprocess.run([adb,*args],capture_output=True,text=True,errors='replace',check=True,timeout=timeout).stdout.strip()
+    if mode=='tools':
+        return guest_tools(adb,addr,inbox/'payload')
     call('connect',addr)
     if call('-s',addr,'shell','getprop','sys.boot_completed')!='1':
         raise ValueError('尚未就绪')

@@ -36,7 +36,6 @@ func (s *server) directTransfer(w http.ResponseWriter, r *http.Request) {
 			return
 		}
 		p = parcel{Name: "GBOS-Guest-Tools.apk", data: guestAPK}
-		mode = "install"
 	} else {
 		p, err = receive(w, r)
 	}
@@ -45,7 +44,7 @@ func (s *server) directTransfer(w http.ResponseWriter, r *http.Request) {
 		return
 	}
 
-	if mode != "push" && !(mode == "install" && strings.EqualFold(filepath.Ext(p.Name), ".apk")) {
+	if mode != "tools" && mode != "push" && !(mode == "install" && strings.EqualFold(filepath.Ext(p.Name), ".apk")) {
 		http.Error(w, "操作无效", 400)
 		return
 	}
@@ -72,7 +71,7 @@ func (s *server) directTransfer(w http.ResponseWriter, r *http.Request) {
 	for i := 0; i < 400; i++ {
 		if res, e := os.ReadFile(filepath.Join(base, "result")); e == nil && len(res) > 0 {
 			w.Header().Set("Content-Type", "text/plain; charset=utf-8")
-			if !(mode == "push" && strings.HasPrefix(string(res), "已校验 · ") || mode == "install" && string(res) == "APK 已安装") {
+			if !(mode == "tools" && strings.HasPrefix(string(res), "Guest Tools 已安装并打开") || mode == "push" && strings.HasPrefix(string(res), "已校验 · ") || mode == "install" && string(res) == "APK 已安装") {
 				w.WriteHeader(http.StatusBadGateway)
 			}
 			w.Write(res)

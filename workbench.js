@@ -103,6 +103,13 @@
       refreshTransfer(old,next);
       return;
     }
+    if(id==='pairState'){
+      const current=old.querySelector('#direct'), incoming=next.querySelector('#direct');
+      if(current && incoming && current.action===incoming.action){
+        if(pressing && current.contains(pressing))return;
+        incoming.replaceWith(current);
+      }
+    }
     const opened = [...old.querySelectorAll('details')].map(el => el.open);
     const top = old.querySelector('pre')?.scrollTop;
     const active = old.contains(document.activeElement) ? document.activeElement : null;
@@ -296,16 +303,16 @@ document.addEventListener('submit',async e=>{
   if(form.dataset.sending)return;
   const f=form.querySelector('input')?.files[0], status=form.querySelector('p');
   const tools=e.submitter?.id==='installTools';
-  if(tools&&!confirm('安装内置 GBOS Guest Tools 0.4 测试版？旧版签名不同，需先在客体卸载旧版。'))return;
+  if(tools&&!confirm('为当前 Android 用户安装并打开 Guest Tools 0.4？不会自动卸载旧版。'))return;
   if(!tools&&(!f || f.size>32*1024*1024 || !f.size)){status.textContent='请选择非空且不超过 32 MiB 的文件';return;}
   const install=e.submitter?.id==='installAPK';
   if(install&&!confirm('确定安装 '+f.name+' 到当前虚拟机？请仅安装可信来源应用。'))return;
   const data=tools?null:new FormData(form);
   form.dataset.sending='yes';
-  status.textContent=install||tools?'正在安装…':'正在传输并校验 Android 文件…';
+  status.textContent=tools?'正在为当前用户安装并打开 Guest Tools，请查看虚拟机内的提示…':install?'正在安装…':'正在传输并校验 Android 文件…';
   try{
     const r=await fetch(form.action+'&mode='+(tools?'tools':install?'install':'push'),{method:'POST',body:data});
-    status.textContent=(r.ok?'':'未确认成功 · ')+await r.text();status.style.whiteSpace="pre-wrap";status.style.overflowWrap="anywhere";status.style.userSelect="text";
+    status.textContent=(r.ok||tools?'':'未确认成功 · ')+await r.text();status.style.whiteSpace="pre-wrap";status.style.overflowWrap="anywhere";status.style.userSelect="text";
   }catch{status.textContent='连接中断，请检查客体后再重试';}
   finally{delete form.dataset.sending;}
 });

@@ -48,6 +48,13 @@ serial=subprocess.check_output(['adb','get-serialno'],text=True).strip()
 assert serial.startswith('emulator-')
 with tempfile.TemporaryDirectory() as d:
     inbox=Path(d)
+    subprocess.run(['adb','-s',serial,'uninstall','io.gbos.tools'],check=True)
+    (inbox/'request').write_text('11\ntools\nGBOS-Guest-Tools.apk')
+    (inbox/'payload').write_bytes(Path('assets/GBOS-Guest-Tools.apk').read_bytes())
+    for i in range(2):
+        result=vmops.direct_file('adb',serial,inbox,11)
+        print(result)
+        assert result.startswith('Guest Tools 已安装并打开'),result
     (inbox/'request').write_text('11\npush\n中文 测试.txt')
     for data in (b'GBOS one',b'GBOS two'):
         (inbox/'payload').write_bytes(data)
