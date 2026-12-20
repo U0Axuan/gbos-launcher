@@ -185,6 +185,20 @@ func (s *server) serve(w http.ResponseWriter, r *http.Request) {
 			http.Error(w, "Forbidden", 403)
 			return
 		}
+		if r.URL.Query().Get("ui") == "usb-inventory" {
+			if r.Header.Get("Origin") != "http://"+s.host {
+				http.Error(w, "来源错误", 403)
+				return
+			}
+			data, err := usbInventory()
+			if err != nil {
+				http.Error(w, "无法读取 USB 设备，请手动填写编号", 503)
+				return
+			}
+			w.Header().Set("Content-Type", "application/json")
+			w.Write(data)
+			return
+		}
 		if r.URL.Query().Get("ui") == "direct" {
 			s.directTransfer(w, r)
 			return

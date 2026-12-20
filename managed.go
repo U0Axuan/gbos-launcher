@@ -34,8 +34,8 @@ func workerScript() string {
 
 type devices struct {
 	DataGiB                                                        int
-	Microphone                                                     bool
-	CameraID                                                       string
+	Microphone, HostPointer                                        bool
+	CameraID, BluetoothID                                          string
 	DirectFiles, ProbeRenderer, AutoShare                          bool
 	SoftwareGPU, Offline, Tablet, RNG, LocalTime, Battery, Discard bool
 	Backend, NIC, MAC, ExtraISO                                    string
@@ -85,9 +85,19 @@ func (s *server) manage(r *http.Request) {
 				}
 				capacity = n
 			}
-			c.devices = devices{Microphone: f("microphone") == "on", CameraID: strings.TrimSpace(f("cameraid")), DataGiB: capacity, DirectFiles: f("directfiles") == "on", ProbeRenderer: f("renderer") == "on", AutoShare: f("autoshare") == "on", SoftwareGPU: f("softwaregpu") == "on", Offline: f("offline") == "on", Tablet: f("tablet") == "on", RNG: f("rng") == "on", LocalTime: f("localtime") == "on", Battery: f("battery") == "on", Discard: f("discard") == "on", Backend: f("backend"), NIC: f("nic"), MAC: strings.TrimSpace(f("mac")), ExtraISO: strings.Trim(strings.TrimSpace(f("iso")), "\"")}
-			if c.Microphone && c.NoAudio || c.CameraID != "" && !regexp.MustCompile("^[a-fA-F0-9]{4}:[a-fA-F0-9]{4}$").MatchString(c.CameraID) {
-				s.status = "请开启声卡后再选择麦克风，摄像头编号需为 VID:PID 或留空"
+			c.devices = devices{HostPointer: f("hostpointer") == "on", Microphone: f("microphone") == "on", CameraID: strings.TrimSpace(f("cameraid")), BluetoothID: strings.TrimSpace(f("bluetoothid")), DataGiB: capacity, DirectFiles: f("directfiles") == "on", ProbeRenderer: f("renderer") == "on", AutoShare: f("autoshare") == "on", SoftwareGPU: f("softwaregpu") == "on", Offline: f("offline") == "on", Tablet: f("tablet") == "on", RNG: f("rng") == "on", LocalTime: f("localtime") == "on", Battery: f("battery") == "on", Discard: f("discard") == "on", Backend: f("backend"), NIC: f("nic"), MAC: strings.TrimSpace(f("mac")), ExtraISO: strings.Trim(strings.TrimSpace(f("iso")), "\"")}
+			if c.Microphone && c.NoAudio {
+				s.status = "请先开启虚拟声卡"
+				return
+			}
+			for _, id := range []string{c.CameraID, c.BluetoothID} {
+				if id != "" && (!regexp.MustCompile("^[a-fA-F0-9]{4}:[a-fA-F0-9]{4}$").MatchString(id) || strings.Contains(id, "0000")) {
+					s.status = "USB 设备编号应为 VID:PID 或留空"
+					return
+				}
+			}
+			if c.CameraID != "" && strings.EqualFold(c.CameraID, c.BluetoothID) {
+				s.status = "摄像头和蓝牙不能重复占用同一 USB 设备"
 				return
 			}
 			if c.Offline && (c.DirectFiles || c.Battery || c.ProbeRenderer) {

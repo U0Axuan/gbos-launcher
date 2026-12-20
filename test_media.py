@@ -45,3 +45,26 @@ class Media(unittest.TestCase):
         self.assertIn('libwayland_android_bridge.so',rows[1])
         self.assertNotIn('secret',str(rows))
         self.assertNotIn('private-text',str(rows))
+
+    def test_user_crashes(self):
+        logs="""Cmdline: com.android.virtualization.terminal
+signal 6 (SIGABRT)
+Abort message: 'WlHostApplication/renderer should have been created.: ()'
+FATAL EXCEPTION: main
+Process: com.supercell.clashroyale, PID: 8099
+E AndroidRuntime: gfsqezd.ay: 02
+ at java.lang.Runtime.nativeLoad(Native Method)"""
+        game,terminal=v.crash_groups(logs)
+        self.assertIn('原生库加载阶段',game)
+        self.assertIn('代码 02',game)
+        self.assertIn('Wayland 渲染器创建失败',terminal)
+        self.assertNotIn('Wayland',game)
+
+    def test_nested_and_pointer(self):
+        cmd=['qemu','-cpu','max,vmx=off,svm=off','-display','sdl,gl=on']
+        self.assertIn('vmx=off, svm=off',v.guest_cpu_status(cmd))
+        v.media_devices(cmd,{'HostPointer':True})
+        self.assertEqual(cmd[-1],'sdl,gl=on,show-cursor=on')
+        with patch('subprocess.run',return_value=Mock(returncode=0,stdout=b'vendorid',stderr=b'')):
+            with self.assertRaises(ValueError):
+                v.media_devices(cmd,{'CameraID':'abc1:0001','BluetoothID':'ABC1:0001'})

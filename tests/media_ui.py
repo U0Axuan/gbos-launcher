@@ -15,4 +15,12 @@ with sync_playwright() as p:
     assert not page.locator('#hardware [name=microphone]').is_checked()
     assert not page.locator('#hardware [name=cameraid]').input_value()
     print('Preset enabled, no media access by default')
+    page.evaluate("""window.fetch=async()=>new Response(JSON.stringify([{id:'1234:ABCD',kind:'cameraid',label:'Webcam'},{id:'2234:1234',kind:'bluetoothid',label:'Bluetooth'}]))""")
+    page.locator('#hardware [name=cameraid]').evaluate('e=>e.closest("details").open=true')
+    page.locator('#detectUSB').click()
+    page.locator('#usbItems button').first.click()
+    page.locator('#usbItems button').last.click()
+    assert page.locator('[name=cameraid]').input_value()=='1234:ABCD'
+    assert page.locator('[name=bluetoothid]').input_value()=='2234:1234'
+    print('Camera and Bluetooth selection passed')
     b.close()

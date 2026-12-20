@@ -434,7 +434,7 @@ progress:indeterminate{background-image:linear-gradient(90deg,transparent,#598af
 {{else if eq .Tab "share"}}
 {{if and .Task.VM (or .Task.ADBDirect (and .Config.DirectFiles (not .Task.ADBStatus))) (not .Fyde) (not .Safe)}}
 <section><h2>直传到 Android</h2><p>拖放到下方区域，或选择单个文件（最大 32 MiB）。打开「文件 → 内部存储 → Download → GBOS」查看。旧版文件在 Download 根目录，名称带数字前缀。</p>
-<form id="direct" action="{{.Path}}?ui=direct&amp;pid={{.Task.PID}}" method="post" enctype="multipart/form-data"><label style="padding:16px;border:1px dashed var(--edge);display:block">选择文件<input type="file" required name="file"></label><div class="row"><button class="primary">发送并校验</button><button type="submit" id="installAPK" disabled>安装 APK…</button><button type="submit" id="installTools" formnovalidate>安装 Guest Tools 0.6…</button><button type="submit" id="androidReport" formnovalidate>应用与外设诊断</button></div><p role="status"></p></form></section>
+<form id="direct" action="{{.Path}}?ui=direct&amp;pid={{.Task.PID}}" method="post" enctype="multipart/form-data"><label style="padding:16px;border:1px dashed var(--edge);display:block">选择文件<input type="file" required name="file"></label><div class="row"><button class="primary">发送并校验</button><button type="submit" id="installAPK" disabled>安装 APK…</button><button type="submit" id="installTools" formnovalidate>安装 Guest Tools 0.6…</button><button type="submit" id="androidReport" formnovalidate>应用与外设诊断</button><button type="submit" id="androidConsole" formnovalidate>Android 命令行</button><button type="button" id="saveReport" hidden>保存诊断</button></div><p role="status"></p></form></section>
 {{else if and (not .Machine.Image) (not (or .Task.ADBDirect (and .Config.DirectFiles (not .Task.ADBStatus))))}}<small>{{if .Task.VM}}打开「活动」点「本次启用 ADB」或「修复 ADB」，授权后可直接传文件。{{else}}在「虚拟机配置 → Android 增强与磁盘」可开启 ADB 文件直传。{{end}}</small>{{end}}
 {{if not .Machine.Image}}<details><summary>安装 Android 增强工具</summary><p>开启临时互传后，在客体浏览器打开下方地址，选择下载 Guest Tools。安装后输入同一地址。可手动双向传递文字，也可在 Android 输入法设置中启用「GBOS 电脑输入」插入电脑发送的中文。连接限时 10 分钟。</p></details>
 {{end}}{{if .Exchange.Endpoint}}<section class="shelf"><div class="between"><h2>在客体浏览器或 Guest Tools 打开</h2><span class="pill ok">{{.Exchange.Until}} 到期</span></div>
@@ -592,9 +592,12 @@ progress:indeterminate{background-image:linear-gradient(90deg,transparent,#598af
 <label>本地 MAC 地址<input name="mac" placeholder="自动分配，如 02:00:00:00:00:01" value="{{.Config.MAC}}"></label><small>替换网卡需要客体驱动，断网时请恢复 VirtIO。</small>
 <label><input type="checkbox" name="microphone" {{if .Config.Microphone}}checked{{end}}> 双向 HDA 声卡（实验）</label>
 <small>允许虚拟机使用默认麦克风。需 Windows 允许桌面应用录音，客体缺少驱动时可能无声，取消勾选可恢复。</small>
+<button type="button" id="detectUSB">查找摄像头和蓝牙适配器</button><div id="usbItems" role="status"></div>
 <label>USB 摄像头透传（实验）<input name="cameraid" maxlength="9" value="{{.Config.CameraID}}" placeholder="VID:PID，留空关闭"></label>
 <small>在设备管理器 → 摄像头 → 属性 → 详细信息 → 硬件 ID 中查看。如 VID_1234 和 PID_5678 填 1234:5678。仅填写唯一的外接摄像头，会将整个匹配设备交给虚拟机。需要 USB 后端和客体驱动，内置摄像头未必可用。</small>
+<label>USB 蓝牙适配器（实验）<input name="bluetoothid" maxlength="9" value="{{.Config.BluetoothID}}" placeholder="VID:PID，留空关闭"></label><small>仅选择专用外接适配器，不要选择正在连接键鼠的设备。透传可能使 Windows 失去该设备，Android 也需要相应驱动。</small>
 <label><input type="checkbox" name="tablet" {{if .Config.Tablet}}checked{{end}}> USB 绝对坐标指针</label>
+<label><input type="checkbox" name="hostpointer" {{if .Config.HostPointer}}checked{{end}}> SDL 保留 Windows 指针</label><small>放大窗口后可搭配绝对坐标指针使用，若看到双光标请关闭。</small>
 <label><input type="checkbox" name="rng" {{if .Config.RNG}}checked{{end}}> VirtIO 随机数设备</label>
 <label><input type="checkbox" name="localtime" {{if .Config.LocalTime}}checked{{end}}> 硬件时钟使用本地时间（默认 UTC）</label>
 <label>只读光盘 · 本机 ISO 路径<input name="iso" value="{{.Config.ExtraISO}}" placeholder="留空即弹出"></label>

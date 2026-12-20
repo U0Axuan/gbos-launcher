@@ -311,18 +311,47 @@ document.addEventListener('submit',async e=>{
   e.preventDefault();
   if(form.dataset.sending)return;
   const f=form.querySelector('input')?.files[0], status=form.querySelector('p');
+  const terminal=e.submitter?.id==='androidConsole';
   const report=e.submitter?.id==='androidReport';
   const tools=e.submitter?.id==='installTools';
   if(tools&&!confirm('为当前 Android 用户安装并打开 Guest Tools 0.6？不会自动卸载旧版。'))return;
-  if(!tools&&!report&&(!f || f.size>32*1024*1024 || !f.size)){status.textContent='请选择非空且不超过 32 MiB 的文件';return;}
+  if(!terminal&&!tools&&!report&&(!f || f.size>32*1024*1024 || !f.size)){status.textContent='请选择非空且不超过 32 MiB 的文件';return;}
   const install=e.submitter?.id==='installAPK';
   if(install&&!confirm('确定安装 '+f.name+' 到当前虚拟机？请仅安装可信来源应用。'))return;
-  const data=tools||report?null:new FormData(form);
+  const data=terminal||tools||report?null:new FormData(form);
   form.dataset.sending='yes';
-  status.textContent=report?'正在读取设备和最近崩溃摘要…':tools?'正在为当前用户安装并打开 Guest Tools，请查看虚拟机内的提示…':install?'正在安装…':'正在传输并校验 Android 文件…';
+  status.textContent=terminal?'正在打开 Android 命令行…':report?'正在读取设备和最近崩溃摘要…':tools?'正在为当前用户安装并打开 Guest Tools，请查看虚拟机内的提示…':install?'正在安装…':'正在传输并校验 Android 文件…';
   try{
-    const r=await fetch(form.action+'&mode='+(report?'report':tools?'tools':install?'install':'push'),{method:'POST',body:data});
+    const r=await fetch(form.action+'&mode='+(terminal?'console':report?'report':tools?'tools':install?'install':'push'),{method:'POST',body:data});
     status.textContent=(r.ok||tools?'':'未确认成功 · ')+await r.text();status.style.whiteSpace="pre-wrap";status.style.overflowWrap="anywhere";status.style.userSelect="text";
+    if(report && r.ok){const save=form.querySelector('#saveReport');save.hidden=false;save.dataset.report=status.textContent;}
   }catch{status.textContent='连接中断，请检查客体后再重试';}
   finally{delete form.dataset.sending;}
+});
+document.addEventListener('click',async e=>{
+  const b=e.target;
+  if(b.id==='saveReport' && b.dataset.report){
+    const a=document.createElement('a');
+    a.href=URL.createObjectURL(new Blob([b.dataset.report],{type:'text/plain;charset=utf-8'}));
+    a.download='GBOS-diagnostics.txt';a.click();setTimeout(()=>URL.revokeObjectURL(a.href),30000);
+  }
+  if(b.id!=='detectUSB')return;
+  const box=document.querySelector('#usbItems');
+  b.disabled=true;box.textContent='正在查找已连接的 USB 设备…';
+  try{
+    const url=new URL(b.form.action);url.searchParams.set('ui','usb-inventory');
+    const r=await fetch(url,{method:'POST'});
+    if(!r.ok)throw Error();
+    const devices=await r.json();
+    box.textContent=devices.length?'选中后需保存并重启虚拟机。':'没有找到可识别的 USB 摄像头或蓝牙适配器';
+    for(const item of devices){
+      if(!['cameraid','bluetoothid'].includes(item.kind))continue;
+      const button=document.createElement('button');button.type='button';
+      button.textContent=item.label+' · '+item.id;
+      if(devices.filter(x=>x.id===item.id).length>1){button.disabled=true;button.textContent+=' · 重复编号';}
+      button.onclick=()=>{b.form.elements[item.kind].value=item.id;button.textContent='已填入 '+item.label+' · '+item.id;};
+      box.append(button);
+    }
+  }catch{box.textContent='无法读取设备，请手动填写 VID:PID';}
+  finally{b.disabled=false;}
 });

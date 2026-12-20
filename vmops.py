@@ -214,6 +214,7 @@ class LiveADB:
         self.stop = stop
         self.task = task
         self.pid = pid
+        self.cpu_status=''
         self.sync_note=''
         self.direct = False
         self.events = queue.Queue()
@@ -575,7 +576,20 @@ def xsave_cmdline(line):
     return line.rstrip() + ' noxsaves clearcpuid=321'
 
 
+def guest_cpu_status(cmd):
+    cpu=cmd[cmd.index('-cpu')+1].split(',') if '-cpu' in cmd else []
+    flags=[x for x in cpu if x in ('vmx=off','svm=off','vmx=on','svm=on','+svm','-svm','+vmx','-vmx')]
+    return 'QEMU 嵌套参数 · '+(', '.join(flags) or '未明确设置，请核对客体指令与 KVM')
+
+
 def media_devices(cmd,cfg):
+    if cfg.get('HostPointer') and '-display' in cmd:
+        pos=cmd.index('-display')+1
+        opts=cmd[pos].split(',')
+        if opts[0]=='sdl':
+            cmd[pos]=','.join([x for x in opts if not x.startswith('show-cursor=')]+['show-cursor=on'])
+        else:
+            print('宿主指针只适用于 SDL，当前使用原有显示配置')
     import re
     if cfg.get('Microphone') and not cfg.get('NoAudio'):
         if '-audiodev' not in cmd or cmd[cmd.index('-audiodev')+1]!='dsound,id=audio0' or 'usb-audio,audiodev=audio0,bus=xhci.0' not in cmd:
@@ -583,16 +597,22 @@ def media_devices(cmd,cfg):
         i=cmd.index('usb-audio,audiodev=audio0,bus=xhci.0')
         cmd[i:i+1]=['ich9-intel-hda,id=gbhda','-device','hda-duplex,bus=gbhda.0,audiodev=audio0']
         print('已请求 HDA 双向音频，需 Windows 麦克风许可和 Android 声卡驱动')
-    if cfg.get('CameraID'):
-        ident=cfg['CameraID']
+    ids=set()
+    for name in ('CameraID','BluetoothID'):
+        ident=cfg.get(name)
+        if not ident:
+            continue
+        if ident.lower() in ids:
+            raise ValueError('USB 设备编号重复')
+        ids.add(ident.lower())
         if not re.fullmatch('[0-9A-Fa-f]{4}:[0-9A-Fa-f]{4}',ident) or '0000' in ident.split(':'):
-            raise ValueError('请填写摄像头 VID:PID')
+            raise ValueError('请填写 USB 设备 VID:PID')
         vid,pid=ident.split(':')
         opts=subprocess.run([cmd[0],'-device','usb-host,help'],capture_output=True,timeout=8)
         if opts.returncode or b'vendorid' not in opts.stdout+opts.stderr:
-            raise ValueError('当前 QEMU 未提供 USB 透传，请清空摄像头编号后启动')
+            raise ValueError('当前 QEMU 未提供 USB 透传，请清空 USB 设备编号后启动')
         cmd.extend(['-device','usb-host,bus=xhci.0,vendorid=0x'+vid+',productid=0x'+pid])
-        print('已请求 USB 摄像头透传，需确认客体实际识别')
+        print('已请求 USB 设备透传，需确认客体实际识别',name,ident)
 
 
 def configure_devices(cmd, cfg):
@@ -674,6 +694,13 @@ def crash_groups(logs):
         if not name:
             continue
         clues=groups[name]
+        if 'WlHostApplication/renderer should have been created' in line:
+            clues.append('Wayland 渲染器创建失败')
+        if 'java.lang.Runtime.nativeLoad(' in line:
+            clues.append('原生库加载阶段')
+        code=re.search(r'AndroidRuntime:\s+([a-zA-Z][\w.]{2,60}): ([0-9]{1,4})\s*$',line)
+        if code:
+            clues.append(code[1]+' · 代码 '+code[2])
         for clue in re.findall(r'\b(?:SIG[A-Z]{3,10}|[\w.]+(?:Exception|Error)|lib[\w.+-]+\.so)\b',line):
             if clue not in clues:
                 clues.append(clue[:100])
@@ -693,7 +720,7 @@ def android_report(adb,addr):
     def run(*args,timeout=4):
         try:
             p=subprocess.run([adb,'-s',addr,*args],capture_output=True,text=True,encoding='utf-8',errors='replace',timeout=timeout)
-            return p.returncode,p.stdout.strip()
+            return p.returncode,(p.stdout if not p.returncode else p.stderr).strip()
         except (OSError,subprocess.TimeoutExpired):
             return 1,''
     def read(*args):
@@ -709,9 +736,31 @@ def android_report(adb,addr):
     features={x.split('=',1)[0] for x in caps.splitlines()}
     for feature in ('hardware.microphone','hardware.camera.any','software.virtualization_framework','hardware.bluetooth_le'):
         rows.append(feature+' · '+('已声明' if 'feature:android.'+feature in features else '未报告'))
-    rows.append('客体 /dev/kvm · '+('存在' if read('ls','/dev/kvm')=='/dev/kvm' else '未发现或无权访问'))
-    pcm=read('cat','/proc/asound/pcm')
-    rows.append('录音 PCM · '+('存在' if 'capture' in pcm else '未发现' if pcm else '无法读取'))
+    def check_node(*args):
+        rc,out=run('shell',*args)
+        if rc==0 and out:return '可见'
+        if 'Permission denied' in out:return '权限不足'
+        if 'No such file' in out:return '不存在'
+        return '无法核实'
+    kvm=check_node('ls','/dev/kvm')
+    rows.append('客体 /dev/kvm · '+kvm)
+    flags=read('cat','/proc/cpuinfo')
+    ext=re.findall(r'\b(?:vmx|svm)\b',flags)
+    rows.append('嵌套虚拟化指令 · '+(', '.join(sorted(set(ext))) if ext else '未见 VMX/SVM' if flags else '无法读取'))
+    rows.append('普通 VM 声明 · '+(read('getprop','ro.boot.hypervisor.vm.supported') or '未知'))
+    if kvm=='不存在':
+        rows.append('Linux 终端缺少 KVM 设备，可改用「Android 命令行」执行 Android 命令')
+    rows.append('视频节点 · '+check_node('ls','/dev/video*'))
+    rc,pcm=run('shell','cat','/proc/asound/pcm')
+    rows.append('录音 PCM · '+('权限不足' if rc and 'Permission denied' in pcm else '无法核实' if rc else '存在' if 'capture' in pcm else '未发现'))
+    for pkg in ('com.supercell.clashroyale','com.android.virtualization.terminal'):
+        dump=read('dumpsys','package',pkg)
+        if not dump or 'Unable to find' in dump:continue
+        selected=[]
+        for key in ('versionCode','primaryCpuAbi','secondaryCpuAbi'):
+            field=re.search(r'\b'+key+r'=([a-zA-Z0-9_-]+)',dump)
+            if field:selected.append(key+'='+field[1])
+        if selected:rows.append(pkg+' · '+'，'.join(selected))
     cam=re.search(r'Number of camera devices:\s*(\d+)',read('dumpsys','media.camera'))
     rows.append('摄像头数量 · '+(cam[1] if cam else '未知'))
     rows.append(next((x.strip()[:180] for x in read('dumpsys','SurfaceFlinger').splitlines() if 'GLES:' in x),'GLES · 未报告'))
@@ -828,10 +877,16 @@ def guest_tools(adb, addr, payload, automatic_user=None, stop=None):
 def direct_file(adb, addr, inbox, pid):
     import re
     owner,mode,name=(inbox/'request').read_text(encoding='utf-8').splitlines()
-    if owner!=str(pid) or not re.fullmatch(r'[\w][\w. -]{0,119}',name) or mode not in ('push','install','tools','report'):
+    if owner!=str(pid) or not re.fullmatch(r'[\w][\w. -]{0,119}',name) or mode not in ('push','install','tools','report','console'):
         raise ValueError('无效会话')
     def call(*args,timeout=8):
         return subprocess.run([adb,*args],capture_output=True,text=True,errors='replace',check=True,timeout=timeout).stdout.strip()
+    if mode=='console':
+        if os.name!='nt' or call('-s',addr,'get-state')!='device':
+            return '请在 Windows 上确认 ADB 已授权'
+        subprocess.Popen([adb,'-s',addr,'shell','-tt'],creationflags=subprocess.CREATE_NEW_CONSOLE,
+                         close_fds=True,cwd=Path(adb).parent)
+        return '已请求打开 Android 命令行，输入 exit 退出'
     if mode=='report':
         return android_report(adb,addr)
     if mode=='tools':
@@ -916,6 +971,8 @@ def direct_worker(adb,addr,stop,task,pid,live=None):
                 continue
             try:
                 result=direct_file(adb,addr,inbox,pid)
+                if live and result.startswith('Android 诊断'):
+                    result+='\n'+live.cpu_status
                 if live and result.startswith('Guest Tools 已安装并打开'):
                     checked=True
                     live.sync_note='Tools 0.6 已安装'
@@ -1065,6 +1122,8 @@ def launch_vm(root, args, tool, task, report, standard_xsave=False, hardware=Non
             dirty.write(session.name)
             dirty.flush()
             os.fsync(dirty.fileno())
+        cpu_status=guest_cpu_status(cmd)
+        print(cpu_status)
         print('CPU 加速器', cmd[cmd.index('-accel')+1] if '-accel' in cmd else '默认',
               '显示设备', next((x for x in cmd if x.startswith('virtio-gpu')), '默认'),
               '音频', '开启' if '-audiodev' in cmd else '关闭')
@@ -1077,6 +1136,7 @@ def launch_vm(root, args, tool, task, report, standard_xsave=False, hardware=Non
                 live=None
                 if hardware and not hardware.get('Offline') and (battery or hardware.get('_adb_prepare')):
                     live=LiveADB(battery,hardware.get('_adb_prepare'),stop,task,proc.pid,hardware.get('DirectFiles'))
+                    live.cpu_status=cpu_status
                 if battery and (hardware.get('ProbeRenderer') or hardware.get('Battery')):
                     threading.Thread(target=battery_worker,args=(*battery,stop,guest,hardware.get("Battery",False),True,hardware.get("ProbeRenderer",False)),daemon=True).start()
                 try:
