@@ -1,4 +1,4 @@
-package io.gbos.tools;
+package io.gbos.companion;
 import android.app.Activity;
 import android.content.*;
 import android.os.*;
@@ -57,7 +57,7 @@ public class Tools extends Activity {
         state.setTextSize(19);
         Runnable update=()->state.setText(HostFiles.prefs(this).contains("key")?"已配对 · 在系统文件选择器中打开「我的电脑」":"电脑文件夹 · 输入启动器显示的 8 位配对码");
         update.run();panel.addView(state);
-        EditText code=new EditText(this);code.setSingleLine();code.setHint("仅首次配对时填写");
+        EditText code=new EditText(this);code.setSingleLine();code.setHint("首次使用 0.5 请重新配对");
         code.setInputType(android.text.InputType.TYPE_CLASS_NUMBER);code.setSaveEnabled(false);panel.addView(code);
         button("配对电脑",()->{
             String pin=code.getText().toString().trim();
@@ -76,7 +76,7 @@ public class Tools extends Activity {
             catch(ActivityNotFoundException e){Toast.makeText(this,"请从文件管理器中访问我的电脑",0).show();}
         });
         button("忘记电脑",()->{HostFiles.prefs(this).edit().clear().apply();HostFiles.changed(this);update.run();});
-        TextView title=new TextView(this);title.setTextSize(21);title.setText("GBOS Guest Tools · 临时互传");panel.addView(title);
+        TextView title=new TextView(this);title.setTextSize(21);title.setText("GBOS Guest Tools 0.5 · 临时互传");panel.addView(title);
         address=new EditText(this);address.setHint("输入电脑「连接 → 临时互传」的地址");
         address.setText(endpoint);address.setSingleLine();address.setSaveEnabled(false);panel.addView(address);
         text=new EditText(this);text.setHint("在这里输入或粘贴文字");text.setMinLines(3);panel.addView(text);

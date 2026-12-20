@@ -1,4 +1,4 @@
-package io.gbos.tools;
+package io.gbos.companion;
 
 import android.content.*;
 import android.database.*;
@@ -11,7 +11,7 @@ import java.util.UUID;
 
 // Only the latest picture is available via a read-only, per-item clipboard grant.
 public final class ClipImage extends ContentProvider {
-    static final String AUTH="io.gbos.tools.clip";
+    static final String AUTH="io.gbos.companion.clip";
     static final int MAX=4*1024*1024;
     private static Uri current;
     private static byte[] content;

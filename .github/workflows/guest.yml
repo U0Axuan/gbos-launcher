@@ -10,7 +10,7 @@ jobs:
     runs-on: ubuntu-latest
     steps:
       - uses: actions/checkout@11bd71901bbe5b1630ceea73d27597364c9af683
-      - name: Compile and verify test APK
+      - name: Build aligned Guest Tools for offline signing
         working-directory: guest
         run: |
           set -eu
@@ -20,14 +20,18 @@ jobs:
           aapt2 compile --dir res -o res.zip
           aapt2 link -I "$sdk" --manifest AndroidManifest.xml -o unsigned.apk res.zip
           javac --release 11 -classpath "$sdk" -d classes *.java
-          d8 --lib "$sdk" --min-api 28 --output dex classes/io/gbos/tools/*.class
+          d8 --lib "$sdk" --min-api 28 --output dex classes/io/gbos/companion/*.class
           (cd dex && zip -q ../unsigned.apk classes.dex)
           zipalign -p 4 unsigned.apk aligned.apk
-          keytool -genkeypair -alias test -keystore "$RUNNER_TEMP/test.jks" -storepass android -keypass android -dname "CN=GBOS Guest Test" -keyalg RSA -validity 365
-          apksigner sign --ks "$RUNNER_TEMP/test.jks" --ks-pass pass:android --out GBOS-Guest-Tools.apk aligned.apk
-          apksigner verify --verbose GBOS-Guest-Tools.apk
-          sha256sum GBOS-Guest-Tools.apk
+          aapt2 dump badging aligned.apk | grep "^package: name='io.gbos.companion'"
+          sha256sum aligned.apk
+          cp "$(dirname "$(command -v apksigner)")/lib/apksigner.jar" "$RUNNER_TEMP/apksigner.jar"
       - uses: actions/upload-artifact@ea165f8d65b6e75b540449e92b4886f43607fa02
         with:
-          name: GBOS-Guest-Tools
-          path: guest/GBOS-Guest-Tools.apk
+          name: GBOS-Guest-Tools-unsigned
+          path: guest/aligned.apk
+      - uses: actions/upload-artifact@ea165f8d65b6e75b540449e92b4886f43607fa02
+        with:
+          name: android-signing-cli
+          retention-days: 1
+          path: ${{ runner.temp }}/apksigner.jar

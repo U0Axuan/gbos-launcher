@@ -1,1 +1,1 @@
-<input-method xmlns:android="http://schemas.android.com/apk/res/android" android:settingsActivity="io.gbos.tools.Tools"/>
+<input-method xmlns:android="http://schemas.android.com/apk/res/android" android:settingsActivity="io.gbos.companion.Tools"/>

@@ -1,4 +1,4 @@
-package io.gbos.tools;
+package io.gbos.companion;
 
 import android.content.*;
 import android.os.*;

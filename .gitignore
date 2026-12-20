@@ -7,3 +7,8 @@
 *.raw
 *.img
 *.log
+
+*.jks
+*.p12
+*.keystore
+*.pk8

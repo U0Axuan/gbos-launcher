@@ -229,3 +229,4 @@ Windows 50571489734 及签名校验通过。Go race、vet、Python 96 项通过�
 v0.26.1 发布作业 50572059843 成功。Latest 及 ZIP、EXE、APK、CMD 回下载校验通过。
 0.26.2 测试版：QEMU 本地 HDA 设备创建成功，音频、摄像头默认不采集。客体兼容性待测。
 0.26.2：Windows 50594919198 构建、自签名、下载哈希通过。Android 15 50594919175 首装、覆盖、校验打开、诊断和直传回读通过。99 项 Python 测试、Go race/vet、Chromium 预设和布局通过。未在 Windows 实测设备。
+0.27.0：Guest Tools 0.5 使用独立包名和 provider，移除临时随机签名，构建与签名分离。

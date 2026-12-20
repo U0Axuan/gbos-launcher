@@ -1,4 +1,4 @@
-package io.gbos.tools;
+package io.gbos.companion;
 
 import android.content.*;
 import android.database.*;
@@ -19,7 +19,7 @@ import org.json.*;
 
 // One SAF root for this VM. Document ids never include a password or host path.
 public final class HostFiles extends DocumentsProvider {
-    static final String AUTH="io.gbos.tools.host", BASE="http://10.0.2.2:17835/";
+    static final String AUTH="io.gbos.companion.host", BASE="http://10.0.2.2:17835/";
     static final String[] DOC={Document.COLUMN_DOCUMENT_ID,Document.COLUMN_DISPLAY_NAME,
         Document.COLUMN_MIME_TYPE,Document.COLUMN_FLAGS,Document.COLUMN_SIZE,Document.COLUMN_LAST_MODIFIED};
     static final ExecutorService pool=Executors.newFixedThreadPool(4);
