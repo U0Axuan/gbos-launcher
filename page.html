@@ -618,7 +618,7 @@ progress:indeterminate{background-image:linear-gradient(90deg,transparent,#598af
 <label><input type="checkbox" name="discard" {{if .Config.Discard}}checked{{end}}> 临时运行，关机或重启丢弃本次磁盘写入</label>
 </details>
 {{end}}<div class="row"><button class="primary" name="act" value="save">保存设置</button><small>{{if .Busy}}任务结束后可修改{{else}}下次安装或启动生效{{end}}</small></div></fieldset></form>
-{{if and .Installed (not .Busy)}}<section><h3>加速诊断</h3><p>{{.Info}}</p>
+{{if and .Installed (not .Busy)}}<section><h3>加速诊断</h3><p>{{.Info}}</p>{{if .LastSleepProbe}}<p class="line">最近一次休眠自测<br>{{.LastSleepProbe}}</p>{{end}}
 <form method="post" action="{{.Path}}"><input type="hidden" name="trust" value="yes"><button name="act" value="gpucheck">测试 AVX 和 OpenGL</button> <button name="act" value="graphics">Windows 图形设置</button></form>
 <small>{{.Home}}&#92;qemu-20261218&#92;qemu-system-x86_64.exe</small></section>{{end}}
 

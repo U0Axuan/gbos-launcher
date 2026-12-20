@@ -723,8 +723,14 @@ def kernel_test(exe, medium, kernel, cfg):
     print('Android 内核用户态 AVX 与 YMM 测试通过')
 
 
-def sleep_probe(exe, cfg, backend):
+def sleep_probe(exe, cfg, backend, detail=None):
     """Use only a disposable AVX boot disk. Never attach an installed VM."""
+    detail = {} if detail is None else detail
+    detail['stage']='临时盘转换'
+    def failed(reason, raw=None):
+        detail['reason']=reason
+        print('休眠自测',detail['stage'],reason,raw or '')
+        return False
     tcg=cfg.get('TCG',False)
     with tempfile.TemporaryDirectory() as tmp:
         stage=Path(tmp)
@@ -748,43 +754,107 @@ def sleep_probe(exe, cfg, backend):
             cmd+=['-display','none']
         # Windows stdio needs a reply between commands. The timer only owns
         # this disposable probe, which never opens a real user's disk.
+        detail['stage']='QMP 连接'
         import threading
         with (stage/'probe.log').open('wb') as log, subprocess.Popen(
                 cmd+['-S','-qmp','stdio'],cwd=stage,stdin=subprocess.PIPE,
                 stdout=subprocess.PIPE,stderr=log,bufsize=0) as proc:
-            timer=threading.Timer(45,proc.kill)
+            def expire():
+                detail['reason']='等待 QEMU 超时（45 秒）'
+                proc.kill()
+            timer=threading.Timer(45,expire)
             timer.start()
             try:
-                if 'QMP' not in json.loads(proc.stdout.readline()):
-                    return False
+                hello=proc.stdout.readline()
+                if not hello or 'QMP' not in json.loads(hello):
+                    return failed(detail.get('reason','未收到 QMP 握手'))
                 for name,arguments in [('qmp_capabilities',{}),('human-monitor-command',{'command-line':'savevm gbtest'}),('quit',{})]:
+                    detail['stage']={'qmp_capabilities':'QMP 协商','human-monitor-command':'保存快照','quit':'退出测试进程'}[name]
                     data=(json.dumps(dict(execute=name,id=name,arguments=arguments))+'\n').encode()
                     if proc.stdin.write(data)!=len(data):
-                        return False
+                        return failed('写入命令不完整')
                     for line in proc.stdout:
                         reply=json.loads(line)
                         if reply.get('id')==name:
                             if 'error' in reply or (name=='human-monitor-command' and reply.get('return')):
-                                print('休眠探测',reply)
-                                return False
+                                return failed(sleep_reason(str(reply),'QEMU 拒绝命令'),reply)
                             break
                     else:
-                        return False
+                        return failed(detail.get('reason','QMP 响应中断'))
                 proc.wait(timeout=10)
             finally:
                 timer.cancel()
                 if proc.poll() is None:
                     proc.kill()
+                proc.wait(timeout=5)
+                if proc.returncode:
+                    raw=(stage/'probe.log').read_bytes()[-1500:].decode('utf8','replace')
+                    print('休眠自测进程退出',proc.returncode,raw)
+                    if 'reason' not in detail or detail['reason'] in ('未收到 QMP 握手','QMP 响应中断'):
+                        detail['reason']=sleep_reason(raw,detail.get('reason','进程退出码 '+str(proc.returncode)))
+        detail['stage']='快照校验'
         info=json.loads(disk_op(tool,'info','-f','qcow2','--output=json',disk))
         if proc.returncode or not any(s.get('name')=='gbtest' and s.get('vm-state-size')
                                         for s in info.get('snapshots',[])):
             print('设备未确认保存',(stage/'probe.log').read_bytes()[-500:].decode('utf8','replace'))
-            return False
+            return failed(detail.get('reason','未找到含内存状态的快照'))
+        detail['stage']='加载快照并执行 AVX'
         restored=subprocess.run(cmd+['-loadvm','gbtest'],cwd=stage,capture_output=True,timeout=45)
         if restored.returncode!=33:
             print('恢复后测试客体未完成 AVX 指令',restored.stderr[-500:].decode('utf8','replace'))
-            return False
+            return failed(sleep_reason(restored.stderr.decode('utf8','replace'),'恢复退出码 '+str(restored.returncode)+'，预期 33'))
         return True
+
+
+
+def sleep_reason(raw, default):
+    text=raw.lower()
+    if 'display ' in text and 'is not available' in text:
+        return '显示后端不可用'
+    if 'whpx:' in text and 'no space left' in text:
+        return 'WHPX 初始化失败'
+    for needle,hint in [('not migratable','设备不支持迁移'),('non-migratable','设备不支持迁移'),
+                        ('migration is disabled','设备禁用迁移'),('migration is blocked','迁移受阻'),
+                        ('no space left','临时盘空间不足'),('permission denied','访问被拒绝'),
+                        ('failed to load','加载失败'),('whpx:','WHPX 报错'),
+                        ('display backend','显示后端不可用'),('could not initialize sdl','SDL 初始化失败'),
+                        ('not a valid device','设备不可用'),('opengl','OpenGL 初始化异常')]:
+        if needle in text:
+            return ('VirGL · ' if 'virtio-gpu' in text or 'virgl' in text else '')+hint
+    return default
+
+
+def sleep_diagnosis(exe,cfg,backend):
+    def attempt(display):
+        detail={}
+        try:
+            ok=sleep_probe(exe,cfg,display,detail)
+        except (OSError,ValueError,subprocess.SubprocessError) as err:
+            print('休眠自测异常',detail,err)
+            ok=False
+            if isinstance(err,subprocess.TimeoutExpired):
+                detail['reason']=f'超时（{err.timeout} 秒）'
+            elif isinstance(err,json.JSONDecodeError):
+                detail.setdefault('reason','QMP 或磁盘信息无法解析')
+            else:
+                detail.setdefault('reason',type(err).__name__)
+        if ok:
+            return ''
+        return detail.get('stage','准备')+' · '+detail.get('reason','未完成')
+    mode=('TCG' if cfg.get('TCG') else 'WHPX')+' / '+(backend or '无图形')
+    why=attempt(backend)
+    if not why:
+        return mode+' · 临时客体已跨进程恢复并通过 AVX 测试'
+    result=mode+' · 休眠失败于'+why
+    if backend and detail_worth_retry(why):
+        begin('gl_test','正在用相同加速器进行无图形休眠对照')
+        baseline=attempt(None)
+        result+='。无图形对照'+('失败于'+baseline if baseline else '通过，差异集中在图形配置')
+    return result+'。请使用暂停或正常关机'
+
+
+def detail_worth_retry(why):
+    return not why.startswith('临时盘转换') and '空间不足' not in why and '访问被拒绝' not in why
 
 
 def graphics_test(exe, kernel, cfg):
@@ -1424,12 +1494,7 @@ def run(root, action, cfg):
         exe=folder/'qemu-system-x86_64.exe'
         backend=preflight(root,exe,cfg,force=True)
         begin('gl_test','正在用临时客体测试当前加速器和 VirGL 跨进程恢复')
-        try:
-            passed=sleep_probe(exe,cfg,backend)
-        except (OSError,ValueError,subprocess.SubprocessError) as err:
-            print('无法完成临时休眠测试',err)
-            passed=False
-        result='临时客体已跨进程恢复并通过 AVX 测试' if passed else '休眠测试未通过，请使用暂停或正常关机'
+        result=sleep_diagnosis(exe,cfg,backend)
         print(result)
         report(result,SleepProbe=result)
         return

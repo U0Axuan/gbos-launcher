@@ -69,3 +69,21 @@ func TestRuntimeReport(t *testing.T) {
 		}
 	}
 }
+
+func TestSleepReportIsolation(t *testing.T) {
+	root := t.TempDir()
+	s := &server{home: filepath.Join(root, "VM"), logDir: filepath.Join(root, "logs")}
+	if err := writeSettings(s.sleepReportPath(), []byte("WHPX · 保存快照")); err != nil {
+		t.Fatal(err)
+	}
+	v := view{}
+	s.storage(&v)
+	if v.LastSleepProbe != "WHPX · 保存快照" {
+		t.Fatal(v.LastSleepProbe)
+	}
+	s.home = filepath.Join(root, "Other")
+	s.storage(&v)
+	if v.LastSleepProbe != "" {
+		t.Fatal("cross VM report")
+	}
+}

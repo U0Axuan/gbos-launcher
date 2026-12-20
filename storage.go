@@ -104,6 +104,7 @@ func freshInstall(p string) bool {
 	return true
 }
 func (s *server) storage(v *view) {
+	v.LastSleepProbe = tail(s.sleepReportPath())
 	v.Space = "无法读取"
 	if v.Machine.Image != "" {
 		v.DiskTotal, v.DiskFile = qcowCapacity(filepath.Join(s.home, "fyde-system.qcow2"))
@@ -141,6 +142,9 @@ func (s *server) diagnose() {
 		version = version[:10]
 	}
 	summary := map[string]any{"launcher": title, "host": s.runtimeInfo(), "runtime": string(version), "qemu": v.Qemu, "free": v.Space, "cores": s.cfg.CPU, "memory_GiB": s.cfg.RAM, "screen": s.cfg.Screen, "china": s.cfg.China, "custom_mirror": s.cfg.Mirror != "", "base_disk": prepared(s.home), "kernel": filesExist(s.home, "prepared/kernel"), "initrd": filesExist(s.home, "prepared/initrd.gz"), "userdata": filesExist(s.home, "prepared/userdata.qcow2")}
+	if v.LastSleepProbe != "" {
+		summary["last_sleep_probe"] = v.LastSleepProbe
+	}
 	summary["qemu_img_local"] = filesExist(s.home, qemuDir+"/qemu-img.exe")
 	summary["disk_check_pending"] = filesExist(s.home, "prepared/.unclean")
 	summary["virgl_disk_check_pending"] = filesExist(s.home, "prepared/.unclean-virgl")

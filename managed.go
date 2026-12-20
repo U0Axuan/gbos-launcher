@@ -14,6 +14,7 @@ import (
 	"regexp"
 	"strconv"
 	"strings"
+	"time"
 )
 
 //go:embed manager.py
@@ -66,6 +67,9 @@ func (c settings) valid() bool {
 	return (c.DataGiB == 0 || allowedDataSize(c.DataGiB)) && c.CPU >= 1 && c.CPU <= 32 && c.RAM >= 2 && c.RAM <= 64 &&
 		(c.Screen == "1024x576" || c.Screen == "1440x810" || c.Screen == "2560x1440" || c.Screen == "3840x2160" || c.Screen == "auto" || c.Screen == "960x540" || c.Screen == "1280x720" || c.Screen == "1280x800" || c.Screen == "1600x900" || c.Screen == "1920x1080") &&
 		(c.Mirror == "" || (e == nil && u.Scheme == "https" && u.Hostname() != "" && u.User == nil && len(c.Mirror) <= 2048))
+}
+func (s *server) sleepReportPath() string {
+	return s.profileFile(fmt.Sprintf("sleep-test-%x.txt", sha256.Sum256([]byte(s.home))))
 }
 func (s *server) configPath() string { return s.profileFile("settings.json") }
 func (s *server) manage(r *http.Request) {
@@ -397,6 +401,10 @@ func (s *server) manage(r *http.Request) {
 		}
 		if action == "gpucheck" && last.SleepProbe != "" {
 			s.status = "内核 AVX 与 OpenGL 初始化通过。" + last.SleepProbe + "。实际渲染器请在启动后核实。"
+			result := time.Now().Format("2006-01-02 15:04") + " · " + currentVersion + " · " + last.SleepProbe
+			if e := writeSettings(s.sleepReportPath(), []byte(result)); e != nil {
+				s.status += " 最近自测结果未能保存。"
+			}
 			return
 		}
 		s.status = map[string]string{"compact": "磁盘压缩检查完成。", "grow": "Android 数据分区和文件系统扩容成功，已保留扩容前快照。", "expand": "虚拟磁盘已扩容，客体分区未修改。", "repair": "QEMU 已重装并验证。", "rollback": "已恢复适配版本的上游脚本。", "fyde": "FydeOS 试用已结束，临时写入已丢弃。", "gpucheck": "客体内核 AVX 与 OpenGL 初始化通过，实际渲染器仍需核实。", "virgl": "VirGL 虚拟机已退出。", "launch": "虚拟机进程已退出。", "install": "虚拟机已就绪。", "update": "脚本和 QEMU 检查更新完成。"}[action]

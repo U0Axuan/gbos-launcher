@@ -84,6 +84,7 @@ type server struct {
 	command                                             func(string, string) (*exec.Cmd, error)
 }
 type view struct {
+	LastSleepProbe                          string
 	SharedRecovery                          bool
 	DiskTotal, DiskFile, DataCreated        string
 	HasBase                                 bool
