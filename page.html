@@ -622,7 +622,7 @@ progress:indeterminate{background-image:linear-gradient(90deg,transparent,#598af
 <label><input type="checkbox" name="discard" {{if .Config.Discard}}checked{{end}}> 临时运行，关机或重启丢弃本次磁盘写入</label>
 </details>
 {{end}}<div class="row"><button class="primary" name="act" value="save">保存设置</button><small>{{if .Busy}}任务结束后可修改{{else}}下次安装或启动生效{{end}}</small></div></fieldset></form>
-{{if and .Installed (not .Busy)}}<section><h3>加速诊断</h3><p>{{.Info}}</p>{{if .LastSleepProbe}}<p class="line">最近一次休眠自测<br>{{.LastSleepProbe}}</p>{{end}}
+{{if and .Installed (not .Busy)}}<section><h3>加速诊断</h3>{{if .RecentRuns}}<h4>最近运行记录</h4>{{range .RecentRuns}}<p class="line">{{.String}}</p>{{end}}<small>按结束时间倒序，含休眠会话。请在相同负载下比较。</small>{{end}}<p>{{.Info}}</p>{{if .LastSleepProbe}}<p class="line">最近一次休眠自测<br>{{.LastSleepProbe}}</p>{{end}}
 <form method="post" action="{{.Path}}"><input type="hidden" name="trust" value="yes"><button name="act" value="gpucheck">测试 AVX 和 OpenGL</button> <button name="act" value="graphics">Windows 图形设置</button></form>
 <small>{{.Home}}&#92;qemu-20261218&#92;qemu-system-x86_64.exe</small></section>{{end}}
 
@@ -642,7 +642,7 @@ progress:indeterminate{background-image:linear-gradient(90deg,transparent,#598af
 <p role="status">{{.Task.ADBStatus}}</p>
 {{if .Task.ADBAddress}}<small>当前实例 · <code style="user-select:all">adb connect {{.Task.ADBAddress}}</code></small>{{end}}
 <small style="display:block">仅在本机开启调试端口和文件直传，关机后失效。请在虚拟机内确认调试授权。</small></div>{{end}}
-{{if .Task.Sampled}}<div class="line between"><h3>QEMU 进程资源</h3><small>最近 {{len .Task.History}} 次 CPU 采样</small></div>
+{{if .Task.Sampled}}<div class="line between"><h3>QEMU 进程资源</h3><small>最近 {{len .Task.History}} 次 CPU 采样 · 全程均值 {{.Task.MeanCPU}}% · 峰值 {{.Task.PeakCPU}}%</small></div>
 <div class="spark">{{range .Task.History}}<i style="height:{{.}}%" title="{{.}}%"></i>{{end}}</div>
 <div class="spec"><div><small>主机 CPU 占比</small><b>{{.Task.CPUPercent}}%</b></div><div><small>常驻内存</small><b>{{.Task.Resident}} MiB</b></div><div><small>读取 MiB/s</small><b>{{.Task.Reads}}</b></div><div><small>写入 MiB/s</small><b>{{.Task.Writes}}</b></div></div>
 <small>按宿主机全部逻辑核心计算。读写包含进程所有 I/O。</small>{{end}}

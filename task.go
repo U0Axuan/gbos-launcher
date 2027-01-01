@@ -10,6 +10,9 @@ import (
 )
 
 type transfer struct {
+	Samples                                     int
+	MeanCPU, PeakCPU                            float64
+	PeakMiB                                     int64
 	PowerNote, ADBStatus, ADBAddress, USBStatus string
 	CanShutdown, CanRepair, ADBBusy, ADBDirect  bool
 	CanSleep, Preview, Frozen, Desktop          bool

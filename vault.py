@@ -13,11 +13,8 @@ from vmops import check_disks, disk_op
 
 
 def fingerprint(path):
-    h = hashlib.sha256()
-    with path.open('rb') as source:
-        for block in iter(lambda: source.read(4 << 20), b''):
-            h.update(block)
-    return h.hexdigest()
+    with path.open('rb') as stream:
+        return hashlib.file_digest(stream, 'sha256').hexdigest()
 
 
 def image_info(tool, path):

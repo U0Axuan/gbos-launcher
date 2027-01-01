@@ -98,11 +98,8 @@ def checkpoint(source, done, total, speed=0):
 
 
 def digest(path):
-    h = hashlib.sha256()
-    with path.open('rb') as f:
-        for chunk in iter(lambda: f.read(4194304), b''):
-            h.update(chunk)
-    return h.hexdigest()
+    with path.open('rb') as stream:
+        return hashlib.file_digest(stream, 'sha256').hexdigest()
 
 
 def matches_download(path, expected):
@@ -258,7 +255,7 @@ def github_routes(url):
     return [('GitHub '+h,'https://'+h+'/'+url) for h in proxies]
 
 
-def install_code(root, update, china, direct=False, reset=False):
+def install_code(root, update, china, direct=False, reset=False, before_swap=None):
     marker = root / '.version'
     current = marker.read_text().strip() if marker.exists() else ''
     intact = all((root / name).is_file() for name in CORE)
@@ -289,6 +286,9 @@ def install_code(root, update, china, direct=False, reset=False):
         src = stage / ('gbos-win-whpx-' + version)
         if not all((src / name).is_file() for name in CORE):
             raise ValueError('不兼容的上游目录结构')
+        if before_swap:
+            before_swap()
+            begin("scripts", "正在替换已检查的运行组件")
         swap_components(root, src, version)
 
 
@@ -1508,6 +1508,7 @@ def run(root, action, cfg):
         print(result)
         report(result,SleepProbe=result)
         return
+    before_swap = None
     disks = []
     if action=='update':
         folder = root/'prepared'
@@ -1520,12 +1521,17 @@ def run(root, action, cfg):
         if disks:
             ensure_qemu(root,cfg['China'],bool(cfg.get('DirectGit')))
             tool = find_qemu(root)/'qemu-img.exe'
-            for suffix in disks:
-                begin('snapshot','正在创建组件更新前的恢复点')
-                vault_action(root,'snapshot',dict(cfg,SoftwareGPU=not suffix,Label='更新组件前'),
-                             tool,report)
+            def before_swap():
+                current = [suffix for suffix in ('', '-virgl')
+                           if (folder/('userdata'+suffix+'.qcow2')).is_file()]
+                if current != disks:
+                    raise ValueError('更新期间用户盘列表已变化，请重新检查更新')
+                for suffix in disks:
+                    begin('snapshot','正在创建组件更新前的恢复点')
+                    vault_action(root,'snapshot',dict(cfg,SoftwareGPU=not suffix,Label='更新组件前'),
+                                 tool,report)
     begin('scripts', '正在检查运行组件')
-    install_code(root, action == 'update', cfg['China'], bool(cfg.get('DirectGit')))
+    install_code(root, action == 'update', cfg['China'], bool(cfg.get('DirectGit')), before_swap=before_swap)
     if not disks:
         begin('qemu', '正在准备 QEMU')
         ensure_qemu(root, cfg['China'], bool(cfg.get('DirectGit')))

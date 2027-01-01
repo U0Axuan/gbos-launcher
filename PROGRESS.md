@@ -278,3 +278,7 @@ test_update_preflight.py 新增 5 项，旧代码失败 3 项，修改后全部�
 ## 2027-01-02 · 0.31.3 Windows x64 测试包
 
 复用有效 VirGL 后端，新增主机余量配置、就绪计时、持续 CPU 高占用及软件渲染提示。日志尾部按文件大小定长读取，Linux BenchmarkLogTail 三轮每轮 300 次，分配 22 → 6 次，约 171296 → 98697 B/op。Python 145 项、Go 测试与 vet、Node 检查、Windows amd64 GUI 构建及 ZIP 校验通过。未签名，未发布 Release。Windows 自测、WebView2 及客体性能待验。
+
+## 2027-01-02 · 0.31.4
+
+更新在暂存组件并检查目录后才做快照，失败时不替换。文件摘要使用 Python 3.11+ file_digest；16 MiB + 17 字节测试文件 tracemalloc 峰值 8393758 → 267377 字节。按实例保留两个常规会话的数值统计，诊断包同步包含。Python 149 项、Go 测试与 vet、Node 语法及刷新逻辑、Windows x64 GUI 构建、SHA256 和 ZIP 校验通过。未签名、未发布 Release，未实测 Windows。

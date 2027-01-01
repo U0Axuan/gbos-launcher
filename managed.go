@@ -323,6 +323,11 @@ func (s *server) manage(r *http.Request) {
 		last := s.progress()
 		setup := action == "gpucheck" || action == "install" || action == "launch" || action == "virgl"
 		s.rememberGood(last)
+		if err == nil && (action == "launch" || action == "virgl") {
+			if e := s.recordRun(last, c); e != nil {
+				fmt.Println("运行记录未保存", e)
+			}
+		}
 		s.finishSession()
 		s.safeRun = false
 		s.busy = false

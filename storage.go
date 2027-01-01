@@ -104,6 +104,9 @@ func freshInstall(p string) bool {
 	return true
 }
 func (s *server) storage(v *view) {
+	if !s.busy {
+		v.RecentRuns = s.recentRuns()
+	}
 	v.LastSleepProbe = tail(s.sleepReportPath())
 	v.Space = "无法读取"
 	if v.Machine.Image != "" {
@@ -144,6 +147,9 @@ func (s *server) diagnose() {
 	summary := map[string]any{"launcher": title, "host": s.runtimeInfo(), "runtime": string(version), "qemu": v.Qemu, "free": v.Space, "cores": s.cfg.CPU, "memory_GiB": s.cfg.RAM, "screen": s.cfg.Screen, "china": s.cfg.China, "custom_mirror": s.cfg.Mirror != "", "base_disk": prepared(s.home), "kernel": filesExist(s.home, "prepared/kernel"), "initrd": filesExist(s.home, "prepared/initrd.gz"), "userdata": filesExist(s.home, "prepared/userdata.qcow2")}
 	if v.LastSleepProbe != "" {
 		summary["last_sleep_probe"] = v.LastSleepProbe
+	}
+	if len(v.RecentRuns) > 0 {
+		summary["recent_runs"] = v.RecentRuns
 	}
 	summary["qemu_img_local"] = filesExist(s.home, qemuDir+"/qemu-img.exe")
 	summary["disk_check_pending"] = filesExist(s.home, "prepared/.unclean")

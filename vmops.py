@@ -48,7 +48,7 @@ def process_sample(proc):
     """Host CPU seconds, resident bytes and cumulative IO counters for QEMU."""
     if os.name == 'nt':
         import ctypes as ct
-        kernel = ct.WinDLL('kernel32')
+        kernel = ct.windll.kernel32
         handle = ct.c_void_p(int(proc._handle))
         stamps = [ct.c_uint64() for _ in range(4)]
         mem = (ct.c_size_t * 12)()
@@ -73,6 +73,7 @@ class ProcessMeter:
     def __init__(self):
         self.last = None
         self.history = []
+        self.samples = self.total_cpu = self.peak_cpu = self.peak_mib = 0
 
     def sample(self,proc,now):
         try:
@@ -86,7 +87,13 @@ class ProcessMeter:
         seconds = now-old[0]
         percent = max(0,min(100,100*(cpu-old[1])/seconds/(os.cpu_count() or 1)))
         self.history = (self.history+[round(percent,1)])[-60:]
-        return dict(Sampled=True,CPUPercent=round(percent,1),Resident=round(rss/1048576),
+        self.samples += 1
+        self.total_cpu += percent
+        self.peak_cpu = max(self.peak_cpu, percent)
+        self.peak_mib = max(self.peak_mib, round(rss / 1048576))
+        return dict(Samples=self.samples, MeanCPU=round(self.total_cpu/self.samples,1),
+                    PeakCPU=round(self.peak_cpu,1), PeakMiB=self.peak_mib,
+                    Sampled=True,CPUPercent=round(percent,1),Resident=round(rss/1048576),
                     Reads=round(max(0,rd-old[2])/seconds/1048576,2),
                     Writes=round(max(0,wr-old[3])/seconds/1048576,2),History=self.history)
 
