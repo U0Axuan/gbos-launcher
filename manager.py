@@ -1498,17 +1498,27 @@ def run(root, action, cfg):
         print(result)
         report(result,SleepProbe=result)
         return
+    disks = []
     if action=='update':
-        for software,name in ((True,'userdata.qcow2'),(False,'userdata-virgl.qcow2')):
-            if (root/'prepared'/name).is_file():
+        folder = root/'prepared'
+        disks = [suffix for suffix in ('', '-virgl')
+                 if (folder/('userdata'+suffix+'.qcow2')).is_file()]
+        dirty = ['VirGL' if suffix else '标准' for suffix in disks
+                 if (folder/('.unclean'+suffix)).exists()]
+        if dirty:
+            raise UnconfirmedShutdown('、'.join(dirty)+' 模式上次未正常关机。请依次用对应模式启动，等待磁盘检查完成后在系统内正常关机，再更新组件。')
+        if disks:
+            ensure_qemu(root,cfg['China'],bool(cfg.get('DirectGit')))
+            tool = find_qemu(root)/'qemu-img.exe'
+            for suffix in disks:
                 begin('snapshot','正在创建组件更新前的恢复点')
-                ensure_qemu(root,cfg['China'],bool(cfg.get('DirectGit')))
-                vault_action(root,'snapshot',dict(cfg,SoftwareGPU=software,Label='更新组件前'),
-                             find_qemu(root)/'qemu-img.exe',report)
+                vault_action(root,'snapshot',dict(cfg,SoftwareGPU=not suffix,Label='更新组件前'),
+                             tool,report)
     begin('scripts', '正在检查运行组件')
     install_code(root, action == 'update', cfg['China'], bool(cfg.get('DirectGit')))
-    begin('qemu', '正在准备 QEMU')
-    ensure_qemu(root, cfg['China'], bool(cfg.get('DirectGit')))
+    if not disks:
+        begin('qemu', '正在准备 QEMU')
+        ensure_qemu(root, cfg['China'], bool(cfg.get('DirectGit')))
     if action == 'update':
         return
     runtime = find_qemu(root)
