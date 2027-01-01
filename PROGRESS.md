@@ -282,3 +282,8 @@ test_update_preflight.py 新增 5 项，旧代码失败 3 项，修改后全部�
 ## 2027-01-02 · 0.31.4
 
 更新在暂存组件并检查目录后才做快照，失败时不替换。文件摘要使用 Python 3.11+ file_digest；16 MiB + 17 字节测试文件 tracemalloc 峰值 8393758 → 267377 字节。按实例保留两个常规会话的数值统计，诊断包同步包含。Python 149 项、Go 测试与 vet、Node 语法及刷新逻辑、Windows x64 GUI 构建、SHA256 和 ZIP 校验通过。未签名、未发布 Release，未实测 Windows。
+
+## 2027-01-02 · 0.32.0
+
+按实例保留 10 次摘要。区分启动与恢复，旧版保留但跳过对比。诊断包和 CSV 增加统计。运行期按时间加权 CPU，记录高负载秒数和 I/O 峰值。ADB 电量和渲染探测在等待启动期间复用连接。历史参数支持填入与撤销，不改变图形模式。
+Python 151 项、Go 测试和 vet、Node 语法及两个脚本通过。Windows GUI 与测试程序交叉编译通过，ZIP 和 SHA256 验证完成。未签名，未发布 Release。Windows 实机和 WebView2 仍待验证。

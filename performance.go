@@ -8,6 +8,9 @@ import (
 )
 
 type runStats struct {
+	Detailed, Resumed                        bool
+	HighSeconds                              int
+	PeakRead, PeakWrite                      float64
 	Width, Height                            int
 	EndUnix                                  int64
 	CPU, RAM, Elapsed, ReadySeconds, Samples int
@@ -18,7 +21,7 @@ type runStats struct {
 
 func (s *server) recentRuns() []runStats {
 	var runs []runStats
-	if json.Unmarshal([]byte(tail(s.sleepReportPath()+".runs.json")), &runs) != nil || len(runs) > 2 {
+	if json.Unmarshal([]byte(tail(s.sleepReportPath()+".runs.json")), &runs) != nil || len(runs) > 10 {
 		return nil
 	}
 	return runs
@@ -28,10 +31,10 @@ func (s *server) recordRun(t transfer, c settings) error {
 	if !t.VM || s.activeFyde || s.safeRun || t.Samples < 1 {
 		return nil
 	}
-	r := runStats{EndUnix: time.Now().Unix(), CPU: c.CPU, RAM: c.RAM, Elapsed: t.Elapsed, ReadySeconds: t.ReadySeconds, Samples: t.Samples, TCG: c.TCG, VirGL: !c.SoftwareGPU, SoftwareRenderer: strings.HasPrefix(t.Renderer, "软件渲染"), MeanCPU: t.MeanCPU, PeakCPU: t.PeakCPU, PeakMiB: t.PeakMiB}
+	r := runStats{Detailed: true, Resumed: t.Resumed, HighSeconds: t.HighSeconds, PeakRead: t.PeakRead, PeakWrite: t.PeakWrite, EndUnix: time.Now().Unix(), CPU: c.CPU, RAM: c.RAM, Elapsed: t.Elapsed, ReadySeconds: t.ReadySeconds, Samples: t.Samples, TCG: c.TCG, VirGL: !c.SoftwareGPU, SoftwareRenderer: strings.HasPrefix(t.Renderer, "软件渲染"), MeanCPU: t.MeanCPU, PeakCPU: t.PeakCPU, PeakMiB: t.PeakMiB}
 	fmt.Sscanf(c.Screen, "%dx%d", &r.Width, &r.Height)
 	runs := append([]runStats{r}, s.recentRuns()...)
-	data, err := json.Marshal(runs[:min(2, len(runs))])
+	data, err := json.Marshal(runs[:min(10, len(runs))])
 	if err != nil {
 		return err
 	}

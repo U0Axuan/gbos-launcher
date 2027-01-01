@@ -89,3 +89,22 @@ class RuntimeSpeed(unittest.TestCase):
                 scan.assert_called_once()
                 with patch.object(m,'preflight',return_value='invalid'):
                     self.assertEqual(m.launch_backend(root,exe,cfg),'sdl')
+
+    def test_boot_probe_reuses_connection_until_error(self):
+        import subprocess
+        from unittest.mock import Mock,patch
+        stop=Mock()
+        stop.wait.return_value=False
+        values=iter(['0','0',None,'1'])
+        def run(args,**kw):
+            if 'getprop' not in args:
+                return Mock(stdout='')
+            value=next(values)
+            if value is None:
+                raise subprocess.CalledProcessError(1,args)
+            return Mock(stdout=value)
+        result={}
+        with patch.object(vm.subprocess,'run',side_effect=run) as calls:
+            vm.battery_worker('adb','local',stop,result,False,True,False)
+        self.assertTrue(result['boot'])
+        self.assertEqual(sum(c.args[0][1]=='connect' for c in calls.call_args_list),2)

@@ -22,7 +22,7 @@ func TestRecentRunIsolation(t *testing.T) {
 		t.Fatal(err)
 	}
 	runs := s.recentRuns()
-	if len(runs) != 2 || runs[0].Width != 1280 || runs[0].Height != 720 || runs[0].Elapsed != 3 || runs[1].Elapsed != 2 || !strings.Contains(runs[0].String(), "软件渲染") {
+	if len(runs) != 3 || runs[0].Width != 1280 || runs[0].Height != 720 || runs[0].Elapsed != 3 || runs[1].Elapsed != 2 || !strings.Contains(runs[0].String(), "软件渲染") {
 		t.Fatal(runs)
 	}
 	if strings.Contains(tail(s.sleepReportPath()+".runs.json"), "SECRET") {

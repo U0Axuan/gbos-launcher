@@ -307,13 +307,22 @@ document.addEventListener('change',e=>{
   }
 });
 document.addEventListener('click',e=>{
-  if(e.target.id==='speedPlan'){
-    const fields=e.target.form.elements;
-    fields.cpu.value=e.target.dataset.cpu;
-    fields.ram.value=e.target.dataset.ram;
-    fields.screen.value=fields.tcg.checked?'960x540':'1280x720';
+  if(e.target.matches('#speedPlan,#undoPlan,[data-reuse-run]')){
+    const form=document.querySelector('#hardware #config form');
+    const undo=document.getElementById('undoPlan');
+    if(!form || !undo || form.querySelector('fieldset:disabled'))return;
+    const fields=form.elements, restore=e.target===undo;
+    const next=e.target.dataset;
+    const screen=next.screen || (fields.tcg.checked?'960x540':'1280x720');
+    if(!Array.from(fields.screen.options).some(o=>o.value===screen))return;
+    if(!restore && undo.hidden)Object.assign(undo.dataset,{cpu:fields.cpu.value,ram:fields.ram.value,screen:fields.screen.value});
+    fields.cpu.value=next.cpu;
+    fields.ram.value=next.ram;
+    fields.screen.value=screen;
     fields.screen.dispatchEvent(new Event('change',{bubbles:true}));
-    e.target.textContent='已填入推荐配置，请检查并保存';
+    undo.hidden=restore;
+    document.getElementById('planNote').textContent=restore?'已恢复填入前的参数':'已填入参数，检查后请保存';
+    fields.cpu.focus();
     return;
   }
   if(e.target.id!=='smoothPointer')return;

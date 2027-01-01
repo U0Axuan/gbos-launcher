@@ -74,6 +74,7 @@ class ProcessMeter:
         self.last = None
         self.history = []
         self.samples = self.total_cpu = self.peak_cpu = self.peak_mib = 0
+        self.duration = self.high_seconds = self.peak_read = self.peak_write = 0
 
     def sample(self,proc,now):
         try:
@@ -88,14 +89,22 @@ class ProcessMeter:
         percent = max(0,min(100,100*(cpu-old[1])/seconds/(os.cpu_count() or 1)))
         self.history = (self.history+[round(percent,1)])[-60:]
         self.samples += 1
-        self.total_cpu += percent
+        self.total_cpu += percent * seconds
+        self.duration += seconds
+        if percent >= 80:
+            self.high_seconds += seconds
+        read = max(0,rd-old[2])/seconds/1048576
+        write = max(0,wr-old[3])/seconds/1048576
+        self.peak_read = max(self.peak_read,read)
+        self.peak_write = max(self.peak_write,write)
         self.peak_cpu = max(self.peak_cpu, percent)
         self.peak_mib = max(self.peak_mib, round(rss / 1048576))
-        return dict(Samples=self.samples, MeanCPU=round(self.total_cpu/self.samples,1),
+        return dict(Samples=self.samples, MeanCPU=round(self.total_cpu/self.duration,1),
+                    HighSeconds=int(self.high_seconds),PeakRead=round(self.peak_read,2),PeakWrite=round(self.peak_write,2),
                     PeakCPU=round(self.peak_cpu,1), PeakMiB=self.peak_mib,
                     Sampled=True,CPUPercent=round(percent,1),Resident=round(rss/1048576),
-                    Reads=round(max(0,rd-old[2])/seconds/1048576,2),
-                    Writes=round(max(0,wr-old[3])/seconds/1048576,2),History=self.history)
+                    Reads=round(read,2),
+                    Writes=round(write,2),History=self.history)
 
 
 class AcceleratorError(RuntimeError):
@@ -494,6 +503,7 @@ def monitor(proc, control, serial, report, guest=None, sleep=None, live=None, us
     snap = None
     if control:
         snap = control.with_suffix('.frame')
+    resumed = bool(sleep and sleep.loading)
     ready_seconds = 0
     stage_rank = 0
     power_note = ""
@@ -672,7 +682,7 @@ def monitor(proc, control, serial, report, guest=None, sleep=None, live=None, us
                        CanRepair=bool(live and available and not live.busy and (ready or live.endpoint)),
                        CanShutdown=bool(available and not adb_active and (ready or (live and live.endpoint))),
                        CanSleep=bool(sleep and not (sleep.disabled or sleep.saving or sleep.loading)), VM=True, Frozen=state=='paused', Preview=preview, Desktop=stage_rank>=6 and not panic,
-                       DataUsage=(guest or {}).get('usage',''), Renderer=(guest or {}).get('renderer',''), PID=proc.pid, ReadySeconds=ready_seconds, Elapsed=int(now-start), Boot=note,
+                       DataUsage=(guest or {}).get('usage',''), Renderer=(guest or {}).get('renderer',''), PID=proc.pid, Resumed=resumed, ReadySeconds=ready_seconds, Elapsed=int(now-start), Boot=note,
                        CanPower=ready and available and not adb_active, **meter.sample(proc,now))
         except (OSError, ValueError) as err:
             if proc.poll() is None:
@@ -1308,14 +1318,19 @@ def battery_worker(adb, addr, stop, guest=None, battery=True, keep_connection=Fa
                               errors='replace', check=True).stdout.strip()
     changed = False
     try:
+        connected = False
         for _ in range(90):
             if stop.wait(3):
                 return
             try:
-                call('connect',addr)
-                if call('-s',addr,'shell','getprop','sys.boot_completed') != '1':
+                if not connected:
+                    call('connect',addr)
+                boot = call('-s',addr,'shell','getprop','sys.boot_completed')
+                connected = True
+                if boot != '1':
                     continue
             except subprocess.SubprocessError:
+                connected = False
                 continue
             if guest is not None:
                 guest['boot']=True

@@ -10,6 +10,9 @@ import (
 )
 
 type transfer struct {
+	Resumed                                     bool
+	HighSeconds                                 int
+	PeakRead, PeakWrite                         float64
 	Samples                                     int
 	MeanCPU, PeakCPU                            float64
 	PeakMiB                                     int64

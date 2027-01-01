@@ -28,3 +28,12 @@ class MeterTest(unittest.TestCase):
             self.assertEqual(result['PeakCPU'],100)
             self.assertEqual(result['PeakMiB'],512)
             self.assertEqual(max(result['History']),0)
+
+    def test_variable_interval_and_io(self):
+        meter = ProcessMeter()
+        with patch('vmops.os.cpu_count', return_value=1), patch('vmops.process_sample',side_effect=[
+            (0,0,0,0),(1,0,3<<20,0),(1,0,0,6<<20)]):
+            for now in (0,1,4):
+                value=meter.sample(None,now)
+        self.assertEqual((value['MeanCPU'],value['HighSeconds']),(25,1))
+        self.assertEqual((value['PeakRead'],value['PeakWrite']),(3,2))
