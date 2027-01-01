@@ -28,7 +28,7 @@ var workbench []byte
 var assets embed.FS
 var page = template.Must(template.ParseFS(assets, "page.html"))
 
-const title = "GBOS Launcher 0.31.2"
+const title = "GBOS Launcher 0.31.3"
 
 var upstreamFiles = []string{"install.ps1", "Start-Googlebook.bat", "launcher/launch_googlebook.py"}
 
@@ -137,12 +137,16 @@ func tail(path string) string {
 		return ""
 	}
 	defer f.Close()
-	if p, err := f.Stat(); err == nil && p.Size() > 48000 {
-		_, _ = f.Seek(-48000, io.SeekEnd)
+	const limit = 48000
+	info, err := f.Stat()
+	if err != nil || !info.Mode().IsRegular() {
+		return ""
 	}
-	b, _ := io.ReadAll(io.LimitReader(f, 48000))
+	size := min(info.Size(), int64(limit))
+	buf := make([]byte, size)
+	n, _ := f.ReadAt(buf, info.Size()-size)
 	// Windows PowerShell and upstream tools may use different encodings.
-	return strings.ToValidUTF8(string(b), "�")
+	return strings.ToValidUTF8(string(buf[:n]), "�")
 }
 func (s *server) serve(w http.ResponseWriter, r *http.Request) {
 	if r.Host == s.guestHost() {

@@ -65,3 +65,27 @@ class RuntimeSpeed(unittest.TestCase):
                     vm.monitor(proc,control,serial,report)
             self.assertEqual(frames,[1,3,5])
             self.assertTrue(all(ticks))
+
+    def test_virgl_reuse_and_fallback(self):
+        import manager as m
+        from unittest.mock import patch
+        with tempfile.TemporaryDirectory() as folder:
+            root = Path(folder)
+            prepared = root/'prepared'
+            prepared.mkdir()
+            (prepared/'kernel').touch()
+            exe = root/'qemu'
+            exe.touch()
+            cfg = dict(HostFingerprint='driver')
+            with patch.object(m,'graphics_test',return_value='gtk') as probe, patch.object(m,'gpu_backend',return_value='sdl') as scan:
+                for _ in range(2):
+                    self.assertEqual(m.launch_backend(root,exe,cfg),'gtk')
+                probe.assert_called_once()
+                scan.assert_not_called()
+                (prepared/'.unclean-virgl').touch()
+                self.assertEqual(m.launch_backend(root,exe,cfg),'gtk')
+                self.assertEqual(probe.call_count,2)
+                self.assertEqual(m.launch_backend(root,exe,{}),'sdl')
+                scan.assert_called_once()
+                with patch.object(m,'preflight',return_value='invalid'):
+                    self.assertEqual(m.launch_backend(root,exe,cfg),'sdl')

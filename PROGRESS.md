@@ -274,3 +274,7 @@ test_update_preflight.py 新增 5 项，旧代码失败 3 项，修改后全部�
 - vmops.py 按会话记录串口文件大小、时间和文件编号。每秒检查，变化时读取末尾 128 KiB，静止时每 5 秒复查。Linux 热缓存下对同一静态文件模拟 3000 次采样和 panic_reason 检查，5 轮 CPU 时间中位数 200 ms → 32 ms，读取 375 → 75 MiB。仅代表此段工作量。
 - 就绪时 ADB 探测由两次进程调用变为一次，错误时再查连接状态。保留关机和修复流程。QMP 预览首帧后按查看请求截图，保留超时退出。workbench.js 按子节点比较，避免序列化整段日志。
 - Python 144 项全部通过（含真实 QEMU 磁盘工具，临时目录需大于 10 GiB）。Go 测试、Windows amd64 交叉编译、Node 语法及 tests/workbench_diff.cjs 通过。未验证实际 WebView2 和客体帧率。无正式发布。
+
+## 2027-01-02 · 0.31.3 Windows x64 测试包
+
+复用有效 VirGL 后端，新增主机余量配置、就绪计时、持续 CPU 高占用及软件渲染提示。日志尾部按文件大小定长读取，Linux BenchmarkLogTail 三轮每轮 300 次，分配 22 → 6 次，约 171296 → 98697 B/op。Python 145 项、Go 测试与 vet、Node 检查、Windows amd64 GUI 构建及 ZIP 校验通过。未签名，未发布 Release。Windows 自测、WebView2 及客体性能待验。

@@ -121,7 +121,7 @@ func lockInstance(f *os.File) error {
 	return windows.LockFileEx(windows.Handle(f.Fd()), windows.LOCKFILE_EXCLUSIVE_LOCK|windows.LOCKFILE_FAIL_IMMEDIATELY, 0, 1, 0, &windows.Overlapped{})
 }
 
-func memoryWarning(ram int) string {
+func hostMemory() (uint64, uint64, uint64) {
 	var mem struct {
 		Length, Load                                                         uint32
 		Total, Available, Commit, FreeCommit, Virtual, FreeVirtual, Extended uint64
@@ -129,12 +129,19 @@ func memoryWarning(ram int) string {
 	mem.Length = uint32(unsafe.Sizeof(mem))
 	ok, _, _ := windows.NewLazySystemDLL("kernel32.dll").NewProc("GlobalMemoryStatusEx").Call(uintptr(unsafe.Pointer(&mem)))
 	if ok == 0 {
+		return 0, 0, 0
+	}
+	return mem.Total, mem.Available, mem.FreeCommit
+}
+func memoryWarning(ram int) string {
+	total, available, commit := hostMemory()
+	if total == 0 {
 		return ""
 	}
-	if mem.FreeCommit < uint64(ram)*gib {
+	if commit < uint64(ram)*gib {
 		return "Windows 可提交内存不足，请降低虚拟机内存或关闭其他应用。"
 	}
-	if mem.Available < uint64(ram)*gib {
+	if available < uint64(ram)*gib {
 		return "主机可用物理内存低于虚拟机分配量，可能出现卡顿。"
 	}
 	return ""

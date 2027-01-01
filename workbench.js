@@ -307,6 +307,15 @@ document.addEventListener('change',e=>{
   }
 });
 document.addEventListener('click',e=>{
+  if(e.target.id==='speedPlan'){
+    const fields=e.target.form.elements;
+    fields.cpu.value=e.target.dataset.cpu;
+    fields.ram.value=e.target.dataset.ram;
+    fields.screen.value=fields.tcg.checked?'960x540':'1280x720';
+    fields.screen.dispatchEvent(new Event('change',{bubbles:true}));
+    e.target.textContent='已填入推荐配置，请检查并保存';
+    return;
+  }
   if(e.target.id!=='smoothPointer')return;
   const form=e.target.form;
   form.elements.screen.value='1280x720';

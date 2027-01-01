@@ -20,7 +20,7 @@ type transfer struct {
 	Resident                                    int64
 	History                                     []float64
 	VM, CanPower, Migration                     bool
-	PID, Elapsed                                int
+	PID, Elapsed, ReadySeconds                  int
 	Boot                                        string
 	Stage, Source                               string
 	Done, Total                                 int64
@@ -329,4 +329,19 @@ func (s *server) runtimeInfo() string {
 		}
 	}
 	return s.hostInfo
+}
+
+func (t transfer) SpeedHint() string {
+	if strings.HasPrefix(t.Renderer, "软件渲染") {
+		return "检测到软件渲染。可先降低分辨率，并检查显卡驱动及 VirGL 初始化日志。切换图形模式会切换用户盘。"
+	}
+	if len(t.History) >= 10 {
+		for _, v := range t.History[len(t.History)-10:] {
+			if v < 80 {
+				return ""
+			}
+		}
+		return "QEMU 连续 10 次采样占用主机 CPU 达 80% 或以上。可先关闭画面预览，检查是否启用了 TCG。"
+	}
+	return ""
 }

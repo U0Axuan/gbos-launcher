@@ -1,6 +1,9 @@
 package main
 
-import "fmt"
+import (
+	"fmt"
+	"runtime"
+)
 
 // Use physical pixels. The SDL window needs room for its caption and borders.
 func fitGuest(width, height, dpi int, full bool) string {
@@ -25,4 +28,20 @@ func (c settings) resolved() string {
 		return c.Screen
 	}
 	return hostResolution(c.Full)
+}
+
+type resourcePlan struct{ CPU, RAM int }
+
+func planForHost(threads int, total, available, commit uint64) resourcePlan {
+	// Reserve half the host and leave headroom for other Windows processes.
+	budget := min(total/2, available, commit)
+	if threads < 2 || budget < 2*gib || available < 3*gib || commit < 3*gib {
+		return resourcePlan{}
+	}
+	return resourcePlan{min(4, threads/2), int(min(6, budget/gib, (available-gib)/gib, (commit-gib)/gib))}
+}
+
+func (v view) SpeedPlan() resourcePlan {
+	total, available, commit := hostMemory()
+	return planForHost(runtime.NumCPU(), total, available, commit)
 }

@@ -487,6 +487,7 @@ def monitor(proc, control, serial, report, guest=None, sleep=None, live=None, us
     snap = None
     if control:
         snap = control.with_suffix('.frame')
+    ready_seconds = 0
     stage_rank = 0
     power_note = ""
     await_check = False
@@ -638,6 +639,8 @@ def monitor(proc, control, serial, report, guest=None, sleep=None, live=None, us
                     pass
                 if live and live.endpoint and not pending and state=='running' and not live.busy and now>=live.next_check:
                     live.start('check')
+                if not ready_seconds and not panic and (stage_rank == 7 or (live and live.note == '已连接 · Android 已就绪')):
+                    ready_seconds = max(1, int(now-start))
                 label={'running':'运行中','paused':'已暂停','shutdown':'关机中'}.get(state,state)
                 if pending:
                     label='等待正常关机后重启' if pending=='restart' else '等待正常关机'
@@ -662,7 +665,7 @@ def monitor(proc, control, serial, report, guest=None, sleep=None, live=None, us
                        CanRepair=bool(live and available and not live.busy and (ready or live.endpoint)),
                        CanShutdown=bool(available and not adb_active and (ready or (live and live.endpoint))),
                        CanSleep=bool(sleep and not (sleep.disabled or sleep.saving or sleep.loading)), VM=True, Frozen=state=='paused', Preview=preview, Desktop=stage_rank>=6 and not panic,
-                       DataUsage=(guest or {}).get('usage',''), Renderer=(guest or {}).get('renderer',''), PID=proc.pid, Elapsed=int(now-start), Boot=note,
+                       DataUsage=(guest or {}).get('usage',''), Renderer=(guest or {}).get('renderer',''), PID=proc.pid, ReadySeconds=ready_seconds, Elapsed=int(now-start), Boot=note,
                        CanPower=ready and available and not adb_active, **meter.sample(proc,now))
         except (OSError, ValueError) as err:
             if proc.poll() is None:

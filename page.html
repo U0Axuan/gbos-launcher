@@ -592,6 +592,10 @@ progress:indeterminate{background-image:linear-gradient(90deg,transparent,#598af
 {{else}}
 <label><input type="checkbox" name="standardxsave" {{if .Config.StandardXSAVE}}checked{{end}}> WHPX 标准 XSAVE（实验）</label><small>默认关闭。仅在默认模式报告 XSAVE 大小不一致时尝试，保存后重测。</small>
 <label>屏幕分辨率<select name="screen"><option {{if eq .Config.Screen "1024x576"}}selected{{end}}>1024x576</option><option {{if eq .Config.Screen "1440x810"}}selected{{end}}>1440x810</option><option {{if eq .Config.Screen "2560x1440"}}selected{{end}}>2560x1440</option><option {{if eq .Config.Screen "3840x2160"}}selected{{end}}>3840x2160</option><option value="auto" {{if eq .Config.Screen "auto"}}selected{{end}}>自动适配主屏</option><option {{if eq .Config.Screen "960x540"}}selected{{end}}>960x540（低负载）</option><option {{if eq .Config.Screen "1280x720"}}selected{{end}}>1280x720</option><option {{if eq .Config.Screen "1280x800"}}selected{{end}}>1280x800</option><option {{if eq .Config.Screen "1600x900"}}selected{{end}}>1600x900</option><option {{if eq .Config.Screen "1920x1080"}}selected{{end}}>1920x1080</option></select></label>
+{{$plan := .SpeedPlan}}{{if $plan.CPU}}
+<button type="button" id="speedPlan" data-cpu="{{$plan.CPU}}" data-ram="{{$plan.RAM}}">按主机余量配置 · {{$plan.CPU}} 核 / {{$plan.RAM}} GB</button>
+<small>优先流畅。WHPX 使用 720p，TCG 使用 540p。只调整核心、内存和分辨率，保存后下次启动生效。</small>
+{{else}}<small>主机余量不足或未知，暂不推荐自动分配。</small>{{end}}
 <button type="button" id="smoothPointer">应用流畅预设 · 720p + 绝对指针</button><small>放大窗口时卡顿可尝试。保存并重新启动后生效。</small>
 <label><input type="checkbox" name="noaudio" {{if .Config.NoAudio}}checked{{end}}> 关闭虚拟声卡</label><small>标准镜像由 CPU 渲染。TCG 下可尝试 960×540 并关闭声卡，虚拟机将没有声音。</small>
 <label><input type="checkbox" name="full" {{if .Config.Full}}checked{{end}}>启动时进入全屏</label><small id="resolution" data-window="{{.WindowResolution}}" data-full="{{.FullResolution}}">下次启动预计使用 {{.Display}}</small></section>
@@ -642,7 +646,7 @@ progress:indeterminate{background-image:linear-gradient(90deg,transparent,#598af
 <div class="spark">{{range .Task.History}}<i style="height:{{.}}%" title="{{.}}%"></i>{{end}}</div>
 <div class="spec"><div><small>主机 CPU 占比</small><b>{{.Task.CPUPercent}}%</b></div><div><small>常驻内存</small><b>{{.Task.Resident}} MiB</b></div><div><small>读取 MiB/s</small><b>{{.Task.Reads}}</b></div><div><small>写入 MiB/s</small><b>{{.Task.Writes}}</b></div></div>
 <small>按宿主机全部逻辑核心计算。读写包含进程所有 I/O。</small>{{end}}
-<div class="note">{{.Task.Boot}}</div>{{if .Task.DataUsage}}<p>Android /data · 开机时{{.Task.DataUsage}}</p>{{end}}{{if .Task.Renderer}}<p>{{.Task.Renderer}}</p>{{end}}
+<div class="note">{{.Task.Boot}}</div>{{if .Task.ReadySeconds}}<p>从 QEMU 启动到首次检测到系统就绪 · {{.Task.ReadySeconds}} 秒</p>{{end}}{{if .Task.SpeedHint}}<p>{{.Task.SpeedHint}}</p>{{end}}{{if .Task.DataUsage}}<p>Android /data · 开机时{{.Task.DataUsage}}</p>{{end}}{{if .Task.Renderer}}<p>{{.Task.Renderer}}</p>{{end}}
 {{if .Task.Preview}}<img data-frame="{{.Task.PID}}" style="max-width:100%;max-height:38vh" alt="等待虚拟机画面" data-src="{{.Path}}?ui=frame&amp;pid={{.Task.PID}}&amp;t={{.Task.Elapsed}}">{{end}}{{template "power" .}}
 <p class="line">请先保存工作。已授权时优先请求 Android 正常关机。若系统显示电源菜单，请在虚拟机中确认关机。等待 90 秒后仍未退出将取消重启，不会强制断电。</p>
 {{else if or .Task.Migration .Task.Active}}<progress aria-label="当前文件进度" max="100" {{if .Task.Total}}value="{{.Task.Percent}}"{{end}}></progress>

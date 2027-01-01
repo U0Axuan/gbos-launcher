@@ -1214,6 +1214,16 @@ def fyde_live(root,cfg):
             return
 
 
+def launch_backend(root, exe, cfg):
+    if cfg.get('HostFingerprint'):
+        folder = root/'prepared'
+        force = (folder/'.unclean-virgl').exists() and not (folder/'userdata-virgl.sleep').exists()
+        chosen = preflight(root, exe, cfg, force=force)
+        if chosen in ('gtk', 'sdl') and (not cfg.get('Backend') or chosen == cfg['Backend']):
+            return chosen
+    return gpu_backend(exe, cfg.get('Backend'))
+
+
 def preflight(root, exe, cfg, force=False):
     kernel = root/'prepared/kernel'
     path = root/'compatibility.json'
@@ -1522,10 +1532,6 @@ def run(root, action, cfg):
     if action == 'update':
         return
     runtime = find_qemu(root)
-    if action == 'virgl':
-        begin('gpu_device','正在检查 QEMU 的 VirGL 设备与显示后端')
-        gpu_dir = runtime
-        backend = gpu_backend(gpu_dir/'qemu-system-x86_64.exe',cfg.get('Backend'))
     def ready():
         return all((root / 'prepared' / name).is_file() for name in DISKS)
     if not ready():
@@ -1551,9 +1557,9 @@ def run(root, action, cfg):
     if action == 'virgl':
         if not (root/'prepared/base-virgl.qcow2').is_file() and not cfg.get('BuildGPU'):
             raise ValueError('请重新确认构建 VirGL 图形镜像')
-        if cfg.get('HostFingerprint'):
-            backend=preflight(root,gpu_dir/'qemu-system-x86_64.exe',cfg,
-                              force=(root/'prepared/.unclean-virgl').exists() and not (root/'prepared/userdata-virgl.sleep').exists()) or backend
+        begin('gpu_device','正在检查 QEMU 的 VirGL 设备与显示后端')
+        gpu_dir = runtime
+        backend = launch_backend(root, gpu_dir/'qemu-system-x86_64.exe', cfg)
         prepare_gpu(root, gpu_dir/'qemu-img.exe', cfg)
         if not all((root/'prepared'/name).is_file() for name in DISKS):
             raise ValueError('标准安装不完整')

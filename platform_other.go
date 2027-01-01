@@ -42,3 +42,5 @@ func pickImage() (string, error)      { return pickFolder() }
 func desktopClipboard() textClipboard { return nil }
 func rescue() error                   { return fmt.Errorf("仅 Windows 可用") }
 func usbInventory() ([]byte, error)   { return nil, fmt.Errorf("仅 Windows 支持") }
+
+func hostMemory() (uint64, uint64, uint64) { return 0, 0, 0 }

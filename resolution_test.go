@@ -27,3 +27,33 @@ func TestGuestResolution(t *testing.T) {
 		}
 	}
 }
+
+func TestResourcePlan(t *testing.T) {
+	for _, c := range []struct {
+		threads              int
+		total, avail, commit uint64
+		want                 resourcePlan
+	}{
+		{8, 16, 12, 16, resourcePlan{4, 6}}, {4, 8, 4, 10, resourcePlan{2, 3}},
+		{8, 16, 12, 3, resourcePlan{4, 2}}, {2, 4, 3, 3, resourcePlan{1, 2}},
+		{8, 16, 2, 10, resourcePlan{}}, {8, 0, 0, 0, resourcePlan{}}, {1, 8, 4, 4, resourcePlan{}},
+	} {
+		if got := planForHost(c.threads, c.total*gib, c.avail*gib, c.commit*gib); got != c.want {
+			t.Fatal(c, got)
+		}
+	}
+}
+func TestSpeedHint(t *testing.T) {
+	v := transfer{History: []float64{80, 90, 80, 90, 85, 80, 95, 90, 80, 100}}
+	if v.SpeedHint() == "" {
+		t.Fatal("missing sustained load hint")
+	}
+	v.History[8] = 10
+	if v.SpeedHint() != "" {
+		t.Fatal("transient spike")
+	}
+	v.Renderer = "软件渲染 · SwiftShader"
+	if v.SpeedHint() == "" {
+		t.Fatal("missing renderer hint")
+	}
+}
