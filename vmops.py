@@ -258,7 +258,15 @@ class LiveADB:
                 call('disconnect',addr)
             if action!='check' or self.note.startswith(('尚未检测','未连接','设备离线')):
                 call('connect',addr)
-            rc,state=call('-s',addr,'get-state')
+            # A successful boot query also confirms the transport. Keep explicit
+            # state checks for repair, power and failed probes.
+            checked = None
+            if action == 'check' and self.note == '已连接 · Android 已就绪':
+                checked = call('-s',addr,'shell','getprop','sys.boot_completed')
+            if checked and checked[0] == 0:
+                rc,state = 0,'device'
+            else:
+                rc,state=call('-s',addr,'get-state')
             if 'unauthorized' in state.lower():
                 result='未授权 · 请解锁 Android，允许 USB 调试后重试'
             elif 'offline' in state.lower():
@@ -266,7 +274,7 @@ class LiveADB:
             elif rc or state!='device':
                 result='未连接 · 检查 Android 开发者选项中的调试授权及 adbd 服务'
             else:
-                rc,boot=call('-s',addr,'shell','getprop','sys.boot_completed')
+                rc,boot=checked or call('-s',addr,'shell','getprop','sys.boot_completed')
                 if rc or boot!='1':
                     result='已连接 · 等待 Android 完成启动'
                 elif action=='power':
@@ -413,8 +421,29 @@ class USBStatus:
         return '\n'.join(result)
 
 
+class SerialTail:
+    """Per-session append log. Periodically recheck even on stale file metadata."""
+    def __init__(self, path):
+        self.path = path
+        self.signature = None
+        self.refresh = 0
+
+    def read_changes(self, now):
+        info = self.path.stat()
+        signature = (info.st_size, info.st_mtime_ns, info.st_ino)
+        if signature == self.signature and now < self.refresh:
+            return b''
+        with self.path.open('rb') as stream:
+            stream.seek(max(0, info.st_size - 131072))
+            data = stream.read(131072)
+        self.signature = signature
+        self.refresh = now + 5
+        return data
+
+
 def monitor(proc, control, serial, report, guest=None, sleep=None, live=None, usb=None):
     """QMP uses the child pipes only. No TCP listener and no forced shutdown."""
+    tail = SerialTail(serial)
     meter = ProcessMeter()
     messages = queue.Queue()
     closing = threading.Event()
@@ -452,6 +481,7 @@ def monitor(proc, control, serial, report, guest=None, sleep=None, live=None, us
     timed_out = False
 
     preview = False
+    frame_requested = False
     last_view = 0
     capture = 0
     snap = None
@@ -541,6 +571,7 @@ def monitor(proc, control, serial, report, guest=None, sleep=None, live=None, us
                     send('cont')
                 elif action in ('preview','hide-preview'):
                     preview=action=='preview'
+                    frame_requested=preview
                     last_view=now
                     if not preview:
                         control.with_suffix('.png').unlink(missing_ok=True)
@@ -567,6 +598,7 @@ def monitor(proc, control, serial, report, guest=None, sleep=None, live=None, us
                     if pulse.is_file():
                         pulse.unlink(missing_ok=True)
                         last_view=now
+                        frame_requested=True
                     if now-last_view>15 or (capture and now-capture>10):
                         preview=False
                         control.with_suffix('.png').unlink(missing_ok=True)
@@ -574,16 +606,15 @@ def monitor(proc, control, serial, report, guest=None, sleep=None, live=None, us
                 if ready and not closing.is_set() and not pending and not (sleep and (sleep.saving or sleep.loading)):
                     if usb and state=="running":
                         usb.poll(now,send)
-                    if preview and not capture and snap:
+                    if preview and frame_requested and not capture and snap:
                         if send('screendump',{'filename':str(snap),'format':'png'}):
                             capture=now
+                            frame_requested=False
                     elif now-last_poll>=5 and not capture:
                         last_poll=now
                         send('query-status')
                 try:
-                    with serial.open('rb') as f:
-                        f.seek(max(0,serial.stat().st_size-131072))
-                        log = f.read()
+                    log = tail.read_changes(now)
                     reason = panic_reason(log)
                     if reason and reason != panic:
                         panic = reason

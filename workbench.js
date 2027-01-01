@@ -94,9 +94,19 @@
   let pressing=null;
   document.addEventListener('pointerdown',e=>{pressing=e.target.closest('form button');},true);
   for(const event of ['pointerup','pointercancel','blur']) window.addEventListener(event,()=>{pressing=null;},event!=='blur');
+  // Compare just the children. The live container can have local UI attributes.
+  function sameChildren(a,b) {
+    let x=a.firstChild, y=b.firstChild;
+    while (x && y) {
+      if (!x.isEqualNode(y)) return false;
+      x=x.nextSibling;
+      y=y.nextSibling;
+    }
+    return x===y;
+  }
   function patch(doc,id) {
     const old = byId(id), next = doc.getElementById(id);
-    if (!old || !next || (pressing && old.contains(pressing) && body.dataset.vm===doc.body.dataset.vm && ['progress','summary'].includes(id)) || old.innerHTML === next.innerHTML) return;
+    if (!old || !next || (pressing && old.contains(pressing) && body.dataset.vm===doc.body.dataset.vm && ['progress','summary'].includes(id)) || sameChildren(old,next)) return;
     if (old.contains(document.activeElement) && document.activeElement.matches('input,textarea,select')) return;
     if (['summary','progress','liveState'].includes(id) && body.dataset.vm === '0' &&
         doc.body.dataset.vm === '0' && body.dataset.busy === 'true' && doc.body.dataset.busy === 'true') {

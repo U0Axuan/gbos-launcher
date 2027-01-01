@@ -68,3 +68,24 @@ class LiveTests(unittest.TestCase):
                 self.assertIn(error,note)
                 self.assertIn('rm',proc.call_args.args[0])
                 self.assertFalse(any('uninstall' in c.args[0] for c in proc.call_args_list))
+
+    def test_ready_poll_and_reboot(self):
+        live=self.live()
+        for value,ready in [('1',True),('0',False)]:
+            live.note='已连接 · Android 已就绪'
+            with patch('subprocess.run',return_value=Mock(returncode=0,stdout=value,stderr='')) as run:
+                live.worker('check')
+                self.assertEqual(live.events.get_nowait()[2],ready)
+                run.assert_called_once()
+                self.assertEqual(run.call_args.args[0],['adb','-s',self.addr,'shell','getprop','sys.boot_completed'])
+
+    def test_ready_poll_lost_transport(self):
+        live=self.live()
+        live.note='已连接 · Android 已就绪'
+        with patch('subprocess.run',side_effect=[Mock(returncode=1,stdout='',stderr='error'),
+                                                Mock(returncode=1,stdout='',stderr='offline')]) as run:
+            live.worker('check')
+            _,note,ok=live.events.get_nowait()
+            self.assertFalse(ok)
+            self.assertIn('离线',note)
+            self.assertEqual(run.call_args.args[0][-1],'get-state')
