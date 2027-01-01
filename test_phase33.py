@@ -82,3 +82,14 @@ class SessionTests(unittest.TestCase):
         self.assertIn('软件渲染',report)
         self.assertNotIn('SECRET',report)
         self.assertIn('无法确认',v.foreground_report(lambda *a,**k:(1,''),True))
+
+    def test_ignore_stale_surface(self):
+        batches=iter(range(10))
+        def run(*args,**kw):
+            if 'activities' in args:return 0,'topResumedActivity=ActivityRecord{d u0 com.example.game/.Main}'
+            if '--list' in args:return 0,'SurfaceView[com.example.game]#1\nSurfaceView[com.example.game]#2'
+            if '#1' in args[-1]:return 0,'1 99000000000 3'
+            end=next(batches)*30+60
+            return 0,'\n'.join(f'1 {n*16666667} 3' for n in range(end-59,end+1))
+        with patch.object(v.time,'sleep'):
+            self.assertIn('60.0 FPS',v.foreground_report(run,True))

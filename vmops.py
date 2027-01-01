@@ -1108,6 +1108,17 @@ def foreground_report(run,frames):
             rc,text=shell('dumpsys','SurfaceFlinger','--latency',shlex.quote(layer))
             return [] if rc else layer_times(text)
         choices=[(sample(x),x) for x in sorted(layers,key=lambda x:'BLAST' not in x)[:4]]
+        # A stale SurfaceView can carry newer timestamps than the active game.
+        if len(choices)>1:
+            time.sleep(.5)
+            moving=[]
+            for old,name in choices:
+                current=sample(name)
+                if old and old[-1] in current and current[-1]>old[-1]:
+                    moving.append((current,name))
+            if not moving:
+                return rows[0]+'\n多个图层均未检测到连续新帧，请保持画面运动后重试。'
+            choices=moving
         prev,layer=max(choices,key=lambda x:x[0][-1] if x[0] else 0)
         if not prev:
             return rows[0]+'\n无法读取有效呈现时间戳，请检查图层支持情况。'

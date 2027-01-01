@@ -292,3 +292,7 @@ Python 151 项、Go 测试和 vet、Node 语法及两个脚本通过。Windows G
 
 新增 VirGL 分辨率上限，修正 540p 表单值。可选 VirtIO 系统盘 I/O 线程，记录是否启用。互传页新增前台应用兼容性和游戏图层帧时间。休眠命令分离响应编号，确认暂停后再清理快照。
 Python 158 项、Go 全量与 vet、Node 检查通过。Linux QEMU 10.0.13 TCG 已通过默认盘与线程盘跨进程恢复、临时盘 4 MiB 写入重开核验、ADB 端口与电源回退。使用 QEMU_SHARE 指定固件目录，运行 tests/sleep_smoke.py（默认及 GBOS_TEST_IOTHREAD=1）、tests/io_thread_smoke.py、tests/adb_live_smoke.py。Windows amd64 主程序和测试程序交叉编译、ZIP 与 SHA256 校验通过。未签名，未发布 Release。无 Windows 和 Android 实机数据，不确认真实帧率及应用闪退修复。
+
+## 2027-01-02 · 0.33.1
+
+修正多个 SurfaceView 存在时对过期图层的选择。Python 159 项通过，Go 常规测试通过。新增独立磁盘线程和休眠集成测试到发布流程。发布确认以 GitHub Actions 和 Release 实际结果为准。
