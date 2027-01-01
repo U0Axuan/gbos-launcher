@@ -287,3 +287,8 @@ test_update_preflight.py 新增 5 项，旧代码失败 3 项，修改后全部�
 
 按实例保留 10 次摘要。区分启动与恢复，旧版保留但跳过对比。诊断包和 CSV 增加统计。运行期按时间加权 CPU，记录高负载秒数和 I/O 峰值。ADB 电量和渲染探测在等待启动期间复用连接。历史参数支持填入与撤销，不改变图形模式。
 Python 151 项、Go 测试和 vet、Node 语法及两个脚本通过。Windows GUI 与测试程序交叉编译通过，ZIP 和 SHA256 验证完成。未签名，未发布 Release。Windows 实机和 WebView2 仍待验证。
+
+## 2027-01-02 · 0.33.0
+
+新增 VirGL 分辨率上限，修正 540p 表单值。可选 VirtIO 系统盘 I/O 线程，记录是否启用。互传页新增前台应用兼容性和游戏图层帧时间。休眠命令分离响应编号，确认暂停后再清理快照。
+Python 158 项、Go 全量与 vet、Node 检查通过。Linux QEMU 10.0.13 TCG 已通过默认盘与线程盘跨进程恢复、临时盘 4 MiB 写入重开核验、ADB 端口与电源回退。使用 QEMU_SHARE 指定固件目录，运行 tests/sleep_smoke.py（默认及 GBOS_TEST_IOTHREAD=1）、tests/io_thread_smoke.py、tests/adb_live_smoke.py。Windows amd64 主程序和测试程序交叉编译、ZIP 与 SHA256 校验通过。未签名，未发布 Release。无 Windows 和 Android 实机数据，不确认真实帧率及应用闪退修复。

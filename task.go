@@ -10,6 +10,7 @@ import (
 )
 
 type transfer struct {
+	IOThread                                    bool
 	Resumed                                     bool
 	HighSeconds                                 int
 	PeakRead, PeakWrite                         float64

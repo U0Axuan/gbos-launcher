@@ -148,7 +148,7 @@ class SleepImage:
         self.disabled=bool(hardware.get('Discard') or hardware.get('ExtraISO'))
         self.notice=''
         self.saved=False
-        self.verifying=False
+        self.expected=None
         self.required=(int(hardware.get('RAM') or 4)+1)*1024**3
         # Serial output and the ephemeral ADB port change every session.
         args=[re.sub(r'hostfwd=tcp:127\.0\.0\.1:\d+-:5555','adb',x) for x in cmd]
@@ -184,42 +184,66 @@ class SleepImage:
             os.fsync(f.fileno())
         self.saving=True
         self.notice='正在保存内存和设备状态，请勿关闭 QEMU'
-        send('human-monitor-command',{'command-line':'savevm '+self.tag})
+        self.issue(send,'save','savevm '+self.tag)
+
+    def issue(self,send,step,command):
+        self.expected='sleep-'+step
+        if send('human-monitor-command',{'command-line':command},self.expected) is False:
+            self.expected=None
+            self.notice='休眠控制通道中断，保留标记和暂停状态，请检查日志'
 
     def receive(self,msg,send):
-        if msg.get('id')=='qmp_capabilities' and 'return' in msg and self.loading:
-            send('human-monitor-command',{'command-line':'delvm '+self.tag})
-        if msg.get('id')!='human-monitor-command':
+        if msg.get('id')=='qmp_capabilities' and 'return' in msg and self.loading and not self.expected:
+            self.expected='sleep-status'
+            if send('query-status',None,self.expected) is False:
+                self.notice='恢复前无法确认暂停状态，保留恢复点'
+            return
+        if not self.expected or msg.get('id')!=self.expected:
+            return
+        step=self.expected
+        self.expected=None
+        if step=='sleep-status':
+            if (msg.get('return') or {}).get('status') not in ('paused','prelaunch'):
+                self.notice='恢复前未确认暂停状态，保留恢复点'
+                return
+            self.issue(send,'remove','delvm '+self.tag)
+            return
+        if step=='sleep-verify':
+            import re
+            if 'error' not in msg and re.search(r'(?m)^\s*(?:--|\d+)\s+'+re.escape(self.tag)+r'\s+[1-9]',str(msg.get('return',''))):
+                self.saved=send('quit') is not False
+                if not self.saved:
+                    self.notice='已确认快照，退出指令发送失败，请检查日志'
+            else:
+                self.notice='无法确认内存快照，保持暂停，请检查日志'
+                print(self.notice,msg)
             return
         error=msg.get('error') or str(msg.get('return','missing')).strip()
-        if self.loading:
+        if step=='sleep-remove':
             if error:
                 self.notice='无法清理恢复点，保持暂停，请关闭窗口后重试'
                 print(self.notice,error)
                 return
-            self.path.unlink()
+            self.path.unlink(missing_ok=True)
             self.loading=False
-            send('cont')
-            print('已恢复休眠会话')
-        elif self.saving:
-            if self.verifying:
-                import re
-                self.verifying=False
-                if re.search(r'(?m)^\s*(?:--|\d+)\s+'+re.escape(self.tag)+r'\s+[1-9]',str(msg.get('return',''))):
-                    self.saved=True
-                    send('quit')
-                else:
-                    self.notice='无法确认内存快照，保持暂停，请检查日志'
-                    print(self.notice,msg)
-                return
+            self.expected='sleep-cont'
+            if send('cont',None,self.expected) is False:
+                self.notice='恢复运行指令未送达，请检查控制通道'
+        elif step=='sleep-cont':
+            if 'return' in msg:
+                self.notice=''
+                print('已恢复休眠会话')
+            else:
+                self.notice='恢复运行未确认，请检查暂停状态'
+            send('query-status')
+        elif step=='sleep-save':
             if error:
                 self.saving=False
                 self.path.unlink(missing_ok=True)
                 self.notice='当前设备不支持保存，虚拟机仍暂停，可继续运行。'+str(error)[:160]
                 print(self.notice)
                 return
-            self.verifying=True
-            send('human-monitor-command',{'command-line':'info snapshots'})
+            self.issue(send,'verify','info snapshots')
 
 
 class LiveADB:
@@ -682,7 +706,7 @@ def monitor(proc, control, serial, report, guest=None, sleep=None, live=None, us
                        CanRepair=bool(live and available and not live.busy and (ready or live.endpoint)),
                        CanShutdown=bool(available and not adb_active and (ready or (live and live.endpoint))),
                        CanSleep=bool(sleep and not (sleep.disabled or sleep.saving or sleep.loading)), VM=True, Frozen=state=='paused', Preview=preview, Desktop=stage_rank>=6 and not panic,
-                       DataUsage=(guest or {}).get('usage',''), Renderer=(guest or {}).get('renderer',''), PID=proc.pid, Resumed=resumed, ReadySeconds=ready_seconds, Elapsed=int(now-start), Boot=note,
+                       DataUsage=(guest or {}).get('usage',''), Renderer=(guest or {}).get('renderer',''), PID=proc.pid, IOThread=bool((guest or {}).get('thread')),Resumed=resumed, ReadySeconds=ready_seconds, Elapsed=int(now-start), Boot=note,
                        CanPower=ready and available and not adb_active, **meter.sample(proc,now))
         except (OSError, ValueError) as err:
             if proc.poll() is None:
@@ -786,7 +810,23 @@ def request_nested(cmd,vendor=None):
     print('WHPX 已请求',feature,'请通过 Android 诊断检查 /dev/kvm')
 
 
+def attach_disk_thread(cmd):
+    # Only touch an unambiguous managed virtio system disk.
+    targets=[i+1 for i,x in enumerate(cmd[:-1]) if x=='-device'
+             and cmd[i+1].split(',')[0]=='virtio-blk-pci' and 'drive=os' in cmd[i+1].split(',')]
+    drives=[x for i,x in enumerate(cmd) if i and cmd[i-1]=='-drive' and x.startswith('if=none,id=os,format=qcow2,')]
+    if len(targets)!=1 or len(drives)!=1 or 'iothread=' in cmd[targets[0]] or any('gbos_io' in x for x in cmd):
+        print('未识别可分离的 VirtIO 系统盘，保留上游 I/O 配置')
+        return False
+    cmd[targets[0]]+=',iothread=gbos_io'
+    cmd[1:1]=['-object','iothread,id=gbos_io']
+    print('VirtIO 系统盘已请求独立 I/O 线程')
+    return True
+
+
 def configure_devices(cmd, cfg):
+    if cfg.get('DiskThread'):
+        cfg['_io_active']=attach_disk_thread(cmd)
     if cfg.get('Nested'):request_nested(cmd)
     import socket
     media_devices(cmd,cfg)
@@ -1016,6 +1056,109 @@ def app_trial(mode,run):
     return '\n'.join(rows)
 
 
+def foreground_app(shell):
+    import re
+    rc,text=shell('dumpsys','activity','activities')
+    if rc:
+        return None
+    match=re.search(r'(?:topResumedActivity|mResumedActivity|ResumedActivity)[^\n]*?\bu(\d+)\s+([A-Za-z][A-Za-z0-9_]*(?:\.[A-Za-z0-9_]+)+)/',text)
+    return match.groups() if match else None
+
+
+def layer_times(text):
+    # SurfaceFlinger latency rows: desired, actual presentation, ready (ns).
+    stamps=set()
+    for row in text.splitlines():
+        parts=row.split()
+        if len(parts)==3 and all(x.isdecimal() and len(x)<=19 for x in parts):
+            actual=int(parts[1])
+            if 0<actual<2**63-1:
+                stamps.add(actual)
+    return sorted(stamps)
+
+
+def frame_summary(stamps):
+    import math
+    stamps=sorted(set(stamps))
+    gaps=sorted((b-a)/1e6 for a,b in zip(stamps,stamps[1:]))
+    if len(gaps)<5:
+        return '有效新帧不足。请保持画面运动后重试，静止画面或受限图层无法估算 FPS。'
+    elapsed=(stamps[-1]-stamps[0])/1e9
+    return (f'客体图层呈现 · {len(gaps)/elapsed:.1f} FPS · {len(stamps)} 帧 · 首尾间隔 {elapsed:.2f} 秒\n'
+            f'帧间隔 P95 {gaps[math.ceil(.95*len(gaps))-1]:.1f} ms · 最长 {gaps[-1]:.1f} ms · 超过 50 ms 共 {sum(x>50 for x in gaps)} 次\n'
+            '仅反映 Android 图层，未测量 Windows 显示帧率或输入延迟。')
+
+
+def foreground_report(run,frames):
+    import re,shlex
+    def shell(*args):
+        return run('shell',*args,timeout=3)
+    target=foreground_app(shell)
+    if not target:
+        return '无法确认前台应用，请解锁并打开目标应用后重试'
+    user,pkg=target
+    rows=['Android 诊断 · 用户 '+user+' · '+pkg]
+    if frames:
+        rc,names=shell('dumpsys','SurfaceFlinger','--list')
+        layers=[x.strip() for x in names.splitlines() if len(x)<400 and re.search(
+            r'(?<![\w.])'+re.escape(pkg)+r'(?![\w.])',x) and 'SurfaceView' in x and not any(y in x for y in ('Background','Bounds','Container'))]
+        if rc or not layers:
+            return rows[0]+'\n未找到游戏 SurfaceView 图层，无法测量呈现帧率。'
+        def sample(layer):
+            rc,text=shell('dumpsys','SurfaceFlinger','--latency',shlex.quote(layer))
+            return [] if rc else layer_times(text)
+        choices=[(sample(x),x) for x in sorted(layers,key=lambda x:'BLAST' not in x)[:4]]
+        prev,layer=max(choices,key=lambda x:x[0][-1] if x[0] else 0)
+        if not prev:
+            return rows[0]+'\n无法读取有效呈现时间戳，请检查图层支持情况。'
+        new=[]
+        for _ in range(8):
+            time.sleep(.5)
+            batch=sample(layer)
+            if prev[-1] not in batch:
+                return rows[0]+'\n图层已变化或采样出现缺口，请重试。'
+            new.extend(x for x in batch if x>prev[-1])
+            prev=batch
+        if foreground_app(shell)!=target:
+            return '采样期间切换了前台应用，已丢弃结果'
+        return rows[0]+'\n'+frame_summary(new)
+
+    def read(*args):
+        rc,out=shell(*args)
+        return '' if rc else out
+    info=read('dumpsys','package',pkg)
+    def field(key):
+        m=re.search(r'\b'+key+r'=([\w.+-]{1,60})(?=\s|$)',info)
+        return m[1] if m else '未知'
+    abi=field('primaryCpuAbi')
+    supported=read('getprop','ro.product.cpu.abilist').split(',')
+    bridge=read('getprop','ro.dalvik.vm.native.bridge')
+    rows.append('版本 '+field('versionName')+' · 目标 SDK '+field('targetSdk')+' · 主 ABI '+abi)
+    rows.append('系统 ABI · '+(', '.join(supported) or '未知'))
+    if abi not in ('未知','null') and supported[0] and abi not in supported:
+        rows.append('主 ABI 不在系统声明列表，请核对应用架构及转译支持。')
+    if abi.startswith('arm'):
+        rows.append('ARM 转译库 · '+('未报告' if bridge in ('','0') else '已声明，兼容性仍需实测'))
+    gpu=read('dumpsys','SurfaceFlinger')
+    line=next((x.strip()[:200] for x in gpu.splitlines() if x.strip().startswith('GLES:')),'')
+    rows.append(line or 'GLES · 无法读取')
+    if any(x in line.lower() for x in ('swiftshader','llvmpipe','softpipe','software rasterizer')):
+        rows.append('合成器使用软件渲染。检查 VirGL 配置和主机显卡驱动。')
+    elif 'virgl' in line.lower():
+        rows.append('合成器报告 VirGL，宿主机 GPU 负载仍需核实。')
+    rows.extend(graphics_props(read('getprop')))
+    rows.append(vulkan_status(*shell('cmd','gpu','vkjson')))
+    rows.extend(x for x in crash_groups(read('logcat','-b','crash','-d','-t','800','-v','threadtime'),limit=None)
+                if x.startswith((pkg+' · ',pkg+':')))
+    if any('Wayland' in x for x in rows):
+        rows.append('检测到历史 Wayland 异常。请在隔离副本中复测 EGL 与 Vulkan，并检查 KVM 可用性。')
+    if any('原生库加载' in x for x in rows):
+        rows.append('存在历史原生库加载异常，请核对完整分包、ABI 与系统转译能力。')
+    if foreground_app(shell)!=target:
+        return '诊断期间切换了前台应用，已丢弃结果'
+    return '\n'.join(rows)
+
+
 def android_report(adb,addr,mode="report"):
     import re
     def run(*args,timeout=4):
@@ -1024,6 +1167,7 @@ def android_report(adb,addr,mode="report"):
             return p.returncode,(p.stdout if not p.returncode else p.stderr).strip()
         except (OSError,subprocess.TimeoutExpired):
             return -1,''
+    if mode in ('frames','foreground'):return foreground_report(run,mode=='frames')
     if mode!="report":return app_trial(mode,run)
     def read(*args):
         rc,out=run('shell',*args)
@@ -1184,7 +1328,7 @@ def guest_tools(adb, addr, payload, automatic_user=None, stop=None):
 def direct_file(adb, addr, inbox, pid):
     import re
     owner,mode,name=(inbox/'request').read_text(encoding='utf-8').splitlines()
-    if owner!=str(pid) or not re.fullmatch(r'[\w][\w. -]{0,119}',name) or mode not in ('push','install','tools','report','console','trialTerminal','trialRoyale'):
+    if owner!=str(pid) or not re.fullmatch(r'[\w][\w. -]{0,119}',name) or mode not in ('push','install','tools','report','console','trialTerminal','trialRoyale','frames','foreground'):
         raise ValueError('无效会话')
     def call(*args,timeout=8):
         return subprocess.run([adb,*args],capture_output=True,text=True,errors='replace',check=True,timeout=timeout).stdout.strip()
@@ -1194,7 +1338,7 @@ def direct_file(adb, addr, inbox, pid):
         subprocess.Popen([adb,'-s',addr,'shell','-tt'],creationflags=subprocess.CREATE_NEW_CONSOLE,
                          close_fds=True,cwd=Path(adb).parent)
         return '已请求打开 Android 命令行，输入 exit 退出'
-    if mode in ('report','trialTerminal','trialRoyale'):
+    if mode in ('report','trialTerminal','trialRoyale','frames','foreground'):
         return android_report(adb,addr,mode)
     if mode=='tools':
         return guest_tools(adb,addr,inbox/'payload')
@@ -1444,7 +1588,7 @@ def launch_vm(root, args, tool, task, report, standard_xsave=False, hardware=Non
             with subprocess.Popen(cmd,cwd=root,stdin=subprocess.PIPE,stdout=subprocess.PIPE,
                                   stderr=log,bufsize=0) as proc:
                 stop = threading.Event()
-                guest = {}
+                guest = {'thread':bool((hardware or {}).get('_io_active'))}
                 live=None
                 if hardware and not hardware.get('Offline') and (battery or hardware.get('_adb_prepare')):
                     live=LiveADB(battery,hardware.get('_adb_prepare'),stop,task,proc.pid,hardware.get('DirectFiles'))

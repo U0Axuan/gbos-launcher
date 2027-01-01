@@ -41,6 +41,7 @@ func workerScript() string {
 }
 
 type devices struct {
+	DiskThread, VirGL720                                           bool
 	DataGiB                                                        int
 	Microphone, HostPointer, Nested                                bool
 	CameraID, BluetoothID                                          string
@@ -96,7 +97,7 @@ func (s *server) manage(r *http.Request) {
 				}
 				capacity = n
 			}
-			c.devices = devices{Nested: f("nested") == "on", HostPointer: f("hostpointer") == "on", Microphone: f("microphone") == "on", CameraID: strings.TrimSpace(f("cameraid")), BluetoothID: strings.TrimSpace(f("bluetoothid")), DataGiB: capacity, DirectFiles: f("directfiles") == "on", ProbeRenderer: f("renderer") == "on", AutoShare: f("autoshare") == "on", SoftwareGPU: f("softwaregpu") == "on", Offline: f("offline") == "on", Tablet: f("tablet") == "on", RNG: f("rng") == "on", LocalTime: f("localtime") == "on", Battery: f("battery") == "on", Discard: f("discard") == "on", Backend: f("backend"), NIC: f("nic"), MAC: strings.TrimSpace(f("mac")), ExtraISO: strings.Trim(strings.TrimSpace(f("iso")), "\"")}
+			c.devices = devices{DiskThread: f("diskthread") == "on", VirGL720: f("virgl720") == "on", Nested: f("nested") == "on", HostPointer: f("hostpointer") == "on", Microphone: f("microphone") == "on", CameraID: strings.TrimSpace(f("cameraid")), BluetoothID: strings.TrimSpace(f("bluetoothid")), DataGiB: capacity, DirectFiles: f("directfiles") == "on", ProbeRenderer: f("renderer") == "on", AutoShare: f("autoshare") == "on", SoftwareGPU: f("softwaregpu") == "on", Offline: f("offline") == "on", Tablet: f("tablet") == "on", RNG: f("rng") == "on", LocalTime: f("localtime") == "on", Battery: f("battery") == "on", Discard: f("discard") == "on", Backend: f("backend"), NIC: f("nic"), MAC: strings.TrimSpace(f("mac")), ExtraISO: strings.Trim(strings.TrimSpace(f("iso")), "\"")}
 			if c.Microphone && c.NoAudio {
 				s.status = "请先开启虚拟声卡"
 				return

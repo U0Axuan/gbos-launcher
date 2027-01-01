@@ -31,7 +31,7 @@ func (s *server) directTransfer(w http.ResponseWriter, r *http.Request) {
 	var p parcel
 	var err error
 	mode := r.URL.Query().Get("mode")
-	report := mode == "report" || mode == "trialTerminal" || mode == "trialRoyale"
+	report := mode == "frames" || mode == "foreground" || mode == "report" || mode == "trialTerminal" || mode == "trialRoyale"
 	if report || mode == "console" {
 		p = parcel{Name: "report", data: []byte("report")}
 	} else if mode == "tools" {

@@ -28,7 +28,7 @@ func (v view) RunComparison() string {
 	}
 	a := v.RecentRuns[0]
 	for _, b := range v.RecentRuns[1:] {
-		if !a.Detailed || !b.Detailed || a.Resumed != b.Resumed || a.CPU != b.CPU || a.RAM != b.RAM || a.Width != b.Width || a.Height != b.Height || a.VirGL != b.VirGL || a.TCG != b.TCG || a.SoftwareRenderer != b.SoftwareRenderer {
+		if !a.Detailed || !b.Detailed || a.IOThread != b.IOThread || a.Resumed != b.Resumed || a.CPU != b.CPU || a.RAM != b.RAM || a.Width != b.Width || a.Height != b.Height || a.VirGL != b.VirGL || a.TCG != b.TCG || a.SoftwareRenderer != b.SoftwareRenderer {
 			continue
 		}
 		ready := "就绪耗时缺少可比数据"
@@ -45,7 +45,7 @@ func writeRunCSV(w io.Writer, runs []runStats) {
 	out := csv.NewWriter(w)
 	out.UseCRLF = true
 	defer out.Flush()
-	out.Write([]string{"结束时间", "启动方式", "核心", "内存GB", "分辨率", "TCG", "VirGL", "检测到软件渲染", "运行秒", "就绪秒", "CPU均值%", "CPU峰值%", "内存峰值MiB", "CPU≥80%秒", "读取峰值MiB/s", "写入峰值MiB/s"})
+	out.Write([]string{"结束时间", "启动方式", "核心", "内存GB", "分辨率", "TCG", "VirGL", "检测到软件渲染", "运行秒", "就绪秒", "CPU均值%", "CPU峰值%", "内存峰值MiB", "CPU≥80%秒", "读取峰值MiB/s", "写入峰值MiB/s", "独立I/O线程"})
 	for _, r := range runs {
 		ready, high, rd, wr := "", "", "", ""
 		if r.ReadySeconds > 0 {
@@ -54,6 +54,6 @@ func writeRunCSV(w io.Writer, runs []runStats) {
 		if r.Detailed {
 			high, rd, wr = fmt.Sprint(r.HighSeconds), fmt.Sprint(r.PeakRead), fmt.Sprint(r.PeakWrite)
 		}
-		out.Write([]string{time.Unix(r.EndUnix, 0).Format(time.RFC3339), r.Mode(), fmt.Sprint(r.CPU), fmt.Sprint(r.RAM), r.Screen(), fmt.Sprint(r.TCG), fmt.Sprint(r.VirGL), fmt.Sprint(r.SoftwareRenderer), fmt.Sprint(r.Elapsed), ready, fmt.Sprint(r.MeanCPU), fmt.Sprint(r.PeakCPU), fmt.Sprint(r.PeakMiB), high, rd, wr})
+		out.Write([]string{time.Unix(r.EndUnix, 0).Format(time.RFC3339), r.Mode(), fmt.Sprint(r.CPU), fmt.Sprint(r.RAM), r.Screen(), fmt.Sprint(r.TCG), fmt.Sprint(r.VirGL), fmt.Sprint(r.SoftwareRenderer), fmt.Sprint(r.Elapsed), ready, fmt.Sprint(r.MeanCPU), fmt.Sprint(r.PeakCPU), fmt.Sprint(r.PeakMiB), high, rd, wr, fmt.Sprint(r.IOThread)})
 	}
 }

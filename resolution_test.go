@@ -57,3 +57,21 @@ func TestSpeedHint(t *testing.T) {
 		t.Fatal("missing renderer hint")
 	}
 }
+
+func TestVirGLRenderCap(t *testing.T) {
+	c := defaultSettings()
+	c.VirGL720 = true
+	c.Screen = "3840x2160"
+	if c.resolved() != "1280x720" || c.Screen != "3840x2160" {
+		t.Fatal(c)
+	}
+	c.SoftwareGPU = true
+	if c.resolved() != c.Screen {
+		t.Fatal("standard disk changed")
+	}
+	c.SoftwareGPU = false
+	c.Screen = "960x540"
+	if c.resolved() != c.Screen {
+		t.Fatal("upscaled")
+	}
+}

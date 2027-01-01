@@ -15,6 +15,10 @@ with tempfile.TemporaryDirectory() as tmp:
              '-drive','file='+str(user)+',format=qcow2,if=virtio','-qmp','stdio']
     if os.name=='nt':
         command[1:5]=['-L',str(Path(command[0]).parent/'share')]
+    if os.getenv('GBOS_TEST_IOTHREAD'):
+        command[command.index('-drive')+1]='if=none,id=os,format=qcow2,file='+str(user)
+        command.extend(['-device','virtio-blk-pci,drive=os'])
+        assert v.attach_disk_thread(command)
     for loading in (False,True):
         cmd=command.copy()
         state=v.SleepImage(user,tool,cmd,{'RAM':1})

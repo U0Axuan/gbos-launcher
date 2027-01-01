@@ -8,6 +8,7 @@ import (
 )
 
 type runStats struct {
+	IOThread                                 bool
 	Detailed, Resumed                        bool
 	HighSeconds                              int
 	PeakRead, PeakWrite                      float64
@@ -31,7 +32,7 @@ func (s *server) recordRun(t transfer, c settings) error {
 	if !t.VM || s.activeFyde || s.safeRun || t.Samples < 1 {
 		return nil
 	}
-	r := runStats{Detailed: true, Resumed: t.Resumed, HighSeconds: t.HighSeconds, PeakRead: t.PeakRead, PeakWrite: t.PeakWrite, EndUnix: time.Now().Unix(), CPU: c.CPU, RAM: c.RAM, Elapsed: t.Elapsed, ReadySeconds: t.ReadySeconds, Samples: t.Samples, TCG: c.TCG, VirGL: !c.SoftwareGPU, SoftwareRenderer: strings.HasPrefix(t.Renderer, "软件渲染"), MeanCPU: t.MeanCPU, PeakCPU: t.PeakCPU, PeakMiB: t.PeakMiB}
+	r := runStats{IOThread: t.IOThread, Detailed: true, Resumed: t.Resumed, HighSeconds: t.HighSeconds, PeakRead: t.PeakRead, PeakWrite: t.PeakWrite, EndUnix: time.Now().Unix(), CPU: c.CPU, RAM: c.RAM, Elapsed: t.Elapsed, ReadySeconds: t.ReadySeconds, Samples: t.Samples, TCG: c.TCG, VirGL: !c.SoftwareGPU, SoftwareRenderer: strings.HasPrefix(t.Renderer, "软件渲染"), MeanCPU: t.MeanCPU, PeakCPU: t.PeakCPU, PeakMiB: t.PeakMiB}
 	fmt.Sscanf(c.Screen, "%dx%d", &r.Width, &r.Height)
 	runs := append([]runStats{r}, s.recentRuns()...)
 	data, err := json.Marshal(runs[:min(10, len(runs))])
@@ -48,6 +49,9 @@ func (r runStats) String() string {
 	}
 	if !r.VirGL {
 		gpu = "标准盘"
+	}
+	if r.IOThread {
+		gpu += " · 独立 I/O"
 	}
 	if r.SoftwareRenderer {
 		gpu += "（软件渲染）"

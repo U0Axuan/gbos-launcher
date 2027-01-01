@@ -29,7 +29,7 @@ class PowerAndGraphics(unittest.TestCase):
             with patch('shutil.disk_usage',return_value=Mock(free=4*1024**3)):
                 send=Mock()
                 image.start(send)
-                image.receive({'id':'human-monitor-command','return':'device does not support snapshots'},send)
+                image.receive({'id':'sleep-save','return':'device does not support snapshots'},send)
                 self.assertFalse(image.path.exists())
                 self.assertFalse(image.saving)
                 self.assertEqual(send.call_count,1)

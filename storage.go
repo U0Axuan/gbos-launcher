@@ -157,6 +157,8 @@ func (s *server) diagnose() {
 	summary["virgl_user_disk"] = filesExist(s.home, "prepared/userdata-virgl.qcow2")
 	summary["software_graphics"] = s.cfg.SoftwareGPU
 	summary["memory_warning"] = memoryWarning(s.cfg.RAM)
+	summary["disk_thread_requested"] = s.cfg.DiskThread
+	summary["virgl_720_cap"] = s.cfg.VirGL720
 	summary["tcg"] = s.cfg.TCG
 	summary["standard_xsave"] = s.cfg.StandardXSAVE && !s.cfg.TCG
 	summary["audio_disabled"] = s.cfg.NoAudio

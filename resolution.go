@@ -24,10 +24,17 @@ func fitGuest(width, height, dpi int, full bool) string {
 }
 
 func (c settings) resolved() string {
-	if c.Screen != "auto" {
-		return c.Screen
+	size := c.Screen
+	if size == "auto" {
+		size = hostResolution(c.Full)
 	}
-	return hostResolution(c.Full)
+	if c.VirGL720 && !c.SoftwareGPU {
+		var width, height int
+		if n, _ := fmt.Sscanf(size, "%dx%d", &width, &height); n == 2 && (width > 1280 || height > 720) {
+			return "1280x720"
+		}
+	}
+	return size
 }
 
 type resourcePlan struct{ CPU, RAM int }

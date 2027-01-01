@@ -65,14 +65,14 @@ func TestHistoryPanelAndCSV(t *testing.T) {
 	}
 	r := send(&s, "GET", s.host, "/test?ui=performance.csv", "", nil)
 	rows, err := csv.NewReader(strings.NewReader(r.Body.String())).ReadAll()
-	if err != nil || len(rows) != 11 || len(rows[0]) != 16 || rows[1][9] != "" || strings.Contains(r.Body.String(), "SECRET") {
+	if err != nil || len(rows) != 11 || len(rows[0]) != 17 || rows[1][9] != "" || strings.Contains(r.Body.String(), "SECRET") {
 		t.Fatal(rows, err)
 	}
 }
 func TestOldHistory(t *testing.T) {
 	var buf strings.Builder
 	writeRunCSV(&buf, []runStats{{Elapsed: 20}})
-	if !strings.Contains(buf.String(), "旧版记录") || !strings.HasSuffix(buf.String(), ",,,\r\n") {
+	if !strings.Contains(buf.String(), "旧版记录") || !strings.HasSuffix(buf.String(), ",,,false\r\n") {
 		t.Fatal(buf.String())
 	}
 }

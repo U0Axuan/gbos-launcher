@@ -70,18 +70,29 @@ func TestDeviceSaveAndUpgrade(t *testing.T) {
 		t.Fatal("unexpected device defaults")
 	}
 	for _, data := range []url.Values{
-		{"scope": {"hardware"}, "standardxsave": {"on"}, "cpu": {"4"}, "ram": {"5"}, "screen": {"2560x1440"}, "tablet": {"on"}, "rng": {"on"}, "mac": {"02:11:22:33:44:55"}, "nic": {"e1000e"}, "backend": {"sdl"}, "battery": {"on"}},
+		{"scope": {"hardware"}, "virgl720": {"on"}, "diskthread": {"on"}, "standardxsave": {"on"}, "cpu": {"4"}, "ram": {"5"}, "screen": {"2560x1440"}, "tablet": {"on"}, "rng": {"on"}, "mac": {"02:11:22:33:44:55"}, "nic": {"e1000e"}, "backend": {"sdl"}, "battery": {"on"}},
 		{"scope": {"downloads"}, "china": {"on"}},
 	} {
 		data.Set("act", "save")
 		send(&s, "POST", s.host, "/test", "", data)
 		s.loadConfig()
-		if !s.cfg.StandardXSAVE || !s.cfg.Tablet || !s.cfg.RNG || !s.cfg.Battery || s.cfg.NIC != "e1000e" || s.cfg.Backend != "sdl" || s.cfg.MAC != "02:11:22:33:44:55" {
+		if !s.cfg.DiskThread || !s.cfg.VirGL720 || !s.cfg.StandardXSAVE || !s.cfg.Tablet || !s.cfg.RNG || !s.cfg.Battery || s.cfg.NIC != "e1000e" || s.cfg.Backend != "sdl" || s.cfg.MAC != "02:11:22:33:44:55" {
 			t.Fatal(s.cfg, s.status)
 		}
 	}
 	s.cfg.MAC = "ff:ff:ff:ff:ff:ff"
 	if s.cfg.valid() {
 		t.Fatal("broadcast MAC accepted")
+	}
+}
+
+func TestLowResolutionAndGraphicsControls(t *testing.T) {
+	s := server{host: "localhost", token: "test", logDir: filepath.Join(t.TempDir(), "Logs")}
+	s.loadConfig()
+	page := send(&s, "GET", s.host, "/test?tab=settings", "", nil).Body.String()
+	for _, want := range []string{`value="960x540"`, `name="diskthread"`, `name="virgl720"`} {
+		if !strings.Contains(page, want) {
+			t.Fatal(want)
+		}
 	}
 }
