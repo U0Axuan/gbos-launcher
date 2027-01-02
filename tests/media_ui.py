@@ -15,6 +15,7 @@ with sync_playwright() as p:
     assert not page.locator('#hardware [name=microphone]').is_checked()
     assert not page.locator('#hardware [name=cameraid]').input_value()
     print('Preset enabled, no media access by default')
+    page.locator("#discardConfig").click()
     page.evaluate("""window.fetch=async()=>new Response(JSON.stringify({backend:'Missing',devices:[{physical:1,id:'17EF:482F',kind:'cameraid',label:'Lenovo 500 IR Camera',driver:'usbvideo'},{physical:1,id:'17EF:482F',kind:'cameraid',label:'Lenovo 500 RGB Camera',driver:'usbvideo'},{physical:1,id:'8087:0032',kind:'bluetoothid',label:'Bluetooth',driver:'BTHUSB'}]}))""")
     page.locator('#hardware [name=cameraid]').evaluate('e=>e.closest("details").open=true')
     page.locator('#detectUSB').click()
@@ -24,5 +25,9 @@ with sync_playwright() as p:
     page.locator('#usbItems button').last.click()
     assert page.locator('[name=cameraid]').input_value()=='17EF:482F'
     assert page.locator('[name=bluetoothid]').input_value()=='8087:0032'
+    page.locator("#discardConfig").click()
+    assert not page.locator('[name=cameraid]').input_value()
+    assert not page.locator('[name=bluetoothid]').input_value()
+    assert page.locator("#discardConfig").is_hidden()
     print('Camera and Bluetooth selection passed')
     b.close()

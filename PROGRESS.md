@@ -307,3 +307,4 @@ VirGL 新增仅 Vulkan（禁用蓝牙）副本，便于无蓝牙原盘单因素�
 
 ## 2027-01-02 · 0.34.0
 page.html、workbench.js 完成首页快捷入口、进程资源、配置面板导航与撤销、直传分组。ui_preview_test.go 生成模拟状态，tests/workspace_ui.py 覆盖 320 至 1080 像素交互，tests/live_layout.py 覆盖四种尺寸刷新。Go race、vet、Node、Chromium 和 Python 163 项通过。下一步在 Windows 实机检查缩放与保存，继续保留 0.33.3 的 Android 诊断待办。
+补测 USB 自动填入后修正未保存判断与撤销显示，tests/media_ui.py、tests/tools_ui.py、窗口与刷新回归通过。

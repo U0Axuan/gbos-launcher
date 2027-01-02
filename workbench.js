@@ -40,19 +40,16 @@
     if(img && !document.hidden && !img.hasAttribute('src'))img.src=img.dataset.src;
   }
   const hardware = byId('hardware');
-  const savedFields = new WeakMap();
   function updateConfigNote(e) {
     const form = e.target.closest('#config > form');
     if (!form) return;
-    if (!savedFields.has(form)) {
-      const baseline = form.cloneNode(true);
-      baseline.reset();
-      savedFields.set(form,Array.from(baseline.elements,el => [el.value,el.checked]));
-    }
-    const baseline = savedFields.get(form);
-    const dirty = Array.from(form.elements).some((el,i) => {
-      const [value,checked] = baseline[i];
-      return el.value !== value || el.checked !== checked || el.validity?.badInput;
+    const dirty = Array.from(form.querySelectorAll('input,select')).some(el => {
+      if (el.type === 'checkbox') return el.checked !== el.defaultChecked;
+      if (el.tagName === 'SELECT') {
+        const initial = Array.from(el.options).findIndex(option => option.defaultSelected);
+        return el.selectedIndex !== Math.max(0,initial);
+      }
+      return el.value !== el.defaultValue || el.validity.badInput;
     });
     const note = byId('configNote');
     note.textContent = dirty ? '尚未保存' : '下次安装或启动生效';
@@ -72,6 +69,7 @@
     if (e.target.id === 'discardConfig') {
       const form = e.target.form;
       form.reset();
+      byId('usbItems')?.replaceChildren();
       if (byId('undoPlan')) byId('undoPlan').hidden = true;
       if (byId('planNote')) byId('planNote').textContent = '';
       if (byId('smoothPointer')) byId('smoothPointer').textContent = '应用流畅预设 · 720p + 绝对指针';
@@ -448,7 +446,12 @@ document.addEventListener('click',async e=>{
         note.textContent+=' · Windows 原生驱动，QEMU 可能无法接管。请勿直接替换系统驱动。';
       }
       box.append(note);
-      button.onclick=()=>{b.form.elements[item.kind].value=item.id;button.textContent='已填入 '+label+' · '+item.id;};
+      button.onclick=()=>{
+        const input=b.form.elements[item.kind];
+        input.value=item.id;
+        input.dispatchEvent(new Event('change',{bubbles:true}));
+        button.textContent='已填入 '+label+' · '+item.id;
+      };
       box.append(button);
     }
   }catch{box.textContent='无法读取设备，请手动填写 VID:PID';}
