@@ -28,7 +28,7 @@ var workbench []byte
 var assets embed.FS
 var page = template.Must(template.ParseFS(assets, "page.html"))
 
-const title = "GBOS Launcher 0.33.2"
+const title = "GBOS Launcher 0.33.3"
 
 var upstreamFiles = []string{"install.ps1", "Start-Googlebook.bat", "launcher/launch_googlebook.py"}
 
@@ -418,7 +418,7 @@ func (s *server) serve(w http.ResponseWriter, r *http.Request) {
 			s.status = "正在检查本机环境，请稍后重试。"
 		} else if !s.busy {
 			switch r.PostForm.Get("act") {
-			case "clone-bt", "clone-pastel", "safe-launch", "compact", "grow", "expand", "repair", "rollback", "recycle", "purge", "undelete", "snapshot", "backup", "verify", "restore", "import-backup", "fyde", "gpucheck", "virgl", "save", "update", "install", "launch", "migrate":
+			case "clone-bt", "clone-pastel", "clone-vulkan", "safe-launch", "compact", "grow", "expand", "repair", "rollback", "recycle", "purge", "undelete", "snapshot", "backup", "verify", "restore", "import-backup", "fyde", "gpucheck", "virgl", "save", "update", "install", "launch", "migrate":
 				s.manage(r)
 			case "last-good":
 				s.restoreGood()
@@ -517,7 +517,7 @@ func (s *server) serve(w http.ResponseWriter, r *http.Request) {
 			if r.PostForm.Get("inline") != "yes" {
 				dest += "?tab=tasks"
 			}
-		case "adb-repair", "preview", "hide-preview", "clone-bt", "clone-pastel", "safe-launch", "compact", "grow", "expand", "repair", "rollback", "fyde", "gpucheck", "virgl", "migrate", "shutdown", "restart", "update", "prepare", "start":
+		case "adb-repair", "preview", "hide-preview", "clone-bt", "clone-pastel", "clone-vulkan", "safe-launch", "compact", "grow", "expand", "repair", "rollback", "fyde", "gpucheck", "virgl", "migrate", "shutdown", "restart", "update", "prepare", "start":
 			dest += "?tab=tasks"
 		case "speed":
 			dest += "?tab=downloads"

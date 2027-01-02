@@ -105,3 +105,14 @@ class SessionTests(unittest.TestCase):
         self.assertIn('无法',v.trial_hints(['原生库加载阶段'])[0])
         self.assertIn('动态链接',v.trial_hints(['原生库加载阶段','cannot locate symbol'])[0])
         self.assertEqual([],v.trial_hints(['SIGABRT']))
+
+    def test_after_exit_abi(self):
+        shell=Mock(side_effect=[(0,'package:/private/base.apk\npackage:/private/split.apk'),
+                                (0,'primaryCpuAbi=arm64-v8a\nprivate=SECRET'),(0,'x86_64,x86'),(0,'0')])
+        result=' '.join(v.game_environment(shell,'com.supercell.clashroyale','10'))
+        self.assertIn('2 个 APK',result)
+        self.assertIn('不在系统声明',result)
+        self.assertIn('转译库 · 未声明',result)
+        self.assertNotIn('private',result)
+        self.assertNotIn('SECRET',result)
+        self.assertIn('10',shell.call_args_list[0].args)

@@ -102,7 +102,7 @@ class Clone(unittest.TestCase):
 class ManagedClone(unittest.TestCase):
     def test_modes(self):
         from unittest.mock import patch
-        for mode in ('clone-bt','clone-pastel'):
+        for mode in ('clone-bt','clone-pastel','clone-vulkan'):
             with tempfile.TemporaryDirectory() as tmp, patch.object(r.manager,'find_qemu',return_value=Path(tmp)), patch.object(r.manager,'prepare_gpu') as prepare, patch.object(r,'repair') as clone:
                 root=Path(tmp)
                 cfg={'Target':str(root/'dest'),'China':True}
@@ -110,8 +110,8 @@ class ManagedClone(unittest.TestCase):
                 args=clone.call_args.args
                 self.assertEqual(args[1],root/'dest')
                 args[3](root/'stage',args[2])
-                self.assertTrue(prepare.call_args.args[2]['BluetoothID'])
-                self.assertEqual(prepare.call_args.kwargs['pastel'],mode=='clone-pastel')
+                self.assertEqual(prepare.call_args.args[2]['BluetoothID'],mode!='clone-vulkan')
+                self.assertEqual(prepare.call_args.kwargs['pastel'],mode!='clone-bt')
                 self.assertNotIn('BluetoothID',cfg)
 
     def test_clone_before_first_launch_after_upgrade(self):

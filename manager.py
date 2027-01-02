@@ -1455,7 +1455,7 @@ def clone_virgl(root, action, cfg):
         if not tool_dir:
             raise ValueError('未找到新版 QEMU')
     def build(clone, tool):
-        prepare_gpu(clone, tool, dict(cfg,BluetoothID=True), pastel=action=='clone-pastel')
+        prepare_gpu(clone, tool, dict(cfg,BluetoothID=action!='clone-vulkan'), pastel=action in ('clone-pastel','clone-vulkan'))
     begin('clone','正在检查 VirGL 副本来源')
     repair(root,Path(cfg['Target']),tool_dir/'qemu-img.exe',build,report)
 
@@ -1464,7 +1464,7 @@ def run(root, action, cfg):
     for suffix,mode in [('', 'launch'),('-virgl','virgl')]:
         if (root/'prepared'/('userdata'+suffix+'.sleep')).exists() and action not in (mode,'gpucheck'):
             raise ValueError('请先按原图形模式恢复休眠会话，正常关机后再维护磁盘或切换模式')
-    if action in ('clone-bt','clone-pastel'):
+    if action in ('clone-bt','clone-pastel','clone-vulkan'):
         return clone_virgl(root,action,cfg)
     if action=='repair':
         begin('qemu','正在重装校验过的 QEMU')

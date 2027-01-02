@@ -1052,6 +1052,28 @@ def trial_hints(rows):
     return hints
 
 
+def game_environment(shell,pkg,user):
+    import re
+    rows=[]
+    rc,paths=shell('cmd','package','path','--user',user,pkg)
+    if not rc:
+        files=[p for p in paths.splitlines() if p.startswith('package:') and p.endswith('.apk')]
+        if files:
+            rows.append('安装组件 · '+str(len(files))+' 个 APK · 数量不能单独证明分包完整')
+    rc,details=shell('dumpsys','package',pkg)
+    match=re.search(r'\bprimaryCpuAbi=([a-zA-Z0-9_-]{1,32})(?=\s|$)',details) if not rc else None
+    abi=match[1] if match and match[1]!='null' else ''
+    rc,raw=shell('getprop','ro.product.cpu.abilist')
+    supported=[x for x in raw.split(',') if re.fullmatch(r'[a-zA-Z0-9_-]{1,32}',x)] if not rc else []
+    rows.append('游戏主 ABI · '+(abi or '未报告')+' · 系统声明 · '+(', '.join(supported) or '未知'))
+    if abi and supported and abi not in supported:
+        rows.append('应用主 ABI 不在系统声明列表，建议从官方渠道核对适用版本。')
+    if abi.startswith('arm'):
+        rc,bridge=shell('getprop','ro.dalvik.vm.native.bridge')
+        rows.append('ARM 转译库 · '+('未知' if rc else '未声明' if bridge in ('','0') else '已声明，未验证执行能力'))
+    return rows
+
+
 def app_trial(mode,run):
     import re
     pkg={'trialTerminal':'com.android.virtualization.terminal','trialRoyale':'com.supercell.clashroyale'}[mode]
@@ -1097,6 +1119,13 @@ def app_trial(mode,run):
     if not rc:
         reason=trial_exit(history,pkg,user,stamp,local)
         if reason:rows.append(reason)
+    if mode=='trialRoyale':
+        rows.extend(game_environment(shell,pkg,user))
+    elif any('Wayland 渲染器创建失败' in x for x in rows):
+        if any('Vulkan 设备枚举 · 未发现设备' in x for x in rows):
+            rows.append('未枚举到 Vulkan 设备。可在存储与恢复创建 Vulkan 副本并对照复测。')
+        elif any('SwiftShader（软件）' in x for x in rows):
+            rows.append('已枚举到 SwiftShader，不建议重复重建相同副本。请核对 EGL 和 Vulkan 初始化错误。')
     rows.extend(trial_hints(rows))
     return '\n'.join(rows)
 

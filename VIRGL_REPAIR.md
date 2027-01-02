@@ -32,3 +32,7 @@ adb shell dumpsys SurfaceFlinger | Select-String 'GLES:'
 ```
 
 实验副本应显示 mesa、pastel，并枚举出 SwiftShader。命令不可用时记为未知。设备枚举不保证 Wayland 渲染器可用。分别冷启动 Linux 终端和皇室战争，记录能否进入可执行命令的 Linux shell、能否进入游戏主界面。若仍闪退，保留本次启动日志和退出原因。出现异常时关闭副本，切回原目录。
+
+### 0.33.3 单独启用 Vulkan
+
+标准 VirGL 镜像禁用蓝牙时，使用「仅 Vulkan（禁用蓝牙）」即可在独立副本保留 SwiftShader 和 Mesa EGL，同时保持蓝牙服务禁用。需要保留蓝牙服务时仍使用「创建蓝牙 + Vulkan 副本」。新选项仅在启动器内提供。使用前后均需在同一 Android 用户下复测，比较 Vulkan 枚举及本次退出原因。

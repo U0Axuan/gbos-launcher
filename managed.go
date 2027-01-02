@@ -215,7 +215,7 @@ func (s *server) manage(r *http.Request) {
 		s.status = "请先完成标准安装并确认独立用户盘。"
 		return
 	}
-	clone := action == "clone-bt" || action == "clone-pastel"
+	clone := action == "clone-vulkan" || action == "clone-bt" || action == "clone-pastel"
 	if clone && (s.machine().Image != "" || c.SoftwareGPU || !filesExist(s.home, "prepared/base-virgl.qcow2", "prepared/userdata-virgl.qcow2") || f("trust") != "yes") {
 		s.status = "请使用已有 VirGL 用户盘，确认关闭虚拟机并信任构建工具。"
 		return

@@ -261,3 +261,20 @@ class PastelBuild(unittest.TestCase):
                 gpu.gpu_build(root,root/'qemu-img.exe',root,[],lambda *a: None,bluetooth=True,pastel=True)
             self.assertEqual(pack.call_args.kwargs['blobs'],{'keep-bluetooth':b'1','keep-pastel':b'1'})
             self.assertFalse(list(root.iterdir()))
+
+@unittest.skipIf(os.name=='nt','POSIX shell fixture')
+class IsolatedVulkan(unittest.TestCase):
+    def test_vulkan_without_bluetooth(self):
+        import gpu_builder as gpu
+        with tempfile.TemporaryDirectory() as tmp:
+            root=Path(tmp)
+            for folder in ('lib64/hw','etc/init','etc/vintf/manifest','etc/permissions'):
+                (root/folder).mkdir(parents=True)
+            (root/'build.prop').write_text('ro.hardware.egl=angle\nro.hardware.vulkan=intel\n')
+            (root/'keep-pastel').touch()
+            (root/'lib64/hw/vulkan.pastel.so').write_bytes(b'fixture')
+            script=gpu.GPU_INIT.split(b'test -s lib64/libgallium_dri.so\n',1)[1].split(b'cd /work\n',1)[0]
+            subprocess.run(['sh','-eu'],cwd=root,input=script.replace(b'/keep-',b'keep-'),check=True)
+            self.assertIn('ro.hardware.vulkan=pastel',(root/'build.prop').read_text())
+            self.assertIn('unavailable-feature',(root/'etc/permissions/android.hardware.bluetooth.xml').read_text())
+            self.assertEqual((root/'etc/init/bluetooth-service-desktop.rc').read_bytes(),b'')
