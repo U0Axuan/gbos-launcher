@@ -236,6 +236,31 @@ progress::-webkit-progress-value{background:#396ff0;border-radius:6px}
 progress:indeterminate{background-image:linear-gradient(90deg,transparent,#598aff,transparent);background-repeat:no-repeat;background-size:45% 100%;animation:scan 1.8s ease-in-out infinite alternate}
 @keyframes scan{from{background-position:0 0}to{background-position:100% 0}}
 @media(prefers-reduced-motion:reduce){progress:indeterminate{animation:none;background-position:center}}
+.hero.machine{background:radial-gradient(ellipse at 85% 130%,#366cce,transparent 60%),linear-gradient(115deg,#14284e,#234f96);border-radius:16px}
+.machine .device{border:1px solid #ffffff35;background:#ffffff12}
+.shortcuts{display:grid;gap:12px;grid-template-columns:repeat(4,minmax(0,1fr));margin:18px 0 14px}
+.shortcuts a{display:grid;gap:5px;align-content:start;padding:17px 14px;border-radius:14px;border:1px solid var(--edge,#dce3ef);background:var(--surface,#fff);color:var(--fg,#192d50);text-decoration:none}
+.shortcuts svg{box-sizing:content-box;width:21px;height:21px;border-radius:10px;padding:8px;stroke:currentColor;stroke-width:1.7;stroke-linecap:round;stroke-linejoin:round;fill:none;color:#3163cd;background:#3675e515;margin-bottom:7px}
+.shortcuts a:nth-child(2) svg{color:#7552c3;background:#9163ed19}
+.shortcuts a:nth-child(3) svg{color:#087970;background:#15aba019}
+.shortcuts a:nth-child(4) svg{color:#ad5515;background:#f397341c}
+.shortcuts a:hover,.shortcuts a:focus-visible{border-color:#628af4;box-shadow:0 4px 15px #234b9815}
+.shortcuts a:active{background:var(--canvas,#eef4ff)}
+.spec.resources{display:grid;grid-template-columns:1fr 1fr;gap:10px;font-variant-numeric:tabular-nums}
+.resources.spec div{border:0;padding:0;min-width:0}
+.resources b{display:block;font-size:17px}
+#direct label{border-radius:12px;background:var(--canvas,#f5f8ff)}
+#direct h4{margin-bottom:6px}
+#direct [role=status]:not(:empty){padding:10px;border-left:3px solid #668bf5;overflow-wrap:anywhere}
+#hardware{scroll-padding-top:116px}
+.jump{display:flex;position:sticky;top:56px;z-index:1;gap:4px;padding:6px 0;background:var(--surface,#f6f8fd)}
+.jump button{flex:auto;font-size:13px;padding:6px 3px;white-space:nowrap}
+#configNote.dirty{font-weight:bold;color:var(--accent,#204eb5)}
+@media(prefers-color-scheme:dark){.shortcuts a svg{filter:brightness(1.7)}}
+@media(max-width:899px){.bar nav .storageNav{display:flex}}
+@media(max-width:700px){.shortcuts{grid-template-columns:1fr 1fr;gap:8px}.shortcuts a{padding:12px}.shortcuts svg{margin:0}}
+@media(max-width:440px){body.native .bar nav a,body .bar nav a{padding-inline:5px;font-size:13px}.jump button{font-size:12px}}
+@media(max-height:430px){.jump{position:static}#hardware{scroll-padding-top:64px}}
 </style></head><body data-probing="{{.Probing}}" data-poll="{{if or .Probing .Busy .Checking .Testing}}yes{{end}}" data-busy="{{.Busy}}" data-vm="{{.Task.PID}}" data-direct="{{.Task.ADBDirect}}" data-tab="{{.Tab}}">
 
 <div class="bar"><div class="logo"><svg viewBox="0 0 36 36"><rect width="36" height="36" rx="11" fill="#305ee5"/><path d="M7 13 18 7l11 6-11 6z" fill="white"/><path d="m7 18 11 6 11-6M7 23l11 6 11-6" fill="none" stroke="#b4ddff" stroke-width="2.3"/></svg>GBOS Launcher</div>
@@ -331,7 +356,7 @@ progress:indeterminate{background-image:linear-gradient(90deg,transparent,#598af
 {{if not .Config.Offline}}<form class="row" method="post" action="{{.Path}}"><button name="act" value="folder-quick">选择文件夹并只读共享…</button></form>{{end}}
 <div class="between line"><a href="{{.Path}}?tab=share">临时互传</a><small>{{if .Sharing}}已开启{{else}}未开启{{end}}</small></div></section>
 <section><div class="between"><h2>运行概况</h2><a data-panel="activity" href="{{.Path}}?tab=tasks">详细信息 →</a></div>
-{{if .Task.Sampled}}<div class="between line">主机 CPU 占比<b>{{.Task.CPUPercent}}%</b></div><div class="between line">常驻内存<b>{{.Task.Resident}} MiB</b></div>{{else}}<p>正在等待进程采样。</p>{{end}}</section></div>
+{{if .Task.Sampled}}<div class="spec resources"><div><small>主机 CPU 占比</small><b>{{.Task.CPUPercent}}%</b></div><div><small>常驻内存</small><b>{{.Task.Resident}} MiB</b></div><div><small>读取 MiB/s</small><b>{{.Task.Reads}}</b></div><div><small>写入 MiB/s</small><b>{{.Task.Writes}}</b></div></div>{{else}}<p>正在等待进程采样。</p>{{end}}</section></div>
 {{if .Task.DataUsage}}<p>Android /data · 开机时{{.Task.DataUsage}}</p>{{end}}<small>{{if .Task.Renderer}}{{.Task.Renderer}}{{else}}实际渲染器尚未确认。{{end}}</small>
 {{else if and .Machine.Image (not .Busy)}}
 <section class="fyde-guide"><h2>{{if .FydeDisk}}如何进入系统{{else}}安装 FydeOS{{end}}</h2>
@@ -343,8 +368,13 @@ progress:indeterminate{background-image:linear-gradient(90deg,transparent,#598af
 <section><div class="between"><div><h2>安装镜像</h2><p>{{if eq .Machine.Image "official:iris"}}官网 · Intel 23.2{{else if eq .Machine.Image "official:apu"}}官网 · AMD 23.2{{else}}{{.Machine.Image}}{{end}}</p></div><button type="button" id="editImage" data-image="{{.Machine.Image}}" data-id="{{.Machine.ID}}">更换来源…</button></div>
 <form class="line row" method="post" action="{{.Path}}"><input type="hidden" name="trust" value="yes"><input type="hidden" name="fydeMode" value="live"><button name="act" value="launch">获取并试用</button><small>只想看看系统？试用不会挂载系统盘，退出后不保存。</small></form></section>
 {{else if and .Installed (not .Busy)}}
-<div class="grid"><section><a class="linkcard" data-panel="hardware" href="{{.Path}}?tab=settings"><h2>虚拟机配置 →</h2><p>处理器、内存、显示和实验性图形加速</p></a></section>
-<section><a class="linkcard" href="{{.Path}}?tab=storage"><h2>存储与恢复 →</h2><p>可用 {{.Space}}　·　迁移、快照和独立备份</p></a></section></div>
+<div class="shortcuts">
+<a data-panel="hardware" href="{{.Path}}?tab=settings"><svg aria-hidden="true" viewBox="0 0 24 24"><path d="M3 7h4m4 0h10M3 17h10m4 0h4M7 4h4v6H7zM13 14h4v6h-4z"/></svg><strong>虚拟机配置</strong><small>处理器、内存与显示</small></a>
+<a  href="{{.Path}}?tab=storage"><svg aria-hidden="true" viewBox="0 0 24 24"><path d="M3 13l3-9h12l3 9v6H3zM3 13h18M7 16h2"/></svg><strong>存储与恢复</strong><small>快照、迁移与备份</small></a>
+<a  href="{{.Path}}?tab=folders"><svg aria-hidden="true" viewBox="0 0 24 24"><path d="M3 5h7l2 3h9v11H3zM9 13h6m-3-3v6"/></svg><strong>共享文件夹</strong><small>管理主机目录与权限</small></a>
+<a  href="{{.Path}}?tab=share"><svg aria-hidden="true" viewBox="0 0 24 24"><path d="M3 8h17l-4-4m5 12H4l4 4"/></svg><strong>临时互传</strong><small>发送和接收文件</small></a>
+</div>
+{{if and .Space (ne .Space "无法读取")}}<small>主机可用空间 · {{.Space}}</small>{{end}}
 {{end}}</div>
 {{if and .Installed (not .Busy) (not .Machine.Image) (not .Sleeping)}}<details><summary>启动恢复</summary><form class="row" method="post" action="{{.Path}}"><input type="hidden" name="trust" value="yes"><button name="act" value="safe-launch">本次安全启动</button><button name="act" value="last-good">恢复上次成功配置</button></form><small>安全启动保留所选盘和 CPU 加速方式，降低分辨率、核心和内存，关闭网络、音频和附加设备。</small></details>{{end}}
 
@@ -434,7 +464,7 @@ progress:indeterminate{background-image:linear-gradient(90deg,transparent,#598af
 {{else if eq .Tab "share"}}
 {{if and .Task.VM (or .Task.ADBDirect (and .Config.DirectFiles (not .Task.ADBStatus))) (not .Fyde) (not .Safe)}}
 <section><h2>直传到 Android</h2><p>拖放到下方区域，或选择单个文件（最大 32 MiB）。打开「文件 → 内部存储 → Download → GBOS」查看。旧版文件在 Download 根目录，名称带数字前缀。</p>
-<form id="direct" action="{{.Path}}?ui=direct&amp;pid={{.Task.PID}}" method="post" enctype="multipart/form-data"><label style="padding:16px;border:1px dashed var(--edge);display:block">选择文件<input type="file" required name="file"></label><div class="row"><button class="primary">发送并校验</button><button type="submit" id="installAPK" disabled>安装 APK…</button><button type="submit" id="installTools" formnovalidate>安装 Guest Tools 0.6…</button><button type="submit" id="frames" formnovalidate>测前台游戏帧率</button><button type="submit" id="foreground" formnovalidate>前台应用兼容性</button><button type="submit" id="androidReport" formnovalidate>应用与外设诊断</button><button type="submit" id="trialTerminal" formnovalidate>复测 Linux 终端…</button><button type="submit" id="trialRoyale" formnovalidate>复测皇室战争…</button><button type="submit" id="androidConsole" formnovalidate>Android 命令行</button><button type="button" id="saveReport" hidden>保存诊断</button></div><p role="status"></p></form></section>
+<form id="direct" action="{{.Path}}?ui=direct&amp;pid={{.Task.PID}}" method="post" enctype="multipart/form-data"><label style="padding:16px;border:1px dashed var(--edge);display:block">选择文件 · 最大 32 MiB<input type="file" required name="file"></label><div class="row"><button class="primary">发送并校验</button><button type="submit" id="installAPK" disabled>安装 APK…</button><button type="submit" id="installTools" formnovalidate>安装 Guest Tools 0.6…</button></div><h4 class="line">性能与兼容性</h4><div class="row"><button type="submit" id="androidConsole" formnovalidate>Android 命令行</button><button type="submit" id="frames" formnovalidate>测前台游戏帧率</button><button type="submit" id="foreground" formnovalidate>前台应用兼容性</button><button type="submit" id="androidReport" formnovalidate>应用与外设诊断</button></div><h4 class="line">冷启动复测 · 将重启对应应用</h4><div class="row"><button type="submit" id="trialTerminal" formnovalidate>复测 Linux 终端…</button><button type="submit" id="trialRoyale" formnovalidate>复测皇室战争…</button></div><p role="status"></p><button type="button" id="saveReport" hidden>保存诊断</button></form></section>
 {{else if and (not .Machine.Image) (not (or .Task.ADBDirect (and .Config.DirectFiles (not .Task.ADBStatus))))}}<small>{{if .Task.VM}}打开「活动」点「本次启用 ADB」或「修复 ADB」，授权后可直接传文件。{{else}}在「虚拟机配置 → Android 增强与磁盘」可开启 ADB 文件直传。{{end}}</small>{{end}}
 {{if not .Machine.Image}}<details><summary>安装 Android 增强工具</summary><p>开启临时互传后，在客体浏览器打开下方地址，选择下载 Guest Tools。安装后输入同一地址。可手动双向传递文字，也可在 Android 输入法设置中启用「GBOS 电脑输入」插入电脑发送的中文。连接限时 10 分钟。</p></details>
 {{end}}{{if .Exchange.Endpoint}}<section class="shelf"><div class="between"><h2>在客体浏览器或 Guest Tools 打开</h2><span class="pill ok">{{.Exchange.Until}} 到期</span></div>
@@ -574,8 +604,15 @@ progress:indeterminate{background-image:linear-gradient(90deg,transparent,#598af
 
 <div class="panel" id="hardware" role="dialog" aria-modal="true" aria-label="虚拟机配置" {{if ne .Tab "settings"}}hidden{{end}}><div class="between"><h2>虚拟机配置</h2><a class="btn" data-close href="{{.Path}}">关闭</a></div>
 <div id="config">
+<nav class="jump" aria-label="配置分组">
+<button type="button" data-jump="cores">硬件</button>
+<button type="button" data-jump="displayOptions">显示</button>
+{{if not .Machine.Image}}<button type="button" data-jump="devices">网络与外设</button>
+<button type="button" data-jump="androidOptions">增强</button>{{end}}
+{{if and .Installed (not .Busy)}}<button type="button" data-jump="accelInfo">诊断</button>{{end}}
+</nav>
 <form method="post" action="{{.Path}}"><fieldset {{if .Busy}}disabled{{end}}>
-<input type="hidden" name="scope" value="hardware"><section><h2>虚拟硬件</h2><p>首次使用请保留默认设置。修改后点底部「保存设置」，下次开机生效。至少给 Windows 留一半内存和处理器。</p>
+<input type="hidden" name="scope" value="hardware"><section id="cores"><h2>虚拟硬件</h2><p>首次使用请保留默认设置。修改后点底部「保存设置」，下次开机生效。至少给 Windows 留一半内存和处理器。</p>
 <div class="grid"><label>处理器核心数<input type="number" min="1" max="32" name="cpu" value="{{.Config.CPU}}" required></label><label>内存大小（GB）<input type="number" min="2" max="64" name="ram" value="{{.Config.RAM}}" required></label></div>
 {{if not .Machine.Image}}
 {{if not .HasBase}}<label>Android 数据分区 · 仅首次安装<select name="datasize"><option value="16" {{if eq .Config.InitialGiB 16}}selected{{end}}>16 GiB（默认）</option><option value="32" {{if eq .Config.InitialGiB 32}}selected{{end}}>32 GiB</option><option value="64" {{if eq .Config.InitialGiB 64}}selected{{end}}>64 GiB</option><option value="128" {{if eq .Config.InitialGiB 128}}selected{{end}}>128 GiB</option><option value="256" {{if eq .Config.InitialGiB 256}}selected{{end}}>256 GiB</option></select></label>
@@ -584,7 +621,7 @@ progress:indeterminate{background-image:linear-gradient(90deg,transparent,#598af
 <label><input type="checkbox" name="virgl720" {{if .Config.VirGL720}}checked{{end}}> VirGL 限制渲染分辨率至 720p</label><small>降低高分屏的渲染负担，保留原分辨率设置。软件图形模式不受影响。</small>
 <label><input type="checkbox" name="diskthread" {{if .Config.DiskThread}}checked{{end}}> VirtIO 系统盘独立 I/O 线程（实验）</label><small>将支持的磁盘请求从 QEMU 主循环分离，未识别的设备保留原配置。重启后在活动中确认。</small>
 <label><input type="checkbox" name="softwaregpu" {{if .Config.SoftwareGPU}}checked{{end}}> 切换到软件图形（仅排障）</label><small>默认启动 VirGL。仅在加速不可用或需要访问旧标准盘时切换。两个用户盘独立，保存后快照和备份随所选模式切换。</small>
-{{end}}<label>显示后端<select name="backend"><option value="">自动选择</option><option value="sdl" {{if eq .Config.Backend "sdl"}}selected{{end}}>SDL</option><option value="gtk" {{if eq .Config.Backend "gtk"}}selected{{end}}>GTK</option></select></label>
+{{end}}<label id="displayOptions">显示后端<select name="backend"><option value="">自动选择</option><option value="sdl" {{if eq .Config.Backend "sdl"}}selected{{end}}>SDL</option><option value="gtk" {{if eq .Config.Backend "gtk"}}selected{{end}}>GTK</option></select></label>
 <label><input type="checkbox" name="tcg" {{if .Config.TCG}}checked{{end}}> 使用较慢的 CPU 兼容模式（TCG）</label><small>遇到 init 非法指令或 AVX 异常时可尝试。启动和运行会明显变慢，关闭后恢复 WHPX。</small>
 {{if .Machine.Image}}
 <input type="hidden" name="screen" value="auto">
@@ -603,7 +640,7 @@ progress:indeterminate{background-image:linear-gradient(90deg,transparent,#598af
 <label><input type="checkbox" name="noaudio" {{if .Config.NoAudio}}checked{{end}}> 关闭虚拟声卡</label><small>标准镜像由 CPU 渲染。TCG 下可尝试 960×540 并关闭声卡，虚拟机将没有声音。</small>
 <label><input type="checkbox" name="full" {{if .Config.Full}}checked{{end}}>启动时进入全屏</label><small id="resolution" data-window="{{.WindowResolution}}" data-full="{{.FullResolution}}">下次启动预计使用 {{.Display}}</small></section>
 <label><input type="checkbox" name="nested" {{if .Config.Nested}}checked{{end}}> Linux 终端嵌套虚拟化（实验）</label><small>仅用于 WHPX。关机后开启，再检查 Android 诊断中的 /dev/kvm。若开机异常，请关机取消此选项。无法保证客体内核支持。</small>
-<details><summary>网络与外设</summary>
+<details id="devices"><summary>网络与外设</summary>
 <label><input type="checkbox" name="autoshare" {{if .Config.AutoShare}}checked{{end}}> GBOS 启动时只读共享收藏目录</label><small>Guest Tools 配对一次即可。手动使用 WebDAV 时每次生成新密码。</small>
 <label><input type="checkbox" name="offline" {{if .Config.Offline}}checked{{end}}> 离线运行（断开虚拟网卡）</label>
 <label>网卡型号<select name="nic"><option value="">VirtIO（推荐）</option><option value="e1000e" {{if eq .Config.NIC "e1000e"}}selected{{end}}>Intel E1000e</option><option value="rtl8139" {{if eq .Config.NIC "rtl8139"}}selected{{end}}>Realtek RTL8139</option></select></label>
@@ -620,12 +657,14 @@ progress:indeterminate{background-image:linear-gradient(90deg,transparent,#598af
 <label><input type="checkbox" name="localtime" {{if .Config.LocalTime}}checked{{end}}> 硬件时钟使用本地时间（默认 UTC）</label>
 <label>只读光盘 · 本机 ISO 路径<input name="iso" value="{{.Config.ExtraISO}}" placeholder="留空即弹出"></label>
 </details>
-<details><summary>Android 增强与磁盘</summary><label><input type="checkbox" name="directfiles" {{if (or .Task.ADBDirect (and .Config.DirectFiles (not .Task.ADBStatus)))}}checked{{end}}> 文件直传与 APK 安装（ADB）</label><small>仅在可信电脑开启，需客体开放并授权 ADB。文件暂存于本机，传输后清理。授权后自动同步已安装的 Tools，保留旧版和数据。</small><label><input type="checkbox" name="renderer" {{if .Config.ProbeRenderer}}checked{{end}}> 读取渲染器及存储（需要授权 ADB）</label><small>使用下方同一套平台工具与本机端口，查看活动页的 SurfaceFlinger 报告。</small>
+<details id="androidOptions"><summary>Android 增强与磁盘</summary><label><input type="checkbox" name="directfiles" {{if (or .Task.ADBDirect (and .Config.DirectFiles (not .Task.ADBStatus)))}}checked{{end}}> 文件直传与 APK 安装（ADB）</label><small>仅在可信电脑开启，需客体开放并授权 ADB。文件暂存于本机，传输后清理。授权后自动同步已安装的 Tools，保留旧版和数据。</small><label><input type="checkbox" name="renderer" {{if .Config.ProbeRenderer}}checked{{end}}> 读取渲染器及存储（需要授权 ADB）</label><small>使用下方同一套平台工具与本机端口，查看活动页的 SurfaceFlinger 报告。</small>
 <label><input type="checkbox" name="battery" {{if .Config.Battery}}checked{{end}}> 模拟接电与满电（实验）</label><small>开启后自动下载并校验 Google 平台工具，需要客体开启 ADB 并授权。仅转发至本机随机端口，虚拟机退出后关闭。模拟值不代表主机电量，重启客体并关闭本选项可恢复。</small>
 <label><input type="checkbox" name="discard" {{if .Config.Discard}}checked{{end}}> 临时运行，关机或重启丢弃本次磁盘写入</label>
 </details>
-{{end}}<div class="row"><button class="primary" name="act" value="save">保存设置</button><small>{{if .Busy}}任务结束后可修改{{else}}下次安装或启动生效{{end}}</small></div></fieldset></form>
-{{if and .Installed (not .Busy)}}<section><h3>加速诊断</h3>{{if .RecentRuns}}
+{{end}}<div class="row"><button class="primary" name="act" value="save" title="Ctrl + S">保存设置</button>
+<button type="button" id="discardConfig" hidden>撤销更改</button>
+<small role="status" id="configNote">{{if .Busy}}任务结束后可修改{{else}}下次安装或启动生效{{end}}</small></div></fieldset></form>
+{{if and .Installed (not .Busy)}}<section id="accelInfo"><h3>加速诊断</h3>{{if .RecentRuns}}
 <h4>性能对比</h4><p>{{.RunComparison}}</p>
 <div class="row"><a class="btn" download="GBOS-performance.csv" href="{{.Path}}?ui=performance.csv">导出 CSV</a><small>仅当前实例，最近 {{len .RecentRuns}} 次</small></div>
 {{range $i,$run := .RecentRuns}}<details><summary>{{.Mode}} · {{.String}}</summary>

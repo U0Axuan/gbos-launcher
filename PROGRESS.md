@@ -304,3 +304,6 @@ Python 158 项、Go 全量与 vet、Node 检查通过。Linux QEMU 10.0.13 TCG �
 ## 2027-01-02 · 0.33.3
 
 VirGL 新增仅 Vulkan（禁用蓝牙）副本，便于无蓝牙原盘单因素对照。游戏冷启动即使进程消失也会核查包架构和 APK 数量。Python 163 项、Go 竞态、vet、JS 与 QEMU 独立 I/O 测试通过。构建脚本组合使用模拟厂商分区验证，未在用户镜像验证。暂停实机排查，等待终端与游戏复测输出。下一步按终端 Vulkan 枚举区分驱动缺失与初始化失败，按游戏 ABI 和动态链接证据判断。无 Release。
+
+## 2027-01-02 · 0.34.0
+page.html、workbench.js 完成首页快捷入口、进程资源、配置面板导航与撤销、直传分组。ui_preview_test.go 生成模拟状态，tests/workspace_ui.py 覆盖 320 至 1080 像素交互，tests/live_layout.py 覆盖四种尺寸刷新。Go race、vet、Node、Chromium 和 Python 163 项通过。下一步在 Windows 实机检查缩放与保存，继续保留 0.33.3 的 Android 诊断待办。

@@ -39,6 +39,53 @@
     const img=document.querySelector('#activity:not([hidden]) img[data-frame]');
     if(img && !document.hidden && !img.hasAttribute('src'))img.src=img.dataset.src;
   }
+  const hardware = byId('hardware');
+  const savedFields = new WeakMap();
+  function updateConfigNote(e) {
+    const form = e.target.closest('#config > form');
+    if (!form) return;
+    if (!savedFields.has(form)) {
+      const baseline = form.cloneNode(true);
+      baseline.reset();
+      savedFields.set(form,Array.from(baseline.elements,el => [el.value,el.checked]));
+    }
+    const baseline = savedFields.get(form);
+    const dirty = Array.from(form.elements).some((el,i) => {
+      const [value,checked] = baseline[i];
+      return el.value !== value || el.checked !== checked || el.validity?.badInput;
+    });
+    const note = byId('configNote');
+    note.textContent = dirty ? '尚未保存' : '下次安装或启动生效';
+    note.classList.toggle('dirty',dirty);
+    byId('discardConfig').hidden = !dirty;
+  }
+  hardware.addEventListener('input',updateConfigNote);
+  hardware.addEventListener('change',updateConfigNote);
+  hardware.addEventListener('click',e => {
+    const dest = e.target.dataset.jump;
+    if (dest) {
+      const target = byId(dest);
+      if (target.matches('details')) target.open = true;
+      target.scrollIntoView({block:'start'});
+      target.querySelector('summary,input:enabled,select:enabled,button:enabled')?.focus({preventScroll:true});
+    }
+    if (e.target.id === 'discardConfig') {
+      const form = e.target.form;
+      form.reset();
+      if (byId('undoPlan')) byId('undoPlan').hidden = true;
+      if (byId('planNote')) byId('planNote').textContent = '';
+      if (byId('smoothPointer')) byId('smoothPointer').textContent = '应用流畅预设 · 720p + 绝对指针';
+      previewDisplay();
+      updateConfigNote(e);
+      form.querySelector('[value=save]').focus();
+    }
+  });
+  document.addEventListener('keydown',e => {
+    if (hardware.hidden || !e.ctrlKey || e.key.toLowerCase() !== 's') return;
+    e.preventDefault();
+    const save = hardware.querySelector('button[value=save]:enabled');
+    if (save && !e.repeat) save.form.requestSubmit(save);
+  });
   let opener;
   function show(name) {
     for (const p of panels) p.hidden = p.id !== name;
