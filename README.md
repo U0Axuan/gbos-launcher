@@ -1,5 +1,19 @@
 # GBOS Launcher 0.34.0 · Windows x64 正式版
 
+GBOS Launcher 是 Windows 上的图形化虚拟机管理工具，提供安装向导、多实例管理、快照备份、文件互传和运行诊断。
+
+## 上游项目与致谢
+
+### [ArtemPozharov / gbos-win-whpx](https://github.com/ArtemPozharov/gbos-win-whpx)
+
+感谢 **ArtemPozharov** 和上游贡献者，让 Googlebook OS（Android 17 桌面系统）能够在 Windows 上通过 QEMU 和 Windows Hypervisor Platform（WHPX）运行。
+
+GBOS Launcher 在安装 Googlebook OS 时获取上游的安装脚本、镜像准备工具和启动脚本。你在界面中点击「启动虚拟机」时，启动器会将所选配置传给上游的 `launch_googlebook.py`。
+
+[阅读上游技术说明](https://github.com/ArtemPozharov/gbos-win-whpx#readme) · [查看上游提交](https://github.com/ArtemPozharov/gbos-win-whpx/commits/HEAD/) · [反馈启动器问题](https://github.com/U0Axuan/gbos-launcher/issues)
+
+也感谢 [QEMU](https://www.qemu.org/) 提供虚拟化与磁盘工具，[7-Zip](https://www.7-zip.org/) 提供解压工具，以及 [go-webview2](https://github.com/jchv/go-webview2) 和 [go-winloader](https://github.com/jchv/go-winloader) 为 Windows 桌面界面提供支持。相关许可见 [第三方声明](THIRD_PARTY.txt)。
+
 ## 0.34.0
 
 关机后从首页直达配置、存储与恢复、共享文件夹和临时互传。运行时可查看 CPU、内存和进程读写速率。

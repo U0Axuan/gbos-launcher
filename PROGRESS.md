@@ -311,3 +311,6 @@ page.html、workbench.js 完成首页快捷入口、进程资源、配置面板�
 
 ## 2027-01-02 · 正式发布 v0.34.0
 基于 1b0e0b8，校验版本、签名包和 Guest Tools。发布任务回下载核对 SHA-256，结果见 GitHub Actions 的 publish-0340-stable。
+
+## 2027-01-02 · 上游致谢
+核对 manager.py 的 REPO、CORE、启动参数和上游 README，补充项目分工及第三方声明链接。v0.34.0 发布任务 53223459905 已通过，Latest 与三项附件已核验。
