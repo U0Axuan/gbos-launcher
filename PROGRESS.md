@@ -296,3 +296,7 @@ Python 158 项、Go 全量与 vet、Node 检查通过。Linux QEMU 10.0.13 TCG �
 ## 2027-01-02 · 0.33.1
 
 修正多个 SurfaceView 存在时对过期图层的选择。Python 159 项通过，Go 常规测试通过。新增独立磁盘线程和休眠集成测试到发布流程。发布确认以 GitHub Actions 和 Release 实际结果为准。
+
+## 2027-01-02 · 0.33.2
+
+保留原休眠文件格式，用与休眠键绑定的显示信息恢复新会话。应用复测检查当前用户、UID、PID 和进程名，区分动态链接证据及 Wayland 初始化失败。Python 161 项、Go 常规及竞态、vet、JS 检查、两组 QEMU TCG 跨进程恢复通过。未证明 Android 闪退消失。未创建新 Release。

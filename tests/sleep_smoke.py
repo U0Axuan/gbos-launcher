@@ -21,7 +21,7 @@ with tempfile.TemporaryDirectory() as tmp:
         assert v.attach_disk_thread(command)
     for loading in (False,True):
         cmd=command.copy()
-        state=v.SleepImage(user,tool,cmd,{'RAM':1})
+        state=v.SleepImage(user,tool,cmd,{'RAM':1,'Screen':'1280x720'})
         assert state.loading==loading
         with subprocess.Popen(cmd,stdin=subprocess.PIPE,stdout=subprocess.PIPE,bufsize=0) as proc:
             timer=threading.Timer(25,proc.kill)
@@ -46,6 +46,9 @@ with tempfile.TemporaryDirectory() as tmp:
             try:
                 assert v.monitor(proc,control,d/'serial',report,sleep=state)=='saved'
                 assert not loading and state.present()
+                import json
+                meta=json.loads(state.display_path.read_text())
+                assert meta['Screen']=='1280x720' and meta['Key']==state.path.read_text()
                 try:
                     v.SleepImage(user,tool,command+['-no-reboot'],{})
                 except ValueError:

@@ -141,6 +141,9 @@ class SleepImage:
     def __init__(self,user,tool,cmd,hardware):
         import re
         self.path=user.with_suffix('.sleep')
+        self.display_path=user.with_suffix('.sleep-display.json')
+        self.screen=hardware.get('Screen','')
+        self.backend=cmd[cmd.index('-display')+1].split(',')[0] if '-display' in cmd else ''
         self.user=user
         self.tool=tool
         self.loading=self.path.exists()
@@ -178,6 +181,15 @@ class SleepImage:
         if shutil.disk_usage(self.user.parent).free < self.required:
             self.notice='保存休眠需要至少内存容量加 1 GiB 的可用空间'
             return
+        # Keep the original key file readable by earlier launchers.
+        if self.screen:
+            with tempfile.TemporaryDirectory(dir=self.user.parent) as tmp:
+                meta=Path(tmp)/'display.json'
+                with meta.open('x',encoding='utf-8') as stream:
+                    json.dump(dict(Key=self.key,Screen=self.screen,Backend=self.backend),stream)
+                    stream.flush()
+                    os.fsync(stream.fileno())
+                meta.replace(self.display_path)
         with self.path.open('x') as f:
             f.write(self.key)
             f.flush()
@@ -1009,6 +1021,37 @@ def trial_exit(history,pkg,user,stamp,local):
     return ''
 
 
+def trial_process(shell,pkg,user):
+    rc,pids=shell('pidof',pkg)
+    if rc==1 and not pids:
+        return '采样时未找到主进程'
+    if rc or not pids:
+        return '进程状态未知 · ADB 超时或执行失败'
+    candidates=set(pids.split())
+    rc,listing=shell('ps','-A','-o','UID,PID,NAME')
+    if not rc:
+        for row in listing.splitlines():
+            fields=row.split()
+            if len(fields)!=3:
+                continue
+            uid,pid,name=fields
+            if pid in candidates and name==pkg and uid.isdecimal() and int(uid)//100000==int(user):
+                return '采样时当前用户主进程仍在，需确认界面可用'
+    return '进程状态未知 · 存在同名进程，无法确认属于当前用户'
+
+
+def trial_hints(rows):
+    evidence=' '.join(rows)
+    hints=[]
+    if 'Wayland 渲染器创建失败' in evidence:
+        hints.append('Wayland 初始化失败。请在独立兼容性副本中复测 EGL 和 Vulkan，KVM 节点存在不代表图形初始化成功。')
+    if 'wrong ELF class' in evidence or 'cannot locate symbol' in evidence:
+        hints.append('检测到动态链接错误，请核对应用分包、系统 ABI 和原生库版本。')
+    elif '原生库加载阶段' in evidence:
+        hints.append('仅定位到原生库加载阶段，无法由此确定是架构不兼容还是应用自身退出。')
+    return hints
+
+
 def app_trial(mode,run):
     import re
     pkg={'trialTerminal':'com.android.virtualization.terminal','trialRoyale':'com.supercell.clashroyale'}[mode]
@@ -1042,9 +1085,10 @@ def app_trial(mode,run):
     rc,out=shell('am','start','-S','-W','--user',user,'-n',component,timeout=16)
     rows.append('已发起冷启动' if not rc and 'Status: ok' in out else '启动未确认，检查本次退出记录')
     time.sleep(10)
-    rc,pids=shell('pidof',pkg)
-    rows.append('采样时主进程仍在，需确认界面可用' if not rc and pids else
-                '采样时未找到主进程' if rc==1 and not pids else '进程状态未知 · ADB 超时或执行失败' if rc==-1 else '进程状态未知')
+    rc,current=shell('am','get-current-user')
+    if rc or current!=user:
+        return '复测期间无法确认原 Android 用户，已停止读取应用信息'
+    rows.append(trial_process(shell,pkg,user))
     rc,logs=shell('logcat','-b','crash','-d','-T',stamp,'-v','threadtime')
     targets=[x for x in crash_groups(logs,limit=None) if x.startswith((pkg+' · ',pkg+':'))] if not rc else []
     rows.extend(targets or ['本次未采集到目标崩溃栈' if not rc else '无法读取崩溃缓冲区'])
@@ -1053,6 +1097,7 @@ def app_trial(mode,run):
     if not rc:
         reason=trial_exit(history,pkg,user,stamp,local)
         if reason:rows.append(reason)
+    rows.extend(trial_hints(rows))
     return '\n'.join(rows)
 
 

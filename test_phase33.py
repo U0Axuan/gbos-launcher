@@ -93,3 +93,15 @@ class SessionTests(unittest.TestCase):
             return 0,'\n'.join(f'1 {n*16666667} 3' for n in range(end-59,end+1))
         with patch.object(v.time,'sleep'):
             self.assertIn('60.0 FPS',v.foreground_report(run,True))
+
+    def test_trial_user_scope(self):
+        pkg='app.example'
+        for uid,ok in [('1010022',True),('10022',False),('unknown',False)]:
+            shell=Mock(side_effect=[(0,'41'),(0,f'UID PID NAME\n{uid} 41 {pkg}\n1010022 42 {pkg}')])
+            self.assertEqual('当前用户主进程仍在' in v.trial_process(shell,pkg,'10'),ok)
+
+    def test_failure_classification(self):
+        self.assertIn('Wayland',v.trial_hints(['Wayland 渲染器创建失败'])[0])
+        self.assertIn('无法',v.trial_hints(['原生库加载阶段'])[0])
+        self.assertIn('动态链接',v.trial_hints(['原生库加载阶段','cannot locate symbol'])[0])
+        self.assertEqual([],v.trial_hints(['SIGABRT']))
